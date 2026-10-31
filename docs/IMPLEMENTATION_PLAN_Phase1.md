@@ -1,0 +1,435 @@
+# CRUISE PASSENGER AND CREW OPERATIONS PORTAL
+
+## PHASE 1 IMPLEMENTATION PLAN
+
+**Document version:** 1.3  
+**Status:** Approved for execution.  
+**Source documents:** PRD v1.2 and TDD v0.17  
+**Scope:** Phase 1 passenger-services MVP with fictional data  
+**Language:** ASD-STE100 Simplified Technical English style
+
+---
+
+# 1. PURPOSE AND EXECUTION RULES
+
+This plan gives Codex the order of work for Phase 1. The result must be a working passenger-services portal. The portal must use fictional passenger and voyage data.
+
+The PRD controls product behavior, business rules, and phase scope. The TDD controls approved technical decisions and system boundaries. A feature contract defines the remaining implementation details for the applicable feature. The implementation plan does not replace these documents.
+
+Follow these rules:
+
+1. Do one task at a time. Start the next task only after the developer approves the current task.
+2. Prefer a small, complete user workflow. Include the necessary frontend, backend, database, security, and tests in the same task. A foundation task can be technical when an end-to-end user workflow is not practical.
+3. Make each task reviewable. Codex must give the developer a short result summary, test results, and manual test steps when applicable.
+4. **Automated testing:** Codex must write and maintain appropriate automated tests as part of each implementation task. Tests must cover applicable successful behavior, invalid inputs, authorization rules, edge cases, and important failure conditions. Codex must run the relevant tests and report the results before it requests developer approval. Existing tests must continue to pass.
+5. Use an approved feature contract before a task that needs final SQL, API, permission, state, or retry rules. Do not treat an example in the TDD as an approved final contract.
+6. Do not invent a missing business rule. Stop the affected task until the required decision is approved in the correct document. Continue with independent tasks when possible.
+7. Keep the application in a working state after each accepted task. Do not weaken existing checks to make a task pass.
+8. The developer reviews the result, asks for corrections if necessary, and approves the commit or merge. Mark a task complete only after this approval.
+9. Use Docker Compose for local development and verification. Run the application components and required services in containers. Finish the functional Phase 1 tasks locally before cloud deployment. Deploy the complete MVP in M6, then verify it in the cloud before final acceptance.
+
+**Task notation:** Each task has a checkbox, an expected result, acceptance checks, and document references. A task lists a dependency or a decision gate only when it is useful. The task order gives the normal dependency order.
+
+**Common checks:** For each applicable task, verify the approved module boundaries, authorization, database consistency, error responses, and regression behavior in the Docker-based local environment. Use real PostgreSQL integration tests when database behavior is important. Use browser end-to-end tests when a user workflow is important. Keep test credentials and seed data out of production.
+
+**Phase boundary:** Phase 1 can use simulated cruise-card scans and fictional passengers who already completed boarding. Fictional passengers use individual, already-activated PINs and represent completed first-login credential setup. Temporary-PIN issue and mandatory first-login PIN change belong to Phase 2. The system must still check passenger eligibility and onboard state. Do not implement real pre-check-in, identity OCR, physical card issue, gangway confirmation, cloud-to-ship synchronization, supervised children's activities, or the Phase 3 retention and restricted-export functions in this plan. Keep the approved later-phase architecture constraints.
+
+---
+
+# 2. IMPLEMENTATION MILESTONES
+
+Follow the order in PRD Section 22.5.
+
+| Milestone | Expected working result |
+|---|---|
+| **M1. Foundation** | The project runs locally with Docker Compose. Fictional voyage data, passenger login, staff login, access checks, and essential audit records work. Cloud deployment comes in M6. |
+| **M2. First dining reservation workflow** | A passenger can find a dining session, make a valid reservation, and manage it under the approved rules. |
+| **M3. Remaining dining functions** | Staff can manage menus and record dining attendance. The system controls walk-ins, capacity, and manual no-show releases. |
+| **M4. Ordinary activity services** | Passengers can find, save, and reserve ordinary activities. Staff can manage sessions and record attendance. The passenger itinerary includes dining and activity items. |
+| **M5. Notifications, reminders, and manual payments** | Operational changes send the required messages. Reminders and announcements work. The system records external payments and applies paid-admission rules. |
+| **M6. Dashboard, deployment, and completion** | The dashboard works locally. The complete Phase 1 MVP is then deployed to the cloud and passes functional, security, and recovery checks. |
+
+Milestone boundaries do not authorize incomplete business behavior. For example, a feature that requires a notification must not silently omit that notification. Implement that operation after the required notification capability is available.
+
+---
+
+# 3. IMPLEMENTATION TASKS
+
+## M1. MINIMUM FOUNDATION AND FICTIONAL TEST RECORDS
+
+### F-01 — Create the runnable project skeleton
+
+- [ ] **Task complete**
+- **Result:** Run one Spring Boot modular monolith and two separate React applications. A basic request from each frontend must reach the backend.
+- **Acceptance checks:** Both applications start. The backend health check works. The ten approved modules exist. `ApplicationModules.verify()` reports no invalid dependency or cycle.
+- **References:** TDD 1, 2, 5, 8.1, 9.
+
+### F-02 — Establish Docker-based local development and database migrations
+
+- [ ] **Task complete**
+- **Result:** A developer can start both frontends, the Spring Boot backend, PostgreSQL, and necessary local services with Docker Compose. Flyway applies versioned SQL migrations.
+- **Acceptance checks:** A clean Docker Compose start succeeds. Both frontend-to-backend requests work locally. Migrations run against PostgreSQL 18. A second start does not repeat a completed migration. The local stack supports the required same-origin API and session behavior. Add a containerized S3-compatible storage service when file features need it. Keep secrets out of the repository and keep settings separate for local and cloud environments.
+- **References:** TDD 1.1-1.2, 3, 6.3, 8.1, 9.
+
+### F-03 — Establish continuous integration
+
+- [ ] **Task complete**
+- **Result:** GitHub Actions checks the backend, both frontends, database migrations, and module boundaries.
+- **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. CI does not deploy the application to the cloud at this stage. The checks do not require production secrets.
+- **References:** TDD 2.2, 8.1, 9.
+
+### F-04 — Establish fictional ship, voyage, and passenger data
+
+- [ ] **Task complete**
+- **Result:** The application has basic records for one ship, multiple voyages, cabins, booking groups, and voyage-specific passengers. Fictional records support the first dining workflow.
+- **Acceptance checks:** Database constraints protect the approved relationships and cabin assignment history. Test data includes an active onboard passenger, an ineligible passenger, and booking groups with more than one passenger. Passenger participation and onboard location remain separate values. Test-only data is not published to production.
+- **References:** PRD 3, 22.1; TDD 3.1, 8.1.
+
+### F-05 — Implement staff login and essential audit records
+
+- [ ] **Task complete**
+- **Result:** A fictional authorized staff member can log in and log out. Protected staff actions create the required central audit records.
+- **Acceptance checks:** Staff login uses Staff ID and password. The backend uses the approved password protection, server sessions, cookies, CSRF checks, and rate limits. A user without the required access cannot use a protected operation. Audit records identify the applicable actor and action without recording secrets.
+- **Decision gate:** Approve the required authentication and audit feature contract.
+- **References:** PRD 15.1, 15.7, 16.1, 21; TDD 2.1, 5, 6.
+
+### F-06 — Implement manual staff account management
+
+- [ ] **Task complete**
+- **Result:** An authorized administrator can create a staff account and manage its applicable status and credentials.
+- **Acceptance checks:** The system creates an immutable Staff ID. It protects current and previous identity data. Disabling an account ends its active sessions. Temporary recovery credentials expire after 24 hours and require a password change. Required actions create audit records.
+- **Scope limit:** Do not implement CSV import, advanced duplicate review, employee return processing, or document-expiration warnings in Phase 1.
+- **References:** PRD 15, 21; TDD 3.5, 6.2.
+
+### F-07 — Implement independent staff session controls
+
+- [ ] **Task complete**
+- **Result:** Staff can view and revoke their own sessions. Authorized administrators can view and revoke other staff sessions.
+- **Acceptance checks:** Each session has an independent 30-minute inactivity timer. Background polling and downloads do not reset the timer. Administrator revocation requires a reason and creates an audit event. Revocation blocks later requests from the affected session.
+- **Decision gate:** Approve the list of qualifying foreground actions before implementation.
+- **References:** PRD 15.8; TDD 6.2, 10.
+
+### F-08 — Implement venue-scoped staff access
+
+- [ ] **Task complete**
+- **Result:** An administrator can manage shared restaurant and activity roles, permissions, and staff assignments. Protected staff operations use these permissions.
+- **Acceptance checks:** A staff member can have different roles at different venues. An operation at an unassigned venue fails. A shared-role change shows its affected staff, venues, and permission changes before confirmation. The change takes effect immediately and creates an audit record. The system does not delete a role that is still assigned.
+- **Decision gate:** Approve the Phase 1 permission identifiers and matrix in the relevant feature contract.
+- **References:** PRD 16; TDD 2.1-2.3, 3.5, 6.2.
+
+### F-09 — Implement fictional passenger login
+
+- [ ] **Task complete**
+- **Result:** A fictional passenger can log in with a booking reference and individual PIN. The system identifies one passenger and shows that passenger's basic voyage information.
+- **Acceptance checks:** Fictional passengers have individual, already-activated PINs. Their records represent completed first-login PIN changes. The backend stores PIN hashes and uses the approved credential protection, session security, and login limits. One passenger cannot access another passenger's private data. Passenger authentication does not depend on a cloud identity provider. Phase 1 does not implement temporary-PIN issue or mandatory first-login PIN change.
+- **Decision gates:** Approve PIN generation, within-group collision handling, failed-attempt attribution, and passenger inactivity time. Do not add a third login field.
+- **References:** PRD 7.1, 7.3, 22.1-22.2; TDD 3.1, 6.1, 10.
+
+
+## M2. FIRST DINING RESERVATION WORKFLOW
+
+The first end-to-end business workflow is a dining reservation. Start with a complimentary session. Add paid reservations when the Payment module is ready in M5. Do not use an unpaid or temporary implementation to bypass approved rules.
+
+### R-01 — Manage a restaurant and its dining sessions
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can manage the restaurant and voyage-specific dining sessions needed for reservations.
+- **Acceptance checks:** Session times, capacity, and booking settings are saved and shown correctly. Sessions for the same restaurant cannot overlap. Unauthorized staff cannot change a restaurant. The application uses the correct ship-local schedule context.
+- **Decision gate:** Approve the final session schema, API, and overlap rule in the feature contract.
+- **References:** PRD 3, 8.1, 9.1; TDD 3.2-3.3, 5.
+
+### R-02 — Show available dining sessions to a passenger
+
+- [ ] **Task complete**
+- **Result:** A logged-in passenger can see the applicable dining sessions and their reservation availability.
+- **Acceptance checks:** The list uses the current ship-local day and the next two days. It does not extend beyond the voyage end. The display distinguishes available, closed, and non-reservable sessions. An unapproved timezone change does not shift existing schedules.
+- **References:** PRD 7.2, 8.1, 9.1-9.2; TDD 3.3, 5.
+
+### R-03 — Create an individual dining reservation
+
+- [ ] **Task complete**
+- **Result:** An eligible adult passenger can reserve one place in a complimentary dining session and see the saved result.
+- **Acceptance checks:** The backend checks login identity, adult eligibility, voyage participation, onboard state, reservation time, and capacity. Duplicate active places are rejected across reservation records. Concurrent requests cannot exceed capacity. A failed write does not leave partial records. The system records the applicable state history.
+- **Decision gate:** Approve the adult age threshold and reference date in the PRD. Approve the reservation and retry contract before coding.
+- **References:** PRD 7.3, 8.1-8.2, 9.4, 22.1; TDD 3.2-3.3, 4.1, 5.
+
+### R-04 — Create a group dining reservation
+
+- [ ] **Task complete**
+- **Result:** An eligible adult can reserve places for eligible passengers in the same booking group.
+- **Acceptance checks:** The backend checks each selected passenger. One reservation has individual attendee records. The system saves the original creator and current manager. Duplicate places and over-capacity requests fail safely. A passenger from another booking group cannot be added.
+- **Dependencies:** R-03 and the approved adult eligibility decision.
+- **References:** PRD 8.2, 8.4; TDD 3.2, 4.1, 5.
+
+### R-05 — Transfer dining reservation management
+
+- [ ] **Task complete**
+- **Result:** A reservation manager can transfer management to an eligible adult attendee.
+- **Acceptance checks:** The original creator remains in history. Only an eligible adult attendee can become the new manager. A minor cannot become the manager. Unauthorized transfers fail.
+- **Scope limit:** Integrate automatic succession caused by permanent early disembarkation when Phase 2 implements that workflow.
+- **References:** PRD 8.2, 8.4; TDD 3.2-3.3.
+
+### R-06 — Change or cancel a dining reservation
+
+- [ ] **Task complete**
+- **Result:** An authorized manager can add or remove eligible attendees and cancel a reservation. An adult attendee can remove themselves.
+- **Acceptance checks:** The system applies the approved cutoff rules, capacity rules, permissions, and state changes. If the manager withdraws, the system applies the PRD successor rule. If no eligible adult remains, the reservation becomes staff-managed and keeps its other attendees. Freed places become available correctly. A cancellation does not erase required history. Two concurrent changes cannot exceed capacity.
+- **Decision gate:** Approve cancellation and attendee-modification cutoffs in the PRD before completing this task. Do not use booking closure as the assumed cutoff.
+- **References:** PRD 8.3-8.4; TDD 3.2-3.3, 4.1, 10.
+
+### R-07 — Show dining reservations and the passenger itinerary
+
+- [ ] **Task complete**
+- **Result:** A passenger can view their own confirmed dining items and the dining reservations that they manage.
+- **Acceptance checks:** My Itinerary shows only the passenger's own confirmed attendance items. Managed Reservations is a separate view. A manager who is not an attendee does not appear as an attendee. The passenger cannot see an unrelated group's private reservations.
+- **References:** PRD 7.4; TDD 2.1, 7.3.
+
+## M3. REMAINING DINING FUNCTIONS
+
+### D-01 — Publish structured dining menus
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can manage structured restaurant menus. Passengers can view the applicable published menu.
+- **Acceptance checks:** The system supports permanent, daily breakfast, daily lunch, daily dinner, and session-specific menus. Published daily menus follow the current-day-plus-two-days window. Session-specific changes apply only to the intended session.
+- **References:** PRD 9.5-9.6; TDD 3.2, 5.
+
+### D-02 — Publish dining menu files and addenda
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can publish or replace menu PDF/image files and add visible addenda. Passengers can view the published result.
+- **Acceptance checks:** Uploads use private S3-compatible storage. The backend checks file access, file types, content, sizes, and malware risk. It uses safe file names and response headers. A failed replacement keeps the earlier file available. Temporary and unused files follow the approved cleanup rules. The system does not expose private files through a public bucket.
+- **Decision gate:** Approve file metadata, upload, and retrieval contracts before coding.
+- **References:** PRD 9.5-9.6, 21.2; TDD 6.3, 7.2.
+
+### D-03 — Record reserved dining attendance
+
+- [ ] **Task complete**
+- **Result:** Authorized restaurant staff can scan a fictional cruise-card credential and record a passenger's dining entry.
+- **Acceptance checks:** The scan uses the common frontend scanner abstraction and backend validation. Permission and restaurant assignment checks work. Duplicate scans do not create duplicate attendance. A confirmed reservation does not by itself count as attendance. The system does not report entry totals as exact live occupancy.
+- **References:** PRD 9.3, 16.3, 22.1; TDD 3.2, 7.4.
+
+### D-04 — Admit permitted dining walk-ins
+
+- [ ] **Task complete**
+- **Result:** Restaurant staff can admit a permitted walk-in and use the same session capacity as reservations.
+- **Acceptance checks:** The system distinguishes reservable, permitted-walk-in, and walk-in-only service. Reserved attendees are not counted a second time as walk-ins. Concurrent admissions and reservations cannot exceed capacity. A staff member cannot admit a walk-in at an unauthorized restaurant.
+- **References:** PRD 9.2-9.4; TDD 3.2, 4.1.
+
+### D-05 — Apply dining no-show and late-admission rules
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can release an unused individual place after the dining grace period and admit a late passenger when the rules permit it.
+- **Acceptance checks:** The 15-minute no-show grace period and 30-minute normal late-admission cutoff work as separate rules. The system does not release a place automatically at the cutoff. Late admission requires available capacity. Authorized exceptions and applicable state changes create the required audit and history records.
+- **References:** PRD 8.5, 9.4; TDD 3.2-3.3, 4.1.
+
+## M4. ORDINARY ACTIVITY SERVICES
+
+Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.
+
+### A-01 — Manage and discover ordinary activity sessions
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can manage ordinary sessions at activity venues. Passengers can find open-access and reservable activities.
+- **Acceptance checks:** The system prevents overlapping uncancelled sessions at one venue and permits back-to-back sessions. Activity details belong to voyage-specific sessions. Open-access activities do not accept reservations or attendance scans. Staff permissions apply to the correct venue.
+- **Decision gate:** Approve the final activity interval constraint and session contract.
+- **References:** PRD 10.1-10.2; TDD 3.4, 5.
+
+### A-02 — Save an open-access activity
+
+- [ ] **Task complete**
+- **Result:** A passenger can save or remove an open-access activity and view it in Saved Activities.
+- **Acceptance checks:** The saved item belongs to the logged-in passenger. Saving an item does not create a reservation or attendance record. A passenger cannot change another passenger's saved items.
+- **References:** PRD 7.2, 10.1; TDD 3.4, 7.3.
+
+### A-03 — Create an individual activity reservation
+
+- [ ] **Task complete**
+- **Result:** An eligible adult passenger can reserve one place in an ordinary reservable activity.
+- **Acceptance checks:** The backend checks eligibility, available capacity, and the activity booking window. The default booking close is 60 minutes before scheduled start. Duplicate and concurrent requests do not exceed the applicable capacity. The result is saved and visible to the passenger.
+- **Dependencies:** Approved adult eligibility rule and the applicable activity reservation contract.
+- **References:** PRD 8.1-8.2, 10.1; TDD 3.4, 4.2.
+
+### A-04 — Manage group activity reservations
+
+- [ ] **Task complete**
+- **Result:** An eligible adult can reserve for eligible booking-group members and manage an ordinary activity reservation.
+- **Acceptance checks:** Per-attendee records, group restrictions, manager identity, permitted attendee changes, cancellation, and manager succession follow the approved rules. Capacity changes are atomic. A minor cannot manage the reservation.
+- **Decision gate:** Use the approved cancellation and attendee-modification cutoffs. Do not infer them from booking closure.
+- **References:** PRD 7.3, 8.2-8.4, 10.1; TDD 3.4, 4.2.
+
+### A-05 — Record ordinary activity attendance
+
+- [ ] **Task complete**
+- **Result:** Authorized activity staff can record entry scans. Staff can also record exit scans when the session setting enables them.
+- **Acceptance checks:** Entry is required for reservable activities. Exit scanning is off by default. The system checks venue scope, session state, applicable capacity, and attendee identity. The 10-minute no-show grace period and 15-minute normal late-admission cutoff apply. No-show release is manual; duplicate scans are safe.
+- **References:** PRD 8.5, 10.1, 16.5; TDD 3.4, 7.4.
+
+### A-06 — Record actual activity times and corrections
+
+- [ ] **Task complete**
+- **Result:** Authorized venue staff can confirm actual start and end times and correct those times with a reason.
+- **Acceptance checks:** Scheduled times, actual times, and attendance closure remain separate state items. Confirmations use server timestamps. Corrections retain old and new values, actor, reason, and an immutable history. An actual-time correction does not change the published schedule or reminders.
+- **Scope limit:** Phase 3 adds the remaining advanced attendance-correction and supervised-child safety functions.
+- **References:** PRD 10.4, 12.1-12.2, 22.3; TDD 3.4, 4.2.
+
+### A-07 — Combine dining and activity passenger views
+
+- [ ] **Task complete**
+- **Result:** My Itinerary, Saved Activities, and Managed Reservations show the applicable dining and activity information.
+- **Acceptance checks:** My Itinerary contains only the passenger's own confirmed attendance items. A saved and reserved activity appears once in that itinerary. A managed reservation does not make its manager an attendee. The views use queries to the owning modules and do not copy reservation records.
+- **References:** PRD 7.2, 7.4; TDD 2.1, 7.3.
+
+## M5. NOTIFICATIONS, REMINDERS, AND MANUAL PAYMENT RECORDS
+
+### N-01 — Deliver in-app operational notifications
+
+- [ ] **Task complete**
+- **Result:** The system can save and deliver a passenger notification through a durable PostgreSQL job. The passenger can view the message.
+- **Acceptance checks:** The worker uses the approved polling, batch, retry, and failure settings. Duplicate execution does not create duplicate effects. Jobs survive application restart. Message history remains available as required. Phase 1 does not add SMS, push delivery, or passenger email.
+- **References:** PRD 13, 22.1; TDD 2.1, 7.1.
+
+### N-02 — Publish announcements and important banners
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can publish an announcement to an approved target group. A passenger can view applicable announcements and dismiss an important banner.
+- **Acceptance checks:** The system supports voyage, passenger group, booking, cabin, and session-attendee targeting. Banner dismissal is per passenger. Expired announcements remain in recipient history. Withdrawn announcements no longer appear as active messages and remain available for authorized audit review.
+- **References:** PRD 13.1-13.3; TDD 3.1, 3.6, 7.1.
+
+### N-03 — Send passenger itinerary reminders
+
+- [ ] **Task complete**
+- **Result:** A passenger can receive a reminder for a saved or reserved item and set the reminder time for that item.
+- **Acceptance checks:** The default reminder time is 30 minutes before the item. Individual settings take effect. A cancelled item does not keep an invalid reminder. The system saves jobs with UTC due times and the correct ship-local context.
+- **References:** PRD 13.4; TDD 3.3, 7.1.
+
+### N-04 — Notify passengers about significant menu changes
+
+- [ ] **Task complete**
+- **Result:** Authorized restaurant staff can mark a menu change as significant. The system notifies affected reservation attendees.
+- **Acceptance checks:** Only affected attendees receive the message. A routine menu change does not send an automatic notification. Authorized staff can apply the approved late cancellation exception to selected attendees. These actions keep the required audit and reservation history.
+- **Dependencies:** D-01 or D-02, N-01, and the approved cancellation rules.
+- **References:** PRD 9.6-9.7, 13.5; TDD 3.6, 7.1.
+
+### N-05 — Reschedule, cancel, or restore an activity session
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can change a published activity schedule, cancel a session, or restore a cancelled session.
+- **Acceptance checks:** Rescheduling keeps valid reservations and updates cutoffs, reminders, and notices. Cancellation cancels the session's reservations and notifies affected attendees. Restoration does not restore old reservations and informs previously affected passengers. An actual-time correction does not trigger a schedule change.
+- **Dependencies:** A-01, A-03, N-01, and N-03.
+- **References:** PRD 10.4-10.6, 13.5; TDD 3.4, 4.2, 7.1.
+
+### N-06 — Transfer an activity session to another venue
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can transfer a session to another venue when the approved rules permit it.
+- **Acceptance checks:** The backend checks permission at both venues. It checks schedule, venue capacity, reservation capacity, physical attendance, and applicable supervisor requirements. It does not cancel reservations to make room. Conflicting transfers do not create invalid results. Applicable schedule notices and reminders are updated.
+- **Dependencies:** A-01, A-05, N-01, and N-03. Supervised-child operations remain disabled in Phase 1.
+- **References:** PRD 10.3-10.5, 16.5; TDD 3.4, 4.2.
+
+### N-07 — Apply an approved ship-local timezone change
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can change the voyage's ship-local timezone after the product rule for existing schedules and reminders is approved.
+- **Acceptance checks:** The system applies the approved effect to published schedules, booking windows, and reminder jobs. It does not silently change existing times. Time calculations remain consistent across both applications.
+- **Decision gate:** The PRD must define the effect on existing schedules and reminders before this task starts.
+- **References:** PRD 3.1, 8.1, 23.1; TDD 3.3, 7.1, 10.
+
+### N-08 — Add charges to paid dining and activity reservations
+
+- [ ] **Task complete**
+- **Result:** Passengers can see the applicable prices and reserve paid dining or activity places. The Payment module records one agreed charge for each attendee.
+- **Acceptance checks:** A voyage uses MYR or SGD without automatic conversion. Final attendee charges use the approved HALF_UP rounding rule. Reservation totals equal the sum of attendee charges. A confirmed unpaid reservation still holds capacity. Reservation and payment states remain separate.
+- **Decision gate:** Approve the attendee charge, price, currency, and integration contracts.
+- **References:** PRD 14.1-14.2; TDD 2.1, 3.6, 4.2.
+
+### N-09 — Record external payments, refunds, and adjustments
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can record external payments and refunds and adjust the applicable attendee charges. The portal does not process money.
+- **Acceptance checks:** One payment can be allocated to more than one attendee. Partial allocations work. Payment method, reference, amount, allocation, refunds, and adjustments remain traceable. The backend enforces staff permissions. Changes have the required history and audit records.
+- **Dependencies:** N-08 and an approved payment permission matrix.
+- **References:** PRD 14.2-14.3, 16.6; TDD 3.6, 4.2.
+
+### N-10 — Apply paid-admission and dining-payment rules
+
+- [ ] **Task complete**
+- **Result:** Attendance operations use the correct per-attendee settlement status.
+- **Acceptance checks:** A paid activity attendee cannot enter before that attendee's required charge is fully settled. Dining admission does not require prior payment. Staff can record the external dining payment after the meal. An unpaid reservation is not cancelled automatically and does not release capacity. Regression tests cover free and paid sessions.
+- **Dependencies:** D-03, A-05, N-08, and N-09.
+- **References:** PRD 14.2; TDD 3.6, 4.2.
+
+## M6. BASIC OPERATIONAL DASHBOARD, CLOUD DEPLOYMENT, AND PHASE COMPLETION
+
+### C-01 — Show the current-voyage operational dashboard
+
+- [ ] **Task complete**
+- **Result:** Authorized staff can view the current voyage's operational counts and session status.
+- **Acceptance checks:** The dashboard shows passenger totals, onboard and ashore counts, current-day reservations, dining and activity session status, reserved-capacity use, and recorded attendance. It does not label dining entry totals as exact live occupancy. It uses source module queries and does not add a reporting warehouse.
+- **Decision gate:** Approve the dashboard query contract.
+- **References:** PRD 17; TDD 2.1, 3.6, 7.3.
+
+
+### F-10 — Deploy the complete Phase 1 MVP to the cloud
+
+- [ ] **Task complete**
+- **Result:** The complete Phase 1 MVP is available through the approved cloud design. The deployed application uses fictional data only.
+- **Dependencies:** C-01 and accepted functional tasks from M1 to M5.
+- **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each Cloudflare Pages frontend uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
+- **Decision gate:** Confirm the Cloudflare same-origin proxy and header-forwarding mechanism before deployment.
+- **References:** TDD 1.2, 6.3, 8.1, 10.
+
+### C-02 — Verify cloud operations and recovery
+
+- [ ] **Task complete**
+- **Result:** The deployed Phase 1 application has the approved monitoring, backup, and recovery functions.
+- **Acceptance checks:** CloudWatch, Actuator, and AWS Budgets provide the required signals. Daily encrypted `pg_dump` backups use private AWS S3 and seven-day retention. A monthly isolated restoration test is configured and one restoration test succeeds before Phase 1 acceptance. Notification failures and backup failures are visible. The previous backend image is available for recovery; migration rollback risks are documented in the release procedure.
+- **Dependencies:** F-10 and N-01.
+- **References:** TDD 8.1-8.3, 9.
+
+### C-03 — Verify and accept the complete Phase 1 MVP
+
+- [ ] **Task complete**
+- **Result:** The developer can demonstrate the complete fictional passenger-services workflow and the applicable staff operations in the deployed system.
+- **Acceptance checks:** All Phase 1 tasks are accepted. End-to-end tests cover dining, ordinary activities, itinerary, notifications, payments, and dashboard. Security tests cover cross-group access, wrong-venue permissions, sessions, CSRF, and private data. Integration tests cover capacity races, uniqueness, migration constraints, retries, and failure recovery. CI passes. No Phase 2 or Phase 3 function is claimed as complete.
+- **References:** PRD 22.1, 22.4-22.5, 24; TDD 9-10.
+
+---
+
+# 4. DEPENDENCIES AND DECISION GATES
+
+Do not create another decision log. Record an approved product decision in the PRD. Record an approved technical decision in the TDD or the relevant feature contract.
+
+| Gate | Required before | Authority |
+|---|---|---|
+| Adult age threshold and reference date | R-03, R-04, A-03, A-04 | PRD |
+| Reservation cancellation and attendee-modification cutoffs | R-06, A-04, N-04 | PRD |
+| Effect of ship-local timezone changes on existing schedules and reminders | N-07 | PRD |
+| Passenger PIN creation, collision handling, and failed-attempt attribution | F-09 | TDD or feature contract |
+| Passenger session inactivity time | F-09 | TDD or feature contract |
+| Qualifying staff foreground actions | F-07 | Feature contract |
+| Final schemas, constraints, API requests, responses, permissions, and retry behavior | Each affected feature task | Feature contract |
+| Dining and activity interval constraints | R-01 and A-01 | Feature contract |
+| Same-origin Cloudflare proxy and cookie/header forwarding | F-10 | TDD or deployment contract |
+| Dashboard query definitions | C-01 | Feature contract |
+
+**Scope note:** A feature contract is not a second execution plan. Make one when the task needs an approved technical contract. Do not specify all feature contracts before development starts.
+
+**Later-phase gates:** Phase 2 still needs a design for early-disembarkation coordination, real scanning, secure cloud-to-ship synchronization, and ship-local deployment. Processing real passenger data also needs a backup strategy that satisfies the PRD's permanent-deletion requirements. Phase 1 does not prove these capabilities.
+
+---
+
+# 5. PHASE 1 COMPLETION CRITERIA
+
+The developer can accept Phase 1 when all these conditions are true:
+
+- [ ] The application uses the approved modular monolith, PostgreSQL database, and two frontends. The complete workflow runs locally with Docker Compose before cloud deployment.
+- [ ] Passenger and staff authentication, the applicable permissions, and essential audit controls work.
+- [ ] Passengers can use the applicable dining and ordinary activity functions from start to finish.
+- [ ] Staff can manage the applicable sessions, menus, reservations, attendance, roles, notifications, and payment records.
+- [ ] My Itinerary, Saved Activities, Managed Reservations, and the operational dashboard show the correct data.
+- [ ] Automated tests verify valid behavior, invalid requests, concurrent operations, security boundaries, and important failure cases.
+- [ ] After local functional completion, the cloud deployment works with fictional data. Monitoring, backup, and tested restoration are available.
+- [ ] The developer has reviewed and approved every task and the complete MVP.
+- [ ] The team has not presented Phase 2 or Phase 3 functions as complete.
+
+**Phase 1 is a portfolio demonstration.** It is not approval to process real passenger identity data or to operate a real ship-local system.

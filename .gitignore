@@ -1,0 +1,48 @@
+# macOS and local IDE metadata
+.DS_Store
+.idea/
+*.iml
+
+# Local environment files; keep placeholder templates trackable
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Java build output and local build-tool caches
+backend/**/target/
+backend/**/build/
+backend/**/.gradle/
+*.class
+hs_err_pid*
+replay_pid*
+
+# React / TypeScript / Vite dependencies and generated output
+node_modules/
+frontend/**/dist/
+frontend/**/.vite/
+*.tsbuildinfo
+
+# Test coverage and browser-test artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Runtime logs
+*.log
+logs/
+
+# Terraform local state, provider cache, plans, and private variable values
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+crash.log
+crash.*.log
+
+# Local cloud credentials
+.aws/
