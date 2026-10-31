@@ -20,6 +20,18 @@ Identify the current **approved** document versions and **active phase** from do
 - Follow the TDD's architecture, security, and data-consistency constraints, and the active plan's scope and verification requirements. Do not implement future-phase work without authorization.
 - Follow the active implementation plan one task at a time. Respect its developer-approval gates before committing, merging, marking a task complete, or starting the next task.
 
+## UI/UX Design — Impeccable
+
+Proactively use the globally installed Impeccable skill for tasks involving meaningful frontend UI/UX work.
+
+- Read `PRODUCT.md` and `DESIGN.md` when available.
+- Use `shape` before implementing substantial new screens or interaction workflows.
+- Follow approved design decisions in `DESIGN.md`.
+- Use `critique`, `audit`, `harden`, and `polish` when relevant to improve implemented interfaces.
+- Document approved reusable design decisions in `DESIGN.md`.
+- Skip Impeccable for backend-only, infrastructure, database, and other non-UI tasks.
+- Keep design work within the active task scope and existing developer approval process.
+
 ## Credentials and Secrets
 
 For development, deployment, or environment configuration, ask me to provide or explicitly authorize the generation of required credentials and secrets. Never independently invent, generate, or choose credential values.
