@@ -1,0 +1,55 @@
+# F-01 runtime and verification only. PostgreSQL and Flyway belong to F-02.
+services:
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    ports:
+      - "127.0.0.1:8080:8080"
+  passenger:
+    build:
+      context: ./frontend
+      args:
+        APP: passenger
+      target: runtime
+    ports:
+      - "127.0.0.1:5173:8080"
+    depends_on:
+      - backend
+  staff:
+    build:
+      context: ./frontend
+      args:
+        APP: staff
+      target: runtime
+    ports:
+      - "127.0.0.1:5174:8080"
+    depends_on:
+      - backend
+  backend-test:
+    profiles: [test]
+    build:
+      context: ./backend
+      target: test
+  passenger-test:
+    profiles: [test]
+    build:
+      context: ./frontend
+      args:
+        APP: passenger
+      target: test
+  staff-test:
+    profiles: [test]
+    build:
+      context: ./frontend
+      args:
+        APP: staff
+      target: test
+  browser-test:
+    profiles: [test]
+    build: ./tests/e2e
+    volumes:
+      - ./tests/e2e/test-results:/tests/test-results
+    depends_on:
+      - passenger
+      - staff

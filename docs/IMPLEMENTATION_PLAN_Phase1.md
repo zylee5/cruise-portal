@@ -59,7 +59,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-01 — Create the runnable project skeleton
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 31 October 2026. See [review record](reviews/F-01.md).
 - **Result:** Run one Spring Boot modular monolith and two separate React applications. A basic request from each frontend must reach the backend.
 - **Acceptance checks:** Both applications start. The backend health check works. The ten approved modules exist. `ApplicationModules.verify()` reports no invalid dependency or cycle.
 - **References:** TDD 1, 2, 5, 8.1, 9.
