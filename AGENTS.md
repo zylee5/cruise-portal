@@ -32,6 +32,40 @@ Proactively use the globally installed Impeccable skill for tasks involving mean
 - Skip Impeccable for backend-only, infrastructure, database, and other non-UI tasks.
 - Keep design work within the active task scope and existing developer approval process.
 
+## Technical Writing — ASD-STE100
+
+Proactively use the `asd-ste100` skill when writing or revising technical documentation, feature contracts, and agent-facing instructions.
+
+- Use Strict mode for instructions and error messages.
+- Use STE-flavored mode for explanatory documentation.
+- Preserve all requirements, business rules, conditions, terminology, and technical precision.
+- Never change approved decisions or invent missing rules.
+- Do not apply the skill to source code.
+- Skip the skill when technical writing is not involved.
+
+## Task Reports and Documentation
+
+After each implementation task, maintain one **Task Completion Report** at `docs/reviews/<task-id>.md`. Include the task ID, title, and status: `Ready for review`, `Blocked`, or `Approved`.
+
+Use this format:
+
+1. **Summary:** Describe the implemented functionality and observable result.
+2. **Changes Made:** Summarize important changes and the main affected modules or files.
+3. **Automated Verification:** List executed commands, outcomes, and available test counts. Distinguish passed, failed, and skipped checks. Identify applicable tests that could not run and explain why. Claim success only with execution evidence. Identify the exact tests executed, link to their source files, and briefly describe the behavior checked. Identify important test variations when applicable.
+4. **Manual Verification:** Give prerequisites, test data, review steps, and useful expected results. Use the Docker-based local environment when applicable. Omit this section when not applicable.
+5. **Issues / Review Notes:** Identify incomplete work, failed checks, untested behavior, important risks, and deviations from approved requirements. State `None` when there are no known issues.
+
+Reporting rules:
+
+- Record failed tests under **Automated Verification** and **Issues / Review Notes**. Use `Blocked` if failures prevent task completion.
+- Normally use 100–200 words. Report actual results, not intended results.
+- Reference authoritative documents instead of repeating requirements. Do not repeat full acceptance criteria. Include full logs only to explain failures.
+- Update the same report after corrections. Preserve earlier verification results and their dates when they differ from current results.
+- After explicit developer approval, set the status to `Approved`. Follow the approval gates in **Essential Guardrails**.
+- Limit `README.md` to the application description, run instructions, and a high-level overview of project folders.
+
+In the final chat response, briefly summarize functionality, automated verification, and blockers or important issues. State when there are no issues. Link to the report and request developer review and approval. Do not repeat the full report.
+
 ## Credentials and Secrets
 
 For development, deployment, or environment configuration, ask me to provide or explicitly authorize the generation of required credentials and secrets. Never independently invent, generate, or choose credential values.
