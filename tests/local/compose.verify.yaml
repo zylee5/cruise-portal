@@ -1,0 +1,13 @@
+# Use only with -p cruise-portal-f02-test and --env-file tests/local/test.env.
+# No published ports or persistent database volumes in this verification stack.
+services:
+  postgres:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql
+  backend:
+    ports: !reset []
+  passenger:
+    ports: !reset []
+  staff:
+    ports: !reset []

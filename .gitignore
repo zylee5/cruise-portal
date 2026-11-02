@@ -13,6 +13,7 @@
 backend/**/target/
 backend/**/build/
 backend/**/.gradle/
+/build/
 *.class
 hs_err_pid*
 replay_pid*

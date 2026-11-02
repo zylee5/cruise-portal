@@ -1,0 +1,105 @@
+package com.cruiseportal;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.UUID;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class MigrationTests {
+    private final String adminUrl = System.getenv("SPRING_DATASOURCE_URL");
+    private final String username = System.getenv("SPRING_DATASOURCE_USERNAME");
+    private final String password = System.getenv("SPRING_DATASOURCE_PASSWORD");
+    private String database;
+    private String url;
+
+    @TempDir
+    Path migrations;
+
+    @BeforeEach
+    void createDisposableDatabase() throws Exception {
+        assertThat(adminUrl).as("Use the containerized test database")
+                .endsWith("/cruise_portal_test");
+        database = "migration_test_" + UUID.randomUUID().toString().replace("-", "");
+        try (var connection = connect(adminUrl); var statement = connection.createStatement()) {
+            statement.execute("CREATE DATABASE " + database);
+        }
+        url = adminUrl.substring(0, adminUrl.lastIndexOf('/') + 1) + database;
+    }
+
+    @AfterEach
+    void dropDisposableDatabase() throws Exception {
+        if (url != null) {
+            try (var connection = connect(adminUrl); var statement = connection.createStatement()) {
+                statement.execute("DROP DATABASE " + database + " WITH (FORCE)");
+            }
+        }
+    }
+
+    private Connection connect(String jdbcUrl) throws Exception {
+        return DriverManager.getConnection(jdbcUrl, username, password);
+    }
+
+    private Flyway flyway(String... locations) {
+        return Flyway.configure().dataSource(url, username, password)
+                .defaultSchema("public").schemas("public")
+                .locations(locations).validateMigrationNaming(true).cleanDisabled(true).load();
+    }
+
+    @Test
+    void migratesPostgres18OnceWithoutBusinessTables() throws Exception {
+        var first = flyway("classpath:db/migration").migrate();
+        assertThat(first.migrationsExecuted).isEqualTo(1);
+        try (var connection = connect(url); var statement = connection.createStatement()) {
+            var version = statement.executeQuery("SHOW server_version_num");
+            version.next();
+            assertThat(version.getInt(1)).isBetween(180000, 189999);
+            var tables = statement.executeQuery(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'");
+            assertThat(tables.next()).isTrue();
+            assertThat(tables.getString(1)).isEqualTo("flyway_schema_history");
+            assertThat(tables.next()).isFalse();
+        }
+        var restarted = flyway("classpath:db/migration");
+        assertThat(restarted.migrate().migrationsExecuted).isZero();
+        assertThat(restarted.info().applied()).hasSize(1);
+    }
+
+    @Test
+    void invalidSqlRollsBackAndDoesNotRecordCompletion() throws Exception {
+        flyway("classpath:db/migration").migrate();
+        Files.writeString(migrations.resolve("V2__invalid.sql"),
+                "CREATE TABLE must_rollback (id integer); SELECT missing_column FROM must_rollback;");
+        var invalid = flyway("classpath:db/migration", "filesystem:" + migrations);
+        assertThatThrownBy(invalid::migrate).isInstanceOf(FlywayException.class);
+        try (var connection = connect(url); var statement = connection.createStatement()) {
+            var result = statement.executeQuery("SELECT to_regclass('public.must_rollback'), "
+                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '2')");
+            result.next();
+            assertThat(result.getString(1)).isNull();
+            assertThat(result.getInt(2)).isZero();
+        }
+        assertThat(flyway("classpath:db/migration").validateWithResult().validationSuccessful).isTrue();
+    }
+
+    @Test
+    void changedCompletedMigrationIsRejected() throws Exception {
+        var script = migrations.resolve("V1__test.sql");
+        Files.writeString(script, "SELECT 1;");
+        flyway("filesystem:" + migrations).migrate();
+        Files.writeString(script, "SELECT 2;");
+        var changed = flyway("filesystem:" + migrations);
+        assertThat(changed.validateWithResult().validationSuccessful).isFalse();
+        assertThatThrownBy(changed::migrate).isInstanceOf(FlywayException.class);
+    }
+}
