@@ -66,7 +66,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-02 — Establish Docker-based local development and database migrations
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 2 November 2026. See [review record](reviews/F-02.md).
 - **Result:** A developer can start both frontends, the Spring Boot backend, PostgreSQL, and necessary local services with Docker Compose. Flyway applies versioned SQL migrations.
 - **Acceptance checks:** A clean Docker Compose start succeeds. Both frontend-to-backend requests work locally. Migrations run against PostgreSQL 18. A second start does not repeat a completed migration. The local stack supports the required same-origin API and session behavior. Add a containerized S3-compatible storage service when file features need it. Keep secrets out of the repository and keep settings separate for local and cloud environments.
 - **References:** TDD 1.1-1.2, 3, 6.3, 8.1, 9.
