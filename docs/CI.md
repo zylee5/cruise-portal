@@ -1,7 +1,7 @@
 # Continuous integration and task merging
 
-The [workflow](../.github/workflows/ci.yml) runs on pushes to `main`, pull requests, and manual dispatch.
-Task-branch pushes do not start a separate run. An open pull request runs checks when its commits change.
+The [workflow](../.github/workflows/ci.yml) runs only on pushes to `main` and manual dispatch.
+Task-branch pushes and pull-request events do not start CI runs.
 It has three independent checks: **Code quality**, **Build and verify**, and **Security**.
 Each job runs on Ubuntu 24.04 with read-only repository permissions. Checkout does not retain credentials.
 CI does not deploy applications or require production secrets.
@@ -64,13 +64,22 @@ Abrupt runner loss can prevent collection. See [GitHub artifacts](https://docs.g
 2. Implement the task. Run the applicable local checks.
 3. Present its completion report. Obtain explicit developer approval before committing or publishing changes.
 4. Update the approved report and task status. Commit, push, and open a pull request.
-5. Enable squash auto-merge. Task approval authorizes this action without a separate merge approval.
-6. Confirm successful checks and the completed merge. GitHub deletes the merged task branch.
+5. Squash-merge the approved pull request. Use auto-merge when GitHub offers it. No separate merge approval is required.
+6. Confirm the completed merge. GitHub deletes the merged task branch.
+7. Confirm all three GitHub Actions checks pass on the resulting `main` commit before starting the next task.
 
 Request renewed review for substantive changes after approval. Do not bypass failed checks.
 Task approval occurs in chat. GitHub requires no independent reviewer approval for this solo workflow.
 Only enable auto-merge after chat approval, because GitHub cannot enforce that chat approval itself.
 
 
-Merging requires all three checks, an up-to-date branch, and resolved conversations.
-Protection rules block force pushes and deletion of `main`.
+The developer approved post-merge GitHub CI on 3 November 2026.
+GitHub CI runs after a task pull request merges into `main`, or through manual dispatch.
+No GitHub CI checks are required before merging. Local verification before task approval remains required.
+The [ruleset payload](../.github/main-ruleset.json) retains active enforcement, pull requests, squash merges, and resolved conversations.
+It also retains zero independent reviewer approvals, an empty bypass list, and force-push/deletion protection for `main`.
+Removing required status checks also removes their strict up-to-date-branch requirement.
+
+The JSON payload does not update GitHub automatically. Apply the same change in the live ruleset before merging under this policy.
+For the existing `main-quality-gates` ruleset, clear **Require status checks to pass** and save the change.
+Keep the other configured rules. Verify the saved ruleset before publication or merge.

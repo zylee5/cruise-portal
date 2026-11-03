@@ -19,18 +19,6 @@
         "required_approving_review_count": 0,
         "required_review_thread_resolution": true
       }
-    },
-    {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": true,
-        "do_not_enforce_on_create": false,
-        "required_status_checks": [
-          { "context": "Code quality", "integration_id": 15368 },
-          { "context": "Build and verify", "integration_id": 15368 },
-          { "context": "Security", "integration_id": 15368 }
-        ]
-      }
     }
   ]
 }
