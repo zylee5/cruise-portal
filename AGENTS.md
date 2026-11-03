@@ -26,6 +26,7 @@ Identify the current **approved** document versions and **active phase** from do
 - Present the Task Completion Report before committing or publishing. Explicit task approval authorizes commit, push, pull request, and squash merge, including auto-merge when available. No separate merge approval is required.
 - Never bypass required checks or protection rules. Obtain renewed review for substantive corrections after approval.
 - GitHub CI runs after merges into `main` and on manual dispatch. Do not require GitHub CI checks before merging. Local verification before task approval remains required.
+- After merging, provide a GitHub Actions link and stop. Do not poll or wait for CI results unless the developer explicitly requests it. CI completion is not a gate for the next authorized task.
 - Follow [the CI workflow](docs/CI.md#task-approval-and-auto-merge). Confirm the merge before starting the next authorized task.
 
 ## UI/UX Design — Impeccable

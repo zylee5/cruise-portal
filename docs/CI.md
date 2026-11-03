@@ -66,7 +66,9 @@ Abrupt runner loss can prevent collection. See [GitHub artifacts](https://docs.g
 4. Update the approved report and task status. Commit, push, and open a pull request.
 5. Squash-merge the approved pull request. Use auto-merge when GitHub offers it. No separate merge approval is required.
 6. Confirm the completed merge. GitHub deletes the merged task branch.
-7. Confirm all three GitHub Actions checks pass on the resulting `main` commit before starting the next task.
+7. Provide the GitHub Actions page or run link and stop. Inspect CI results only when the developer explicitly requests it.
+
+Do not poll or wait for post-merge CI results. CI completion is not a gate for the next authorized task.
 
 Request renewed review for substantive changes after approval. Do not bypass failed checks.
 Task approval occurs in chat. GitHub requires no independent reviewer approval for this solo workflow.
