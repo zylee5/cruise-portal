@@ -1,6 +1,7 @@
 # Continuous integration and task merging
 
-The [workflow](../.github/workflows/ci.yml) runs on pushes, pull requests, and manual dispatch.
+The [workflow](../.github/workflows/ci.yml) runs on pushes to `main`, pull requests, and manual dispatch.
+Task-branch pushes do not start a separate run. An open pull request runs checks when its commits change.
 It has three independent checks: **Code quality**, **Build and verify**, and **Security**.
 Each job runs on Ubuntu 24.04 with read-only repository permissions. Checkout does not retain credentials.
 CI does not deploy applications or require production secrets.
