@@ -28,6 +28,7 @@ frontend/**/.vite/
 coverage/
 playwright-report/
 test-results/
+reports/
 
 # Runtime logs
 *.log

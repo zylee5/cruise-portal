@@ -4,7 +4,8 @@ export default defineConfig({
   testDir: '.',
   timeout: 30_000,
   expect: { timeout: 15_000 },
-  use: { browserName: 'chromium' },
+  reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }], ['html', { open: 'never' }]],
+  use: { browserName: 'chromium', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 } } },

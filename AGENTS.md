@@ -20,6 +20,13 @@ Identify the current **approved** document versions and **active phase** from do
 - Follow the TDD's architecture, security, and data-consistency constraints, and the active plan's scope and verification requirements. Do not implement future-phase work without authorization.
 - Follow the active implementation plan one task at a time. Respect its developer-approval gates before committing, merging, marking a task complete, or starting the next task.
 
+## Task Branches and Automatic Merging
+
+- Use one short-lived `task/<task-id>-<description>` branch for each implementation task. Do not implement directly on `main`.
+- Present the Task Completion Report before committing or publishing. Explicit task approval authorizes commit, push, pull request, and squash auto-merge. No separate merge approval is required.
+- Never bypass required checks or protection rules. Obtain renewed review for substantive corrections after approval.
+- Follow [the CI workflow](docs/CI.md#task-approval-and-auto-merge). Confirm the merge before starting the next authorized task.
+
 ## UI/UX Design — Impeccable
 
 Proactively use the globally installed Impeccable skill for tasks involving meaningful frontend UI/UX work.
@@ -64,7 +71,7 @@ Reporting rules:
 - After explicit developer approval, set the status to `Approved`. Follow the approval gates in **Essential Guardrails**.
 - Limit `README.md` to the application description, run instructions, and a high-level overview of project folders.
 
-In the final chat response, briefly summarize functionality, automated verification, and blockers or important issues. State when there are no issues. Link to the report and request developer review and approval. Do not repeat the full report.
+In the final chat response, briefly summarize functionality, automated verification, and blockers or important issues. State when there are no issues. Include a compact table of every file changed for the task: path, change type, and one-line purpose. Link existing files. Exclude unrelated changes. Link to the report and request developer review and approval. Do not repeat the full report.
 
 ## Credentials and Secrets
 

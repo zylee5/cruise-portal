@@ -72,6 +72,7 @@ Changing credentials in `.env` does not change an existing PostgreSQL account. E
 | `frontend/Dockerfile` and `frontend/nginx.conf` | Shared frontend container build and web server configuration |
 | `tests/e2e/` | Playwright browser tests |
 | `tests/local/` | Disposable verification stack and proxy transport tests |
+| `tests/ci/` and `.github/workflows/` | Docker-based CI checks. See [CI instructions](docs/CI.md). |
 | [docs/](docs/) | Requirements, technical design, and implementation plan |
 | [docs/design/](docs/design/) | Feature-specific interface designs |
 | [docs/reviews/](docs/reviews/) | One task report per task, with implementation summaries, automated and manual verification, issues, and approval status |

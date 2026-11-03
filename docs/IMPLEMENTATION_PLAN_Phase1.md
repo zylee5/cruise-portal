@@ -73,9 +73,11 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-03 — Establish continuous integration
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-03.md).
 - **Result:** GitHub Actions checks the backend, both frontends, database migrations, and module boundaries.
-- **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. CI does not deploy the application to the cloud at this stage. The checks do not require production secrets.
+- **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. The `Code quality`, `Build and verify`, and `Security` checks must pass. Lint checks cover both frontends, browser tests, backend Java, workflow files, and shell scripts. Security checks redact secrets and reject every vulnerability severity, including findings without available fixes. Scanner errors must fail. Retain test, lint, browser-failure, and redacted security reports for 14 days. Report collection and cleanup must preserve failures. Use immutable scanner and action references. CI does not deploy the application to the cloud or require production secrets.
+- **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Protect `main` with the three required checks, an up-to-date branch, and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Confirm the merge before starting the next authorized task.
+- **Initial rollout:** After task approval, publish the workflow and establish successful GitHub runs. Activate the reviewed merge rules before enabling auto-merge. See the [F-03 rollout](reviews/F-03.md#initial-github-rollout) for settings and verification steps.
 - **References:** TDD 2.2, 8.1, 9.
 
 ### F-04 — Establish fictional ship, voyage, and passenger data

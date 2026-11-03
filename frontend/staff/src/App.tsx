@@ -10,7 +10,6 @@ export function App() {
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 8000);
-    setConnection('checking');
 
     async function checkConnection() {
       try {
@@ -49,7 +48,10 @@ export function App() {
             {connection === 'connected' && 'Connected to Cruise Portal.'}
             {connection === 'unavailable' && 'Unable to connect. Please try again.'}
           </p>
-          <button disabled={connection === 'checking'} onClick={() => setAttempt(value => value + 1)}>
+          <button disabled={connection === 'checking'} onClick={() => {
+            setConnection('checking');
+            setAttempt(value => value + 1);
+          }}>
             Check again
           </button>
         </section>

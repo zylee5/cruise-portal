@@ -1,6 +1,7 @@
 FROM maven:3.9-eclipse-temurin-25 AS source
 WORKDIR /workspace
 COPY pom.xml .
+COPY checkstyle.xml .
 RUN mvn -B dependency:go-offline
 COPY src src
 
