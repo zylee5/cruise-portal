@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.UUID;
+import java.util.ArrayList;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
@@ -57,34 +58,45 @@ class MigrationTests {
     }
 
     @Test
-    void migratesPostgres18OnceWithoutBusinessTables() throws Exception {
+    void migratesPostgres18OnceWithEmptyFoundationTables() throws Exception {
         var first = flyway("classpath:db/migration").migrate();
-        assertThat(first.migrationsExecuted).isEqualTo(1);
+        assertThat(first.migrationsExecuted).isEqualTo(2);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var version = statement.executeQuery("SHOW server_version_num");
             version.next();
             assertThat(version.getInt(1)).isBetween(180000, 189999);
             var tables = statement.executeQuery(
                     "SELECT tablename FROM pg_tables WHERE schemaname = 'public'");
-            assertThat(tables.next()).isTrue();
-            assertThat(tables.getString(1)).isEqualTo("flyway_schema_history");
-            assertThat(tables.next()).isFalse();
+            var names = new ArrayList<String>();
+            while (tables.next()) {
+                names.add(tables.getString(1));
+            }
+            assertThat(names).containsExactlyInAnyOrder("flyway_schema_history", "voyage_ship",
+                    "voyage_voyage", "voyage_cabin", "passenger_booking_group", "passenger_passenger",
+                    "passenger_cabin_assignment");
+            for (String table : names) {
+                if (!table.equals("flyway_schema_history")) {
+                    var count = statement.executeQuery("SELECT count(*) FROM " + table);
+                    count.next();
+                    assertThat(count.getInt(1)).as(table).isZero();
+                }
+            }
         }
         var restarted = flyway("classpath:db/migration");
         assertThat(restarted.migrate().migrationsExecuted).isZero();
-        assertThat(restarted.info().applied()).hasSize(1);
+        assertThat(restarted.info().applied()).hasSize(2);
     }
 
     @Test
     void invalidSqlRollsBackAndDoesNotRecordCompletion() throws Exception {
         flyway("classpath:db/migration").migrate();
-        Files.writeString(migrations.resolve("V2__invalid.sql"),
+        Files.writeString(migrations.resolve("V3__invalid.sql"),
                 "CREATE TABLE must_rollback (id integer); SELECT missing_column FROM must_rollback;");
         var invalid = flyway("classpath:db/migration", "filesystem:" + migrations);
         assertThatThrownBy(invalid::migrate).isInstanceOf(FlywayException.class);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var result = statement.executeQuery("SELECT to_regclass('public.must_rollback'), "
-                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '2')");
+                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '3')");
             result.next();
             assertThat(result.getString(1)).isNull();
             assertThat(result.getInt(2)).isZero();

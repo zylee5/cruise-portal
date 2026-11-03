@@ -130,4 +130,5 @@ exit 73
 grep -q 'retained after failure' reports/expected-failures/report-retention/result.txt
 grep -q '<failure' reports/expected-failures/failing-test/TEST-com.cruiseportal.CiFailureTests.xml
 echo 'PASS: reports survive container removal and preserve failure exit codes'
+bash tests/local/verify-fictional-data.sh 2>&1 | tee reports/build/fictional-data.log
 completed=true

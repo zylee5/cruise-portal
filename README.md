@@ -38,6 +38,8 @@ Open these URLs after startup:
 
 Both portals should show **Connected to Cruise Portal.** Ports bind only to the local computer. PostgreSQL has no published host port.
 
+The database starts with empty foundation tables. To load optional local demonstration records, follow the [fictional data instructions](docs/FICTIONAL_DATA.md).
+
 View application logs:
 
 ```sh
