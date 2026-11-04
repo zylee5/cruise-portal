@@ -90,7 +90,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-05 — Implement staff login and essential audit records
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 4 November 2026. See [review record](reviews/F-05.md).
 - **Result:** A fictional authorized staff member can log in and log out. Protected staff actions create the required central audit records.
 - **Acceptance checks:** Staff login uses Staff ID and password. The backend uses the approved password protection, server sessions, cookies, CSRF checks, and rate limits. A user without the required access cannot use a protected operation. Audit records identify the applicable actor and action without recording secrets.
 - **Decision gate:** Approve the required authentication and audit feature contract.

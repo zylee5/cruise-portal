@@ -1,84 +1,146 @@
 # Cruise Portal
 
 Cruise Portal provides passenger services and selected crew operations for one cruise ship across multiple voyages.
+Phase 1 uses fictional data only.
 
-The planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, staff access, and manual payment records. Phase 1 uses fictional data only.
+The current application provides staff login/logout, protected audit access, a passenger connection-status screen, and PostgreSQL with Flyway migrations.
+Planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, staff access, and manual payment records.
 
-The current application provides two connection-status screens, a shared backend, and a local PostgreSQL database with Flyway migrations. Passenger and staff business services are not yet available.
-
-The project uses two React and TypeScript applications, one Spring Boot modular monolith, and PostgreSQL. See the [PRD](docs/PRD_v1.2.md) for product requirements and the [TDD](docs/TDD_v0.17.md) for the technical design.
+The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
+See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md) for technical design.
 
 ## Run locally
 
-Install Docker Desktop with Docker Compose v2. Start Docker Desktop before you run the commands below. The container workflow requires no host installation of Java, Maven, or Node. Initial builds require internet access.
+### Prerequisites
 
-1. Open a terminal in the project root.
-2. Copy the configuration template:
+- Docker Desktop with Docker Compose v2, running before you start.
+- A terminal in the repository root.
+- Internet access for initial image and dependency downloads.
+
+Java, Maven, and Node run in containers. You do not need to install them on the host.
+
+### First-time setup
+
+1. Copy the local configuration template:
 
    ```sh
    cp -n .env.example .env
    ```
 
-3. Set your local `POSTGRES_USER` and `POSTGRES_PASSWORD` values in `.env`.
-4. Start the application:
+2. Set your own `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. Do not use production credentials.
+3. Generate development TLS material once:
 
    ```sh
-   docker compose up --build -d
+   bash tests/local/prepare-staff-tls.sh
    ```
 
-Git ignores `.env`. Do not commit this file. Do not use production credentials.
+Git ignores `.env` and `.local/tls/`. Never commit credentials, certificates, or private keys from these locations.
+The TLS script refuses to overwrite existing keys. Do not repeat it for normal application starts.
+For warning-free staff browsing, configure browser trust for `.local/tls/ca.crt` yourself. The scripts do not change system trust stores.
 
-Open these URLs after startup:
+### Start and open the application
 
-| Application | URL |
+```sh
+docker compose up --build -d
+```
+
+| Service | URL | Expected result |
+|---|---|---|
+| Passenger portal | <http://localhost:5173> | Connected to Cruise Portal |
+| Staff portal | <https://localhost:5174> | Staff sign-in form |
+| Local Swagger UI | <https://localhost:5174/docs/> | Interactive API documentation |
+| Backend health | <http://localhost:5173/api/v1/health> | Status `UP` |
+
+Ports bind only to the local computer. PostgreSQL has no published host port.
+Swagger UI uses the current browser session and supplies CSRF tokens automatically.
+The raw API description is `/api/v1/staff/openapi`.
+
+### Load optional demo data
+
+The database starts with empty application tables. Neither loader runs automatically at startup.
+
+#### Staff accounts
+
+```sh
+docker compose build staff-loader
+bash tests/local/load-staff-data.sh
+```
+
+The loader privately prompts for two passwords you supply and prints the generated Staff IDs.
+It creates an audit reader and ordinary staff account, stores password hashes only, and refuses a nonempty staff dataset.
+Use a printed Staff ID and its supplied password to sign in.
+
+#### Ship, voyages, cabins, and passengers
+
+Once backend health reports `UP`, run:
+
+```sh
+bash tests/local/load-fictional-data.sh
+```
+
+This loader uses the local Compose database, refuses a nonempty foundation dataset, and rolls back failed loads.
+Do not delete existing records to repeat it. These passenger records do not include login credentials.
+See the [F-04 report](docs/reviews/F-04.md#manual-verification) for inspection and expected records.
+
+### Everyday commands
+
+| Action | Command |
 |---|---|
-| Passenger portal | <http://localhost:5173> |
-| Staff portal | <http://localhost:5174> |
-| Backend health | <http://localhost:8080/api/v1/health> |
+| Start an existing installation | `docker compose up -d` |
+| View application logs | `docker compose logs backend passenger staff` |
+| Rebuild after source changes | `docker compose up --build -d <service>` |
+| Stop the application | `docker compose down` |
 
-Both portals should show **Connected to Cruise Portal.** Ports bind only to the local computer. PostgreSQL has no published host port.
+For `<service>`, use `backend`, `passenger`, or `staff`. Runtime containers do not reload source changes automatically.
+Stopping the application preserves the database volume. `docker compose down -v` deletes that volume.
+Changing `.env` credentials does not update an existing PostgreSQL account. Existing databases require a separate account update.
 
-The database starts with empty foundation tables. To load optional local demonstration records, follow the [fictional data instructions](docs/FICTIONAL_DATA.md).
+## Run checks locally
 
-View application logs:
+Use Docker Compose and Bash, with internet access for image and scanner-database downloads.
+Run the applicable commands from the repository root, sequentially. Do not run concurrent copies.
 
-```sh
-docker compose logs backend passenger staff
-```
+| Command | Purpose |
+|---|---|
+| `bash tests/ci/quality.sh` | Lint and lint-rejection checks |
+| `bash tests/ci/verify.sh` | Application, database, browser, and failure-probe verification |
+| `bash tests/ci/security-checks.sh` | Security-policy, scanner-error, and redaction tests |
+| `bash tests/ci/security.sh` | Secret and dependency scans |
 
-After source changes, rebuild the affected service:
+Verification uses disposable databases and fictional credentials, separate from `.env` and the application database volume.
+The build checks use the `cruise-portal-ci` and `cruise-portal-ci-proxy` projects without published application ports.
 
-```sh
-docker compose up --build -d <service>
-```
+### Results
 
-Replace `<service>` with `backend`, `passenger`, or `staff`. Runtime containers do not reload source changes automatically.
+Local results are in the ignored `reports/` directory. Each script replaces its previous results.
+Browser failure reports include screenshots and traces. Deliberate rejection probes have separate directories and must fail as expected.
+GitHub retains available reports for 14 days. Interrupted runners can prevent report collection.
 
-Stop the application:
+### GitHub workflow
 
-```sh
-docker compose down
-```
+The [workflow](.github/workflows/ci.yml) runs quality, build, and security jobs after pushes to `main` and on manual dispatch.
+Task-branch pushes and pull-request events do not trigger it. CI does not deploy the application or require production credentials.
 
-The database volume remains available after shutdown. Start the application again with `docker compose up -d`. The command `docker compose down -v` deletes the database volume.
-
-Changing credentials in `.env` does not change an existing PostgreSQL account. Existing databases require a separate account update.
+See [AGENTS.md](AGENTS.md#task-branches-and-automatic-merging) for task approval and merge rules.
+See [F-03 lint-tooling constraints](docs/reviews/F-03.md#lint-tooling-constraints) for parser compatibility and the security override.
+The scripts under `tests/ci/` define check implementation details.
 
 ## Project structure
 
 | Path | Purpose |
 |---|---|
-| `backend/` | Spring Boot application, business modules, SQL migrations, and backend tests |
+| `backend/` | Spring Boot modules, SQL migrations, and backend tests |
 | `frontend/passenger/` | Passenger React application and component tests |
 | `frontend/staff/` | Staff React application and component tests |
-| `frontend/Dockerfile` and `frontend/nginx.conf` | Shared frontend container build and web server configuration |
+| `frontend/Dockerfile`, `frontend/nginx.conf` | Shared frontend build and web server configuration |
+| `tools/swagger-ui/` | Local-only interactive API documentation |
 | `tests/e2e/` | Playwright browser tests |
-| `tests/local/` | Disposable verification stack and proxy transport tests |
-| `tests/ci/` and `.github/workflows/` | Docker-based CI checks. See [CI instructions](docs/CI.md). |
-| [docs/](docs/) | Requirements, technical design, and implementation plan |
+| `tests/local/` | Local loaders, disposable verification stack, and proxy tests |
+| `tests/ci/`, `.github/workflows/` | Docker-based checks and GitHub workflow |
+| [docs/](docs/) | Requirements, technical design, implementation plan, and feature contracts |
 | [docs/design/](docs/design/) | Feature-specific interface designs |
-| [docs/reviews/](docs/reviews/) | One task report per task, with implementation summaries, automated and manual verification, issues, and approval status |
-| `compose.yaml` | Local application services, database storage, and optional test services |
+| [docs/reviews/](docs/reviews/) | Task results, verification evidence, review notes, and approval status |
+| `compose.yaml` | Local services, database storage, and optional test services |
 | `.env.example` | Local configuration template |
-| `PRODUCT.md` and `DESIGN.md` | Product context and approved visual design decisions |
+| `PRODUCT.md`, `DESIGN.md` | Product context and approved visual design decisions |
 | `AGENTS.md` | Project instructions for coding agents |
