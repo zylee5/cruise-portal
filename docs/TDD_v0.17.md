@@ -105,6 +105,10 @@ The tables below are **conceptual record groups, not final SQL table names or si
 
 Use PostgreSQL `uuidv7()` for application primary keys. Keep passenger-facing booking references and immutable Staff IDs separate from internal primary keys. Use one `public` schema with module-owned tables; add selected cross-module foreign keys where they protect valid relationships without changing Java ownership. Use versioned Flyway SQL migrations and test them against PostgreSQL 18.
 
+**Developer-selected clarification, 3 November 2026:** Spring Session JDBC tables use the framework's supported keys and timestamp representation.
+This exception covers only framework session records and attributes. Application business records continue to use PostgreSQL UUIDv7 primary keys.
+Session credentials remain opaque, unpredictable, and separate from Staff IDs. Flyway manages the framework tables alongside application migrations.
+
 Store absolute event times with `timestamptz` and keep the ship-local scheduling context separately. Index booking references, session/date lookups, allocations, notification recipients and role lookups as required by implemented queries. Review retention, audit and legal-hold effects before using cross-record `ON DELETE CASCADE`.
 
 ### 3.1 Voyages, passengers and cabins
