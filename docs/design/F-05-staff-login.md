@@ -1,6 +1,7 @@
 # F-05 Staff Login — Initial Surface Brief
 
 **Status:** Developer-approved design seed, 31 October 2026; not implemented.
+**Copy update:** Developer selected “Moon Voyager” for the staff header and removed the preview notice on 4 November 2026.
 **Mode:** Operate.
 **Visual authority:** [DESIGN.md](../../DESIGN.md), Clear Wayfinding.
 
@@ -18,7 +19,7 @@ This brief establishes composition and design intent only. It does not start F-0
 
 **STORY:** The visitor recognizes the Staff Portal, enters Staff ID and password, submits, and receives understandable feedback without disclosure of which credential was incorrect.
 
-**FIRST VIEWPORT:** A compact identity header reads “Cruise Portal · Staff Portal.” A single form approximately 400px wide sits within generous desktop whitespace. Staff ID precedes Password, which has a labelled visibility control. A full-width “Sign in” button follows. Keep feedback near the form without obscuring fields. On phones, use available width with comfortable gutters and natural vertical scrolling, including with the keyboard open.
+**FIRST VIEWPORT:** A compact identity header reads “Moon Voyager · Staff Portal.” A single form approximately 400px wide sits within generous desktop whitespace. Staff ID precedes Password, which has a labelled visibility control. A full-width “Sign in” button follows. Keep feedback near the form without obscuring fields. On phones, use available width with comfortable gutters and natural vertical scrolling, including with the keyboard open.
 
 **FORM:** A single-column authentication form with familiar web controls. Composition was selected directly by the developer through the design workshop. `seed: none (unavailable)` — the Impeccable engine could not run; no randomized assignment or visual comp is claimed.
 
