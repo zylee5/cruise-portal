@@ -10,7 +10,7 @@ docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color 2>&1 | te
 docker run --rm --entrypoint sh -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" \
   -c 'shellcheck --external-sources --source-path=/repo tests/ci/*.sh tests/local/*.sh' 2>&1 | tee reports/quality/shellcheck.log
 docker build -t cruise-portal-quality tests/quality
-docker run --rm -v "$PWD:/repo:ro" cruise-portal-quality frontend tests 2>&1 | tee reports/quality/eslint.log
+docker run --rm -v "$PWD:/repo:ro" cruise-portal-quality frontend tests tools/swagger-ui 2>&1 | tee reports/quality/eslint.log
 "${compose[@]}" build backend-test
 run_service quality/backend backend-test /workspace/target mvn -B checkstyle:check
 

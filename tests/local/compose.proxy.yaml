@@ -14,11 +14,15 @@ services:
   staff:
     image: nginx:stable-alpine
     volumes:
-      - ../../frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../frontend/staff-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../../.local/tls:/etc/cruise-tls:ro
     depends_on: [backend]
   checks:
     image: node:24-bookworm-slim
     command: [node, --test, /checks/proxy.test.mjs]
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
     volumes:
       - ./:/checks:ro
+      - ../../.local/tls/ca.crt:/certs/ca.crt:ro
     depends_on: [passenger, staff]

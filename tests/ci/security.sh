@@ -22,7 +22,12 @@ trap 'cleanup' EXIT
 result=0
 
 # Do not scan ignored local configuration or upload source archives.
-git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$tracked_source"
+git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' source_path; do
+  # Unstaged deletions remain in the index, but are not part of the current source.
+  if [[ -e "$source_path" || -L "$source_path" ]]; then
+    printf '%s\0' "$source_path"
+  fi
+done | tar --null -T - -cf - | tar -xf - -C "$tracked_source"
 docker run --rm -v "$tracked_source:/source:ro" -v "$PWD/reports/security:/reports" "$GITLEAKS_IMAGE" \
   dir /source --redact=100 --report-format json --report-path /reports/secrets-source.json \
   >reports/security/secrets-source.log 2>&1 || result=1
@@ -36,7 +41,7 @@ backend_container=$(docker create cruise-portal-security-backend true)
 docker cp "$backend_container:/workspace/target/cruise-portal-0.0.1-SNAPSHOT.jar" "$scan_input/java/backend.jar"
 docker rm "$backend_container" >/dev/null
 backend_container=''
-for package in frontend/passenger frontend/staff tests/e2e tests/quality; do
+for package in frontend/passenger frontend/staff tests/e2e tests/quality tools/swagger-ui; do
   mkdir -p "$scan_input/npm/$package"
   cp "$package/package-lock.json" "$scan_input/npm/$package/"
 done

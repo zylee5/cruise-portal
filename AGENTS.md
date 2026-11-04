@@ -20,14 +20,40 @@ Identify the current **approved** document versions and **active phase** from do
 - Follow the TDD's architecture, security, and data-consistency constraints, and the active plan's scope and verification requirements. Do not implement future-phase work without authorization.
 - Follow the active implementation plan one task at a time. Respect its developer-approval gates before committing, merging, marking a task complete, or starting the next task.
 
+## Feature Contracts
+
+- For tasks that need a contract, use [the contract template](docs/contracts/TEMPLATE.md).
+- Keep one contract per feature or closely related workflow.
+- Reference shared requirements. Retain only feature-specific details and omit inapplicable sections.
+- Keep implementation history and executed test results in the task report.
+- Apply the format to new contracts. Reformat existing contracts only when revising their content.
+
 ## Task Branches and Automatic Merging
 
-- Use one short-lived `task/<task-id>-<description>` branch for each implementation task. Do not implement directly on `main`.
-- Present the Task Completion Report before committing or publishing. Explicit task approval authorizes commit, push, pull request, and squash merge, including auto-merge when available. No separate merge approval is required.
-- Never bypass required checks or protection rules. Obtain renewed review for substantive corrections after approval.
-- GitHub CI runs after merges into `main` and on manual dispatch. Do not require GitHub CI checks before merging. Local verification before task approval remains required.
-- After merging, provide a GitHub Actions link and stop. Do not poll or wait for CI results unless the developer explicitly requests it. CI completion is not a gate for the next authorized task.
-- Follow [the CI workflow](docs/CI.md#task-approval-and-auto-merge). Confirm the merge before starting the next authorized task.
+Use one short-lived `task/<task-id>-<description>` branch per implementation task. Do not implement directly on `main`.
+Contract approval authorizes implementation only. Follow this sequence:
+
+1. Run the applicable local checks.
+2. Present the Task Completion Report.
+3. Obtain explicit task-completion approval in chat. This authorizes commit, push, pull request, and squash merge without separate merge approval.
+4. Update the approved report and plan status. Commit, push, and open a pull request.
+5. Squash-merge the pull request. Use auto-merge when available, after task-completion approval.
+6. Check that the pull request merged.
+7. Provide a GitHub Actions link and end the turn. Do not start another task in that turn, even if already authorized.
+
+GitHub CI runs after merges into `main` and on manual dispatch. Do not require GitHub CI checks before merging.
+Do not poll or wait for CI results unless the developer explicitly requests it.
+CI completion is not a gate for the next authorized task.
+
+Never bypass required checks or branch protections. Obtain renewed task-completion approval for substantive corrections after approval.
+
+## Verification
+
+- Run applicable [local checks](README.md#run-checks-locally). Do not run concurrent copies.
+- Reject every vulnerability severity, including findings without fixes. Missing reports, incomplete coverage, and scanner errors must fail.
+- Scan all npm lockfiles, including development dependencies, and runtime JAR libraries. Keep coverage checks current.
+- Redact all secret-scan output. Use `--redact=100` for Gitleaks. Exclude ignored local secrets from scan inputs.
+- Keep scanner images pinned by digest and GitHub Actions pinned by commit.
 
 ## UI/UX Design — Impeccable
 
@@ -53,6 +79,9 @@ Proactively use the `asd-ste100` skill when writing or revising technical docume
 - Skip the skill when technical writing is not involved.
 
 ## Task Reports and Documentation
+
+Create documentation files only when explicitly requested or required by these project instructions.
+Use existing documents for setup and verification instructions.
 
 After each implementation task, maintain one **Task Completion Report** at `docs/reviews/<task-id>.md`. Include the task ID, title, and status: `Ready for review`, `Blocked`, or `Approved`.
 

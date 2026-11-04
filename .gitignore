@@ -48,3 +48,6 @@ crash.*.log
 
 # Local cloud credentials
 .aws/
+
+# Local development TLS material
+.local/
