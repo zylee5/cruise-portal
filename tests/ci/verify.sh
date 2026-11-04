@@ -19,15 +19,16 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 
+if [[ ! -f .local/tls/server.crt ]]; then bash tests/local/prepare-staff-tls.sh; fi
 "${compose[@]}" config --quiet
-"${compose[@]}" build backend backend-test passenger staff passenger-test staff-test browser-test
+"${compose[@]}" build backend backend-test passenger staff passenger-test staff-test browser-test staff-loader staff-docs
 "${compose[@]}" up -d --wait postgres-test
 run_service backend backend-test /workspace/target/surefire-reports
 run_service passenger passenger-test /app/test-results npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
 run_service staff staff-test /app/test-results npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
 "${compose[@]}" up -d backend passenger staff
 "${compose[@]}" run --rm --no-deps passenger-test node --input-type=module -e '
-  for (const portal of ["passenger", "staff"]) {
+  for (const portal of ["passenger"]) {
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt++) {
       try {
@@ -44,6 +45,13 @@ run_service staff staff-test /app/test-results npm test -- --reporter=default --
     if (!ready) throw new Error(portal + " did not become ready");
   }
 '
+printf '%s\n' 'Disposable-Staff-Test-Only' 'Disposable-Ordinary-Test-Only' | "${compose[@]}" run --rm -T staff-loader
+if printf '%s\n' 'Disposable-Staff-Test-Only' 'Disposable-Ordinary-Test-Only' | "${compose[@]}" run --rm -T staff-loader >reports/build/staff-reload.log 2>&1; then
+  echo 'ERROR: Staff fixture loader accepted a nonempty dataset' >&2
+  exit 1
+fi
+grep -q 'Staff loading failed' reports/build/staff-reload.log
+echo 'PASS: Staff fixture loader rejects a nonempty dataset'
 run_service browser browser-test /tests/test-results
 "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
 

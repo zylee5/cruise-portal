@@ -19,7 +19,7 @@ export function vulnerabilityCount(report) {
 export function requireCoverage(report, kind) {
   vulnerabilityCount(report);
   if (kind === 'npm') {
-    for (const directory of ['frontend/passenger', 'frontend/staff', 'tests/e2e', 'tests/quality']) {
+    for (const directory of ['frontend/passenger', 'frontend/staff', 'tests/e2e', 'tests/quality', 'tools/swagger-ui']) {
       if (!report.Results.some(result => result.Target === `${directory}/package-lock.json`
         && result.Type === 'npm' && result.Packages?.length > 0)) {
         throw new Error('Incomplete npm scan coverage');

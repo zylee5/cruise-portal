@@ -50,7 +50,7 @@ test('rejects missing or malformed reports', () => {
 });
 
 test('rejects an omitted npm lockfile or an unrecognized Java archive', () => {
-  const npm = { SchemaVersion: 2, Results: ['frontend/passenger', 'frontend/staff', 'tests/e2e', 'tests/quality']
+  const npm = { SchemaVersion: 2, Results: ['frontend/passenger', 'frontend/staff', 'tests/e2e', 'tests/quality', 'tools/swagger-ui']
     .map(directory => ({ Target: `${directory}/package-lock.json`, Type: 'npm', Packages: [{}] })) };
   assert.doesNotThrow(() => requireCoverage(npm, 'npm'));
   npm.Results.pop();
