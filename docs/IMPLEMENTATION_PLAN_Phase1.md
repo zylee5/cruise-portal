@@ -98,10 +98,10 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-06 — Implement manual staff account management
 
-- [ ] **Task complete**
+- [x] **Task complete**
 - **Result:** An authorized administrator can create a staff account and manage its applicable status and credentials.
 - **Acceptance checks:** The system creates an immutable Staff ID. It protects current and previous identity data. Disabling an account ends its active sessions. Temporary recovery credentials expire after 24 hours and require a password change. Required actions create audit records.
-- **Scope limit:** Do not implement CSV import, advanced duplicate review, employee return processing, or document-expiration warnings in Phase 1.
+- **Scope limit:** Do not implement CSV import, advanced duplicate review, employee return processing, or scheduled document-expiration warnings in Phase 1. Developer-approved F-06 scope, 4 November 2026: include a nonblocking creation-time warning for passports expiring within three months or already expired. Do not provide account archiving or archived-account restoration in F-06. Retain the existing `ARCHIVED` state and historical preservation rules.
 - **References:** PRD 15, 21; TDD 3.5, 6.2.
 
 ### F-07 — Implement independent staff session controls

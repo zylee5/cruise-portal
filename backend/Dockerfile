@@ -6,6 +6,8 @@ RUN mvn -B dependency:go-offline
 COPY src src
 
 FROM source AS test
+COPY test-entrypoint.sh /usr/local/bin/staff-test-entrypoint
+ENTRYPOINT ["sh", "/usr/local/bin/staff-test-entrypoint"]
 CMD ["mvn", "-B", "verify"]
 
 FROM source AS build

@@ -20,6 +20,7 @@ cleanup() {
 trap 'cleanup' EXIT
 
 if [[ ! -f .local/tls/server.crt ]]; then bash tests/local/prepare-staff-tls.sh; fi
+bash tests/local/prepare-staff-secrets.sh .local/verification-secrets
 "${compose[@]}" config --quiet
 "${compose[@]}" build backend backend-test passenger staff passenger-test staff-test browser-test staff-loader staff-docs
 "${compose[@]}" up -d --wait postgres-test

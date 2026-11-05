@@ -29,6 +29,7 @@ coverage/
 playwright-report/
 test-results/
 reports/
+.impeccable/review/
 
 # Runtime logs
 *.log

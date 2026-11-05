@@ -34,9 +34,13 @@ class StaffAccessService implements StaffAccess {
     private final Argon2PasswordEncoder encoder;
     private final TransactionTemplate transaction;
     private final String dummy;
+    private final StaffAccountManagement accounts;
+    private final StaffIdentityProtection protection;
+    private final tools.jackson.databind.ObjectMapper mapper;
     @SuppressWarnings("unchecked")
     StaffAccessService(JdbcTemplate jdbc, AuditTrail audit, JdbcIndexedSessionRepository sessions,
-            Argon2PasswordEncoder encoder, PlatformTransactionManager manager) {
+            Argon2PasswordEncoder encoder, PlatformTransactionManager manager, StaffAccountManagement accounts,
+            StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.repository = sessions;
@@ -44,13 +48,16 @@ class StaffAccessService implements StaffAccess {
         this.encoder = encoder;
         this.transaction = new TransactionTemplate(manager);
         this.dummy = encoder.encode(token());
+        this.accounts = accounts;
+        this.protection = protection;
+        this.mapper = mapper;
     }
     static String token() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
-    Result error(int status, String code, UUID request) {
+    static Result error(int status, String code, UUID request) {
         String message = switch (code) {
             case "INVALID_REQUEST" -> "Check the supplied information.";
             case "INVALID_CREDENTIALS" -> "Sign-in failed. Check your Staff ID and password.";
@@ -60,9 +67,24 @@ class StaffAccessService implements StaffAccess {
             case "ALREADY_AUTHENTICATED" -> "You are already signed in.";
             case "REQUEST_TOO_LARGE" -> "The request is too large.";
             case "LOGIN_RESTRICTED" -> "Sign-in is temporarily restricted. Try again later.";
+            case "ACCOUNT_NOT_FOUND" -> "The staff account was not found.";
+            case "REVISION_CONFLICT" -> "The account changed. Refresh its details and try again.";
+            case "DUPLICATE_IDENTITY" -> "This document matches an existing staff identity.";
+            case "DUPLICATE_REVIEW_REQUIRED" -> "Verify that this is a different person and provide a justification.";
+            case "INVALID_STATE_TRANSITION" -> "This account status change is not permitted.";
+            case "REQUEST_ID_REUSED" -> "Submit this changed request with a new request identifier.";
+            case "PASSWORD_CHANGE_REQUIRED" -> "Change your temporary password to continue.";
+            case "LAST_ACCOUNT_ADMINISTRATOR" -> "Keep at least one active account administrator.";
             default -> "The service is unavailable. Try again later.";
         };
         return new Result(status, Map.of("code", code, "message", message, "requestId", request), null, null);
+    }
+    static Result invalidRequest(UUID request, String... fields) {
+        var base = error(400, "INVALID_REQUEST", request);
+        @SuppressWarnings("unchecked")
+        var body = new LinkedHashMap<String, Object>((Map<String, Object>) base.body());
+        body.put("fields", java.util.List.of(fields));
+        return new Result(base.status(), body, null, null);
     }
     public StaffActor currentActor() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -112,6 +134,14 @@ class StaffAccessService implements StaffAccess {
         var session = cookie == null ? null : sessions.findById(cookie);
         boolean expired = session != null && session.getAttribute("lastForegroundActionAt") instanceof Long last
                 && Instant.now().toEpochMilli() - last >= 1800000;
+        if (session != null && session.getAttribute("staffAccountId") != null) {
+            String mode = session.getAttribute("credentialMode");
+            expired |= !java.util.Set.of("PERMANENT", "TEMPORARY").contains(mode == null ? "" : mode);
+            if ("TEMPORARY".equals(mode)) {
+                Long deadline = session.getAttribute("temporaryDeadline");
+                expired |= deadline == null || now().toEpochMilli() >= deadline;
+            }
+        }
         if (expired) {
             sessions.deleteById(cookie);
             session = null;
@@ -128,12 +158,27 @@ class StaffAccessService implements StaffAccess {
         return session;
     }
     Result execute(String method, String path, String cookie, Map<String, String> input, UUID request) {
-        return transaction.execute(status -> handle(method, path, cookie, input, request));
+        return transaction.execute(status -> {
+            lock();
+            return handle(method, path, cookie, input, request);
+        });
+    }
+    void lock() {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(6006,1)");
+    }
+    private Instant now() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
     private Result handle(String method, String path, String cookie, Map<String, String> input, UUID request) {
         var session = session(cookie);
         var actor = session == null ? null : actor(session.getAttribute("staffAccountId"));
-        if (actor != null) {
+        boolean temporary = session != null && "TEMPORARY".equals(session.getAttribute("credentialMode"));
+        if (temporary && session.getAttribute("staffAccountId") instanceof String id) {
+            var rows = jdbc.queryForList("SELECT a.id,a.staff_id FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id "
+                    + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
+            actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
+        }
+        if (actor != null && !temporary) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(actor, null, java.util.List.of()));
         }
@@ -160,12 +205,16 @@ class StaffAccessService implements StaffAccess {
                         (long) Math.ceil((until.toInstant().toEpochMilli() - now.toEpochMilli()) / 1000.0));
             }
             var credentials = jdbc.queryForList("""
-                    SELECT a.id,a.state,c.password_hash FROM staff_account a
+                    SELECT a.id,a.state,c.password_hash,c.kind,c.expires_at FROM staff_account a
                     JOIN staff_credential c ON c.staff_account_id=a.id WHERE a.staff_id=?
                     """, id);
             var credential = credentials.isEmpty() ? null : credentials.getFirst();
             boolean correct = encoder.matches(password, credential == null ? dummy : (String) credential.get("password_hash"));
-            if (!correct || credential == null || !credential.get("state").equals("ACTIVE")) {
+            boolean usableTemporary = credential != null && credential.get("kind").equals("TEMPORARY")
+                    && ((Timestamp) credential.get("expires_at")).toInstant().isAfter(now)
+                    && java.util.Set.of("ACTIVE", "PENDING_ACTIVATION").contains(credential.get("state"));
+            boolean usablePermanent = credential != null && credential.get("kind").equals("PERMANENT") && credential.get("state").equals("ACTIVE");
+            if (!correct || !(usableTemporary || usablePermanent)) {
                 jdbc.update("INSERT INTO staff_login_failure(guard_id,failed_at) VALUES (?,?)", guard.get("id"), Timestamp.from(now));
                 int failures = jdbc.queryForObject("SELECT count(*) FROM staff_login_failure WHERE guard_id=? AND failed_at>?",
                         Integer.class, guard.get("id"), Timestamp.from(now.minusSeconds(900)));
@@ -187,9 +236,17 @@ class StaffAccessService implements StaffAccess {
             session.setAttribute("csrfToken", token());
             session.setAttribute("staffAccountId", credential.get("id").toString());
             session.setAttribute("lastForegroundActionAt", now.toEpochMilli());
+            session.setAttribute("credentialMode", usableTemporary ? "TEMPORARY" : "PERMANENT");
+            if (usableTemporary) {
+                session.setAttribute("temporaryDeadline", ((Timestamp) credential.get("expires_at")).toInstant().toEpochMilli());
+            } else {
+                session.removeAttribute("temporaryDeadline");
+            }
             sessions.save(session);
             event("STAFF_LOGIN", "SUCCESS", new StaffActor((UUID) credential.get("id"), id), id, request);
-            return new Result(200, Map.of("staffId", id), session.getId(), null);
+            return new Result(200, usableTemporary ? Map.of("staffId", id, "passwordChangeRequired", true)
+                    : Map.of("staffId", id, "passwordChangeRequired", false,
+                    "administrativePermissions", accounts.permissions((UUID) credential.get("id"))), session.getId(), null);
         }
         if (method.equals("POST") && path.equals("/auth/logout")) {
             if (actor != null) {
@@ -204,7 +261,49 @@ class StaffAccessService implements StaffAccess {
             return error(401, "AUTHENTICATION_REQUIRED", request);
         }
         if (method.equals("GET") && path.equals("/auth/session")) {
-            return new Result(200, Map.of("staffId", actor.staffId()), null, null);
+            return new Result(200, temporary ? Map.of("staffId", actor.staffId(), "passwordChangeRequired", true)
+                    : Map.of("staffId", actor.staffId(), "passwordChangeRequired", false,
+                    "administrativePermissions", accounts.permissions(actor.accountId())), null, null);
+        }
+        if (method.equals("POST") && path.equals("/auth/password")) {
+            if (!temporary) {
+                return error(409, "INVALID_STATE_TRANSITION", request);
+            }
+            var body = mapper.readTree(input.getOrDefault("_body", "{}"));
+            for (String field : java.util.List.of("temporaryPassword", "newPassword", "confirmPassword")) {
+                if (!body.path(field).isString()) {
+                    return invalidRequest(request, field);
+                }
+            }
+            String old = body.get("temporaryPassword").asString();
+            String password = body.get("newPassword").asString();
+            if (old.getBytes(StandardCharsets.UTF_8).length > 256) {
+                return invalidRequest(request, "temporaryPassword");
+            }
+            if (!password.equals(body.get("confirmPassword").asString())) {
+                return invalidRequest(request, "confirmPassword");
+            }
+            protection.password(password);
+            var credential = jdbc.queryForMap("SELECT * FROM staff_credential WHERE staff_account_id=?", actor.accountId());
+            if (!encoder.matches(old, (String) credential.get("password_hash"))) {
+                return error(401, "INVALID_CREDENTIALS", request);
+            }
+            if (encoder.matches(password, (String) credential.get("password_hash"))) {
+                return invalidRequest(request, "newPassword");
+            }
+            jdbc.update("UPDATE staff_credential SET password_hash=?,kind='PERMANENT',expires_at=NULL WHERE staff_account_id=?",
+                    encoder.encode(password), actor.accountId());
+            jdbc.update("UPDATE staff_account SET state='ACTIVE',activated_at=coalesce(activated_at,clock_timestamp()),revision=revision+1 WHERE id=?",
+                    actor.accountId());
+            accounts.revoke(actor.accountId());
+            accounts.event("STAFF_PASSWORD_CHANGE", actor, actor.staffId(), request, false);
+            return new Result(204, null, "", null);
+        }
+        if (temporary) {
+            return error(403, "PASSWORD_CHANGE_REQUIRED", request);
+        }
+        if (path.equals("/accounts") || path.startsWith("/accounts/")) {
+            return accounts.execute(method, path, actor, input, request);
         }
         if (method.equals("GET") && path.equals("/audit/events")) {
             if (!permitted(actor, "audit.read")) {

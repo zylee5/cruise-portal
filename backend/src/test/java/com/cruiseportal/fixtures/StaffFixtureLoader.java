@@ -17,6 +17,11 @@ public class StaffFixtureLoader {
         }
     }
     private static void load() throws Exception {
+        String setupAdmin = System.getenv("STAFF_SETUP_ADMIN_ID");
+        if (setupAdmin != null) {
+            completeExisting(setupAdmin, System.getenv("STAFF_SETUP_ORDINARY_ID"));
+            return;
+        }
         var input = new BufferedReader(new InputStreamReader(System.in));
         String admin = input.readLine();
         String ordinary = input.readLine();
@@ -30,6 +35,7 @@ public class StaffFixtureLoader {
                 System.getenv("SPRING_DATASOURCE_USERNAME"),System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
             db.setAutoCommit(false);
             try {
+                db.createStatement().execute("SELECT pg_advisory_xact_lock(6006,1)");
                 db.createStatement().execute("LOCK TABLE staff_account IN EXCLUSIVE MODE");
                 var count = db.createStatement().executeQuery("SELECT count(*) FROM staff_account");
                 count.next();
@@ -37,9 +43,10 @@ public class StaffFixtureLoader {
                     throw new IllegalStateException("Staff dataset is not empty");
                 }
                 for (int n=0; n<2; n++) {
-                    var created = db.createStatement().executeQuery("INSERT INTO staff_account(state) VALUES ('ACTIVE') RETURNING id,staff_id");
+                    var created = db.createStatement().executeQuery("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING id,staff_id");
                     created.next();
                     UUID id = created.getObject(1,UUID.class);
+                    com.cruiseportal.staffaccess.StaffFixtureSupport.complete(db, id, created.getString(2), n == 0 ? "Administrator" : "Staff", n == 0);
                     try (var statement = db.prepareStatement("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)")) {
                         statement.setObject(1,id);
                         statement.setString(2,encoder.encode(n==0 ? admin : ordinary));
@@ -57,6 +64,42 @@ public class StaffFixtureLoader {
             } catch (Exception error) {
                 db.rollback();
                 throw error;
+            }
+        }
+    }
+    private static void completeExisting(String adminId, String ordinaryId) throws Exception {
+        if (ordinaryId == null || adminId.equals(ordinaryId)) {
+            throw new IllegalArgumentException("Supply distinct demo Staff IDs");
+        }
+        try (var db = DriverManager.getConnection(System.getenv("SPRING_DATASOURCE_URL"),
+                System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
+            db.setAutoCommit(false);
+            try {
+                db.createStatement().execute("SELECT pg_advisory_xact_lock(6006,1)");
+                try (var statement = db.prepareStatement("SELECT a.id,a.staff_id,exists(SELECT 1 FROM staff_admin_permission p "
+                        + "WHERE p.staff_account_id=a.id AND p.permission='audit.read') FROM staff_account a WHERE a.staff_id IN (?,?) FOR UPDATE")) {
+                    statement.setString(1, adminId);
+                    statement.setString(2, ordinaryId);
+                    var accounts = statement.executeQuery();
+                    int count = 0;
+                    while (accounts.next()) {
+                        boolean admin = accounts.getString(2).equals(adminId);
+                        if (admin && !accounts.getBoolean(3)) {
+                            throw new IllegalArgumentException("Select the designated demo audit reader");
+                        }
+                        com.cruiseportal.staffaccess.StaffFixtureSupport.complete(db, accounts.getObject(1, UUID.class), accounts.getString(2),
+                                admin ? "Administrator" : "Staff", admin);
+                        count++;
+                    }
+                    if (count != 2) {
+                        throw new IllegalArgumentException("Both demo accounts must exist");
+                    }
+                }
+                db.commit();
+                System.out.println("Completed local demo identities and designated administrator setup.");
+            } catch (Exception failure) {
+                db.rollback();
+                throw failure;
             }
         }
     }
