@@ -3,7 +3,8 @@
 Cruise Portal provides passenger services and selected crew operations for one cruise ship across multiple voyages.
 Phase 1 uses fictional data only.
 
-The current application provides staff login/logout, protected audit access, a passenger connection-status screen, and PostgreSQL with Flyway migrations.
+The current application provides staff login/logout, manual staff account management, temporary-password activation/recovery, protected audit access, and a passenger connection-status screen.
+PostgreSQL stores application data with Flyway migrations.
 Planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, staff access, and manual payment records.
 
 The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
@@ -16,6 +17,7 @@ See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md
 - Docker Desktop with Docker Compose v2, running before you start.
 - A terminal in the repository root.
 - Internet access for initial image and dependency downloads.
+- Python 3 for local identity-key setup.
 
 Java, Maven, and Node run in containers. You do not need to install them on the host.
 
@@ -28,13 +30,23 @@ Java, Maven, and Node run in containers. You do not need to install them on the 
    ```
 
 2. Set your own `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. Do not use production credentials.
-3. Generate development TLS material once:
+3. Set `LOCAL_UID` and `LOCAL_GID` in `.env` to the results of `id -u` and `id -g`.
+4. Set `STAFF_IDENTITY_ZONE` to the ship's IANA timezone. This local demonstration uses `Asia/Kuala_Lumpur`.
+5. Create the two local identity keys:
+
+   ```sh
+   bash tests/local/prepare-staff-secrets.sh
+   ```
+
+6. Generate development TLS material once:
 
    ```sh
    bash tests/local/prepare-staff-tls.sh
    ```
 
-Git ignores `.env` and `.local/tls/`. Never commit credentials, certificates, or private keys from these locations.
+Git ignores `.env` and `.local/`. Never commit credentials, certificates, or private keys from these locations.
+Identity keys remain in `.local/secrets/`, mounted read-only into the backend. Retain both keys with encrypted database backups.
+Existing key files remain unchanged. Restore original keys if files are missing. Replacement keys cannot read existing identity data.
 The TLS script refuses to overwrite existing keys. Do not repeat it for normal application starts.
 For warning-free staff browsing, configure browser trust for `.local/tls/ca.crt` yourself. The scripts do not change system trust stores.
 
@@ -67,8 +79,23 @@ bash tests/local/load-staff-data.sh
 ```
 
 The loader privately prompts for two passwords you supply and prints the generated Staff IDs.
-It creates an audit reader and ordinary staff account, stores password hashes only, and refuses a nonempty staff dataset.
+It creates a designated account administrator/audit reader and an ordinary staff account with fictional identity details.
+It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
 Use a printed Staff ID and its supplied password to sign in.
+
+For existing F-05 demo accounts, build the current `staff-loader` and run this explicit update with their original Staff IDs:
+
+```sh
+bash tests/local/complete-staff-data.sh AUDIT_READER_STAFF_ID ORDINARY_STAFF_ID
+```
+
+The command adds missing fictional identities and grants account management only to the selected audit reader.
+It preserves Staff IDs, credentials, existing permissions, and history. Repeating it does not replace completed identities.
+It does not run at application startup or through production migrations.
+
+The account administrator can create accounts, update identity details, view protected history, disable/reactivate accounts, and issue temporary passwords.
+New accounts stay pending until staff change their temporary password. Temporary passwords expire after 24 hours.
+Disabling or issuing a recovery password ends existing sessions. The interface provides no Archive or Delete action.
 
 #### Ship, voyages, cabins, and passengers
 

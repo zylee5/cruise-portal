@@ -17,14 +17,22 @@ class StaffAuthenticationTests {
     @Autowired private tools.jackson.databind.ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private Argon2PasswordEncoder encoder;
+    @Autowired private StaffAccountManagement accounts;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager manager;
     private static final String PASSWORD = "Disposable-Mixed-Case-Only";
     private String account(boolean permission) {
-        var row = jdbc.queryForMap("INSERT INTO staff_account(state) VALUES ('ACTIVE') RETURNING id,staff_id");
+        return new org.springframework.transaction.support.TransactionTemplate(manager).execute(status -> {
+        var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING *");
+        var identity = mapper.valueToTree(Map.of("fullName", "Fictional " + row.get("id"), "dateOfBirth", "1990-01-01",
+                "documentType", "PASSPORT", "issuingCountry", "MY", "documentNumber", "TEST-" + row.get("id"), "expirationDate", "2030-01-01"));
+        accounts.appendIdentity(row, identity, new com.cruiseportal.staffaccess.api.StaffActor((UUID) row.get("id"), (String) row.get("staff_id")),
+                mapper.createObjectNode());
         jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)", row.get("id"), encoder.encode(PASSWORD));
         if (permission) {
             jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,'audit.read')", row.get("id"));
         }
         return (String) row.get("staff_id");
+        });
     }
     private StaffAccessService.Result call(String method, String path, String cookie, String csrf, Map<String,String> input) {
         try {

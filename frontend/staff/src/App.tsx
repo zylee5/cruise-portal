@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StaffAccounts } from './StaffAccounts';
+import { PasswordChange } from './PasswordChange';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
@@ -8,16 +10,26 @@ export function App() {
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [actor, setActor] = useState<string | null>(null);
+  const [passwordChange, setPasswordChange] = useState(false);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [success, setSuccess] = useState('');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
+  const authenticationRequired = useCallback(() => {
+    setActor(null);
+    setPermissions([]);
+    setMessage('Your session ended. Sign in to continue.');
+  }, []);
 
   async function session() {
     const response = await request(`${base}/session`, { cache: 'no-store' });
     if (response.ok) {
       const body = await response.json();
       setActor(body.staffId);
+      setPasswordChange(body.passwordChangeRequired === true);
+      setPermissions(body.administrativePermissions ?? []);
       return body.staffId as string;
     }
     if (response.status === 401) {
@@ -34,7 +46,11 @@ export function App() {
     void fetch(`${base}/session`, { cache: 'no-store', signal: controller.signal }).then(async response => {
       if (response.ok) {
         const body = await response.json();
-        if (active) setActor(body.staffId);
+        if (active) {
+          setActor(body.staffId);
+          setPasswordChange(body.passwordChangeRequired === true);
+          setPermissions(body.administrativePermissions ?? []);
+        }
       } else if (response.status !== 401) {
         throw new Error('Service unavailable');
       }
@@ -48,6 +64,7 @@ export function App() {
     if (pending) return;
     setPending(true);
     setMessage('');
+    setSuccess('');
     try {
       const csrf = await request(`${base}/csrf`, { cache: 'no-store' });
       if (!csrf.ok) throw new Error('The service is unavailable. Try again later.');
@@ -68,11 +85,14 @@ export function App() {
       }
       setPassword('');
       if (logout) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
         setActor(null);
         window.setTimeout(() => heading.current?.focus(), 0);
       } else {
         const body = await response.json();
         setActor(body.staffId);
+        setPasswordChange(body.passwordChangeRequired === true);
+        setPermissions(body.administrativePermissions ?? []);
       }
     } catch (error) {
       let recovered = false;
@@ -89,13 +109,21 @@ export function App() {
     }
   }
 
+  const managing = Boolean(actor && !passwordChange && permissions.includes('staff.accounts.manage'));
   return <>
-    <header><span>Moon Voyager</span><span>Staff Portal</span></header>
-    <main>
-      <h1 aria-live="polite" ref={heading} tabIndex={-1}>{actor ? 'Signed in' : 'Staff Portal'}</h1>
+    <header className="portal-header"><div className="portal-brand"><span>Moon Voyager</span><span>Staff Portal</span></div>
+      {actor && <div className="session-controls"><p>Staff ID: <strong>{actor}</strong></p>
+        <button className="secondary compact" disabled={pending} onClick={() => void submit(true)}>{pending ? 'Signing out…' : 'Sign out'}</button></div>}
+    </header>
+    <main className={managing ? 'workspace' : undefined}>
+      {!managing && <h1 aria-live="polite" ref={heading} tabIndex={-1}>{passwordChange && actor ? 'Change Password' : 'Staff Portal'}</h1>}
       {actor ? <>
-        <p>Staff ID: <strong>{actor}</strong></p>
-        <button disabled={pending} onClick={() => void submit(true)}>{pending ? 'Signing out…' : 'Sign out'}</button>
+        {passwordChange ? <PasswordChange onComplete={() => {
+          setActor(null);
+          setPasswordChange(false);
+          setSuccess('Sign in with your new password. If the change was interrupted, use the password that is currently valid.');
+          window.setTimeout(() => heading.current?.focus(), 0);
+        }} /> : managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} /> : <p>You are signed in.</p>}
       </> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
         <p className="intro">Sign in with your Staff ID and password.</p>
         <label htmlFor="staff-id">Staff ID</label>
@@ -118,7 +146,7 @@ export function App() {
         <button type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
       </form>}
       <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'} className="feedback">
-        {message || (pending ? 'Please wait…' : '')}
+        {message || success || (pending ? 'Please wait…' : '')}
       </p>
     </main>
   </>;

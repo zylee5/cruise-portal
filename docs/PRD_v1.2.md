@@ -956,6 +956,17 @@ Each staff account must have one current identity document.
 
 The system must keep previous document versions in protected history.
 
+**Phase 1 document decision approved on 4 November 2026:**
+
+Manual staff account management initially accepts passports and national identity documents.
+Other document types require approval before use.
+Passports require an expiration date. National identity documents that do not expire can omit this date.
+Show a warning during account creation when a passport expires within three months or is already expired.
+Use the current ship-local date and add three calendar months. If necessary, adjust to the target month's last day.
+Show the warning when expiration is on or before that date.
+The warning must not prevent account creation. Document expiration must not block activation or automatically disable staff access.
+This creation-time warning is part of F-06. Scheduled expiration warnings and acknowledgments remain outside F-06.
+
 ## 15.3 Staff Account Status
 
 The system must support these statuses:
@@ -969,9 +980,23 @@ A disabled account must not have access.
 
 When staff disable an account, the system must invalidate all its active sessions.
 
+**Disable safeguards approved on 4 November 2026:**
+
+Administrators must not disable their own accounts.
+The system must prevent disabling the last active administrator with staff-account management permission.
+These safeguards must remain effective during concurrent requests.
+
 Account reactivation requires an administrator review of assignments and permissions.
 
 Reactivation also requires explicit administrator confirmation and new authentication.
+
+**F-06 reactivation review approved on 4 November 2026:**
+
+Before reactivation, show the account's current administrative permissions.
+Until F-08 introduces venue assignments, show “No venue assignments configured.”
+Require explicit administrator confirmation of the access review. Preserve existing permissions.
+The reactivated staff member must sign in again.
+When F-08 introduces venue assignments, include them in the same review.
 
 ## 15.4 Archived Staff
 
@@ -990,6 +1015,14 @@ The system must not create a second account for the same confirmed employee.
 ## 15.5 Staff Account Creation
 
 Administrators can create staff accounts manually.
+
+**Manual activation decision approved on 4 November 2026:**
+
+An administrator creates a manual account with a temporary password and status `PENDING_ACTIVATION`.
+The temporary password expires 24 hours after issue.
+Before activation, staff can sign in only to change their password or sign out.
+Setting a permanent password activates the account.
+If the temporary password expires, an administrator must issue another temporary password.
 
 Administrators can also import staff accounts from CSV files.
 
@@ -1029,6 +1062,22 @@ If the person is different, an authorized administrator can approve a new accoun
 
 That approval requires verified identity and a recorded justification.
 
+**Phase 1 duplicate-handling decision approved on 4 November 2026:**
+
+Block account creation when document type, issuing country, and normalized document number match an existing current or previous identity document.
+Include archived accounts in this check.
+A matching normalized full name and date of birth produces a possible-duplicate warning, but does not itself block creation.
+The identity-verification and recorded-justification requirements above still apply when an administrator approves creation for a different person.
+Approximate matching, duplicate overrides, and former-employee restoration remain outside F-06.
+
+**Duplicate comparison rules approved on 4 November 2026:**
+
+Preserve entered identity details for display. Use standardized copies for duplicate comparisons.
+For full names, ignore letter case and surrounding spaces. Treat repeated spaces as one. Preserve accents and punctuation.
+Require exact dates of birth and document types. Compare issuing countries using codes selected from a fixed list.
+For document numbers, ignore letter case, spaces, and hyphens. Preserve other characters and leading zeros.
+These rules do not apply to passwords.
+
 ## 15.7 Staff Passwords
 
 Staff must use passwords for authentication.
@@ -1036,6 +1085,16 @@ Staff must use passwords for authentication.
 The system must use Argon2id to protect stored passwords.
 
 Mandatory two-factor authentication is not required.
+
+**Password creation decision approved on 4 November 2026:**
+
+New temporary and permanent passwords must contain at least 15 Unicode code points and at most 256 UTF-8 bytes.
+Permit spaces, Unicode characters, paste, and password managers.
+Preserve the entered password exactly, including leading and trailing spaces.
+Do not require a mixture of uppercase letters, lowercase letters, numbers, or symbols.
+Reject common or compromised passwords using a locally bundled blocklist.
+The permanent password must differ from the current temporary password.
+Existing permanent passwords remain usable under the approved login rules.
 
 Administrators can issue temporary passwords for account recovery.
 

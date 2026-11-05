@@ -47,12 +47,12 @@ class StaffApiFilter extends OncePerRequestFilter {
                     write(response, new StaffAccessService.Result(200, StaffApiRoutes.openApi(), null, null));
                     return;
                 }
-                if (StaffApiRoutes.ROUTES.stream().noneMatch(route -> route.method().equals(request.getMethod()) && route.path().equals(path))) {
+                if (!StaffApiRoutes.matches(request.getMethod(), path)) {
                     write(response, service.error(400, "INVALID_REQUEST", id));
                     return;
                 }
                 Map<String, String> input = new HashMap<>();
-                if (request.getMethod().equals("POST")) {
+                if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
                     byte[] body = request.getInputStream().readNBytes(8193);
                     if (body.length > 8192) {
                         write(response, service.error(413, "REQUEST_TOO_LARGE", id));
@@ -63,6 +63,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                         if (!tree.isObject()) {
                             throw new IllegalArgumentException("Invalid request");
                         }
+                        input.put("_body", mapper.writeValueAsString(tree));
                         for (String key : java.util.List.of("staffId", "password")) {
                             if (tree.has(key)) {
                                 if (!tree.get(key).isString()) {
@@ -83,6 +84,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                 // Keep the session lock from CSRF validation through the business operation.
                 // Write the response only after the transaction commits.
                 result = transaction.execute(status -> {
+                    service.lock();
                     try {
                         chain.doFilter(request, response);
                     } catch (ServletException | IOException failure) {
@@ -93,6 +95,18 @@ class StaffApiFilter extends OncePerRequestFilter {
             }
         } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
             result = service.error(400, "INVALID_REQUEST", id);
+            String field = invalid.getMessage();
+            boolean accountMutation = request.getRequestURI().startsWith("/api/v1/staff/accounts");
+            boolean passwordChange = request.getRequestURI().equals("/api/v1/staff/auth/password");
+            if ((accountMutation || passwordChange) && field != null) {
+                if (java.util.List.of(StaffIdentityProtection.FIELDS).contains(field)) {
+                    result = StaffAccessService.invalidRequest(id, "identity." + field);
+                } else if (field.equals("password")) {
+                    result = StaffAccessService.invalidRequest(id, passwordChange ? "newPassword" : "temporaryPassword");
+                } else if (java.util.Set.of("temporaryPassword", "duplicateJustification", "mutationId", "confirmedStaffId", "state").contains(field)) {
+                    result = StaffAccessService.invalidRequest(id, field);
+                }
+            }
         } catch (Exception unavailable) {
             // Never log credential bodies, cookies, or SQL parameter values.
             result = service.error(503, "SERVICE_UNAVAILABLE", id);

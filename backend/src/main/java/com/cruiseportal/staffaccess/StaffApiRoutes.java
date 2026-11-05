@@ -12,36 +12,110 @@ final class StaffApiRoutes {
             new Route("POST", "/auth/login", "Authenticate staff"),
             new Route("GET", "/auth/session", "Get current staff identity"),
             new Route("POST", "/auth/logout", "Revoke the current session"),
+            new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions"),
+            new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission"),
+            new Route("POST", "/accounts", "Create a pending staff account"),
+            new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access"),
+            new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history"),
+            new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version"),
+            new Route("POST", "/accounts/{staffId}/status", "Disable or reactivate an account"),
+            new Route("POST", "/accounts/{staffId}/recovery", "Issue a 24-hour temporary recovery password"),
             new Route("GET", "/audit/events", "Read audit events with audit.read permission"));
+    static boolean matches(String method, String path) {
+        return ROUTES.stream().anyMatch(route -> route.method().equals(method)
+                && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")));
+    }
     static Map<String, Object> openApi() {
         var paths = new LinkedHashMap<String, Object>();
         for (Route route : ROUTES) {
             var operation = new LinkedHashMap<String, Object>();
             operation.put("summary", route.summary());
-            operation.put("responses", Map.of(route.path().equals("/auth/logout") ? "204" : "200",
+            operation.put("responses", Map.of(route.path().equals("/auth/logout") || route.path().equals("/auth/password") ? "204"
+                    : route.path().equals("/accounts") && route.method().equals("POST") ? "201" : "200",
                     Map.of("description", "Success"), "default", Map.of("description", "JSON error: code, message, requestId")));
-            if (route.method().equals("POST")) {
-                operation.put("parameters", List.of(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true,
-                        "schema", Map.of("type", "string"))));
+            var parameters = new java.util.ArrayList<Map<String, Object>>();
+            if (route.path().contains("{staffId}")) {
+                parameters.add(Map.of("name", "staffId", "in", "path", "required", true, "schema", Map.of("type", "string")));
+            }
+            if (route.method().equals("POST") || route.method().equals("PUT")) {
+                parameters.add(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true,
+                        "schema", Map.of("type", "string")));
+                if (!route.path().equals("/auth/logout")) {
+                    operation.put("requestBody", Map.of("required", true, "content", Map.of("application/json",
+                            Map.of("schema", requestSchema(route)))));
+                }
             }
             if (route.path().equals("/auth/login")) {
                 operation.put("requestBody", Map.of("required", true, "content", Map.of("application/json", Map.of("schema",
                         Map.of("type", "object", "required", List.of("staffId", "password"), "properties",
                                 Map.of("staffId", Map.of("type", "string"), "password", Map.of("type", "string", "format", "password")))))));
             }
-            if (route.path().equals("/audit/events")) {
-                operation.put("parameters", List.of(
-                        Map.of("name", "before", "in", "query", "schema", Map.of("type", "string", "format", "uuid")),
-                        Map.of("name", "limit", "in", "query", "schema", Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 20))));
+            if (route.path().equals("/audit/events") || (route.method().equals("GET")
+                    && (route.path().equals("/accounts") || route.path().endsWith("identity-history")))) {
+                parameters.add(Map.of("name", "before", "in", "query", "schema", Map.of("type", "string", "format", "uuid")));
+                parameters.add(Map.of("name", "limit", "in", "query", "schema", Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 20)));
             }
+            operation.put("parameters", parameters);
             if (!route.path().equals("/auth/login") && !route.path().equals("/auth/csrf")) {
                 operation.put("security", List.of(Map.of("staffSession", List.of())));
             }
-            paths.put("/api/v1/staff" + route.path(), Map.of(route.method().toLowerCase(java.util.Locale.ROOT), operation));
+            @SuppressWarnings("unchecked")
+            var methods = (Map<String, Object>) paths.computeIfAbsent("/api/v1/staff" + route.path(), key -> new LinkedHashMap<String, Object>());
+            methods.put(route.method().toLowerCase(java.util.Locale.ROOT), operation);
         }
         return Map.of("openapi", "3.1.0", "info", Map.of("title", "Cruise Portal Staff API", "version", "v1"), "paths", paths,
                 "components", Map.of("securitySchemes", Map.of("staffSession",
                         Map.of("type", "apiKey", "in", "cookie", "name", "STAFF_SESSION"))));
+    }
+    private static Map<String, Object> requestSchema(Route route) {
+        var properties = new LinkedHashMap<String, Object>();
+        var required = new java.util.ArrayList<String>();
+        if (route.path().equals("/auth/login")) {
+            return Map.of("type", "object", "required", List.of("staffId", "password"), "properties",
+                    Map.of("staffId", Map.of("type", "string"), "password", Map.of("type", "string", "format", "password")));
+        }
+        if (route.path().equals("/auth/password")) {
+            for (String field : List.of("temporaryPassword", "newPassword", "confirmPassword")) {
+                properties.put(field, Map.of("type", "string", "format", "password"));
+                required.add(field);
+            }
+        } else {
+            properties.put("mutationId", Map.of("type", "string", "format", "uuid"));
+            required.add("mutationId");
+            if (!route.path().equals("/accounts")) {
+                properties.put("expectedRevision", Map.of("type", "integer", "minimum", 0));
+                required.add("expectedRevision");
+            }
+            if (route.path().equals("/accounts") || route.path().endsWith("/identity")) {
+                var identity = new LinkedHashMap<String, Object>();
+                for (String field : StaffIdentityProtection.FIELDS) {
+                    identity.put(field, field.equals("expirationDate") ? Map.of("type", List.of("string", "null"), "format", "date")
+                            : Map.of("type", "string"));
+                }
+                properties.put("identity", Map.of("type", "object", "properties", identity,
+                        "required", List.of("fullName", "dateOfBirth", "documentType", "issuingCountry", "documentNumber")));
+                required.add("identity");
+                properties.put("identityVerified", Map.of("type", "boolean"));
+                properties.put("duplicateJustification", Map.of("type", "string", "maxLength", 1000));
+            }
+            if (route.path().equals("/accounts") || route.path().endsWith("/recovery")) {
+                properties.put("temporaryPassword", Map.of("type", "string", "format", "password", "minLength", 15));
+                required.add("temporaryPassword");
+            }
+            if (route.path().endsWith("/status") || route.path().endsWith("/recovery")) {
+                properties.put("confirmedStaffId", Map.of("type", "string"));
+                required.add("confirmedStaffId");
+            }
+            if (route.path().endsWith("/status")) {
+                properties.put("state", Map.of("type", "string", "enum", List.of("DISABLED", "ACTIVE", "PENDING_ACTIVATION")));
+                properties.put("accessReviewed", Map.of("type", "boolean"));
+                properties.put("resetPassword", Map.of("type", "boolean", "description", "Optional during reviewed reactivation only."));
+                properties.put("temporaryPassword", Map.of("type", "string", "format", "password", "minLength", 15,
+                        "description", "Required when resetPassword is true; omitted otherwise."));
+                required.add("state");
+            }
+        }
+        return Map.of("type", "object", "properties", properties, "required", required);
     }
     private StaffApiRoutes() {}
 }

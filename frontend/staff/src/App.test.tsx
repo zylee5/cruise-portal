@@ -27,7 +27,7 @@ it('signs in with CSRF and signs out using fresh CSRF state', async () => {
   fireEvent.change(screen.getByLabelText('Staff ID'), { target: { value: 'staff-000001' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'MixedCase' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-  await screen.findByRole('heading', { name: 'Signed in' });
+  await screen.findByRole('button', { name: 'Sign out' });
   expect(fetch).toHaveBeenCalledWith('/api/v1/staff/auth/login', expect.objectContaining({
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'test-csrf' },
     body: JSON.stringify({ staffId: 'STAFF-000001', password: 'MixedCase' }),

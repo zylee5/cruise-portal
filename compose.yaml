@@ -17,10 +17,16 @@ services:
     build:
       context: ./backend
       target: runtime
+    user: "${LOCAL_UID:?Set LOCAL_UID to id -u}:${LOCAL_GID:?Set LOCAL_GID to id -g}"
     environment:
       SPRING_PROFILES_ACTIVE: local
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the ignored .env file}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
+      STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
+      STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
+      STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
+    volumes:
+      - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,6 +67,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/cruise_portal_test
       SPRING_DATASOURCE_USERNAME: test
       SPRING_DATASOURCE_PASSWORD: disposable-test-only
+      STAFF_DISPOSABLE_KEYS: "true"
+      STAFF_IDENTITY_ZONE: Asia/Kuala_Lumpur
     depends_on:
       postgres-test:
         condition: service_healthy
@@ -73,6 +81,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cruise_portal
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
+      STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
+      STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
+    volumes:
+      - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
     stdin_open: true
     command:
       - sh

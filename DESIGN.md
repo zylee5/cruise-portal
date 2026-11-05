@@ -92,6 +92,11 @@ Use modest corners and clearly bounded fields. Avoid excessive rounding and deco
 
 ## Do's and Don'ts
 
+### Staff Portal Capitalization
+
+Approved on 5 November 2026: use title case for staff page, section, and dialog headings, such as `Staff Accounts`, `Current Access`, and `Issue Temporary Password`.
+Keep buttons, field labels, status text, and messages in sentence case. Preserve acronyms, proper names, and user-entered staff names exactly.
+
 ### Do:
 
 - **Do** share the visual identity while adapting density and composition to each portal's users.
