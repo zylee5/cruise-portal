@@ -74,6 +74,34 @@ class StaffAuthenticationTests {
         return call("POST", "/auth/login", anonymous.cookie(), token(anonymous), Map.of("staffId", id, "password", PASSWORD));
     }
     @Test
+    void permanentSessionReturnsOwnName() {
+        String id = account(false);
+        String name = (String) ((Map<?, ?>) login(id).body()).get("fullName");
+        assertThat(name).startsWith("Fictional ");
+        var session = (Map<?, ?>) call("GET", "/auth/session", login(id).cookie(), null, Map.of()).body();
+        assertThat(session.get("fullName")).isEqualTo(name);
+        assertThat(session.get("staffId")).isEqualTo(id);
+    }
+    @Test
+    void preIdentityAccountReturnsNullName() {
+        String id = new org.springframework.transaction.support.TransactionTemplate(manager).execute(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING *");
+            jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)", row.get("id"), encoder.encode(PASSWORD));
+            return (String) row.get("staff_id");
+        });
+        assertThat(jdbc.queryForObject("SELECT current_identity_id FROM staff_account WHERE staff_id=?", UUID.class, id)).isNull();
+        var signed = login(id);
+        assertThat(signed.status()).isEqualTo(200);
+        var body = (Map<?, ?>) signed.body();
+        assertThat(body.containsKey("fullName")).isTrue();
+        assertThat(body.get("fullName")).isNull();
+        var session = (Map<?, ?>) call("GET", "/auth/session", signed.cookie(), null, Map.of()).body();
+        assertThat(session.containsKey("fullName")).isTrue();
+        assertThat(session.get("fullName")).isNull();
+        assertThat(session.get("staffId")).isEqualTo(id);
+    }
+    @Test
     void loginRotatesSessionAndCsrfAndLogoutRevokesOnlyCurrentSession() {
         String id = account(true);
         var anonymous = csrf(null);

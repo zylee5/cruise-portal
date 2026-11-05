@@ -1,115 +1,329 @@
-<!-- SEED: established with the user before implementation; re-run $impeccable document once there's code to capture the actual tokens and components. -->
 ---
 name: Cruise Portal
-description: Clear Wayfinding — a shared, approachable identity for passenger services and staff operations.
+description: Bridge at Dusk — a navy command-deck chrome with teal open-water data and amber running-light accents, extracted from the approved Operations Overview reference.
+colors:
+  bridge-navy: "#0B2A45"
+  channel-slate: "#4A6178"
+  sea-mist: "#EEF6FA"
+  deck-white: "#FFFFFF"
+  hairline-mist: "#E3EEF4"
+  tideline: "#CFE0EA"
+  nav-mist: "#CFE3F3"
+  nav-muted: "#9DBBD3"
+  open-water: "#1E9BB0"
+  signal-teal: "#1E7EA8"
+  deep-channel: "#0B5A8C"
+  running-light: "#FFE08F"
+  beacon-amber: "#F4B860"
+  ember: "#7A4300"
+  amber-tint: "#FFE8C2"
+  logged-navy: "#3B5B78"
+  sea-glass: "#0B5A62"
+  sea-glass-tint: "#D8F0EE"
+  faded: "#33506A"
+  faded-tint: "#E8EEF3"
+  faint-tide: "#9DB2C3"
+  field-edge: "#7C93A6"
+  distress-red: "#A3262A"
+  distress-deep: "#7E1D21"
+  distress-tint: "#FDECEA"
+typography:
+  display:
+    fontFamily: "Outfit, 'Plus Jakarta Sans', system-ui, sans-serif"
+    fontSize: "2.75rem"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "Outfit, 'Plus Jakarta Sans', system-ui, sans-serif"
+    fontSize: "2.125rem"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.01em"
+  title:
+    fontFamily: "Outfit, 'Plus Jakarta Sans', system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: 1.4
+  label:
+    fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 600
+    lineHeight: 1.3
+rounded:
+  sm: "10px"
+  md: "12px"
+  lg: "18px"
+  xl: "22px"
+  full: "999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+  2xl: "24px"
+  3xl: "32px"
+  4xl: "40px"
+components:
+  card:
+    backgroundColor: "{colors.deck-white}"
+    rounded: "{rounded.xl}"
+    padding: "20px 22px"
+  pill-control:
+    backgroundColor: "{colors.deck-white}"
+    textColor: "{colors.bridge-navy}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "44px"
+  nav-item:
+    textColor: "{colors.nav-mist}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "11px 14px"
+  nav-item-active:
+    backgroundColor: "{colors.running-light}"
+    textColor: "{colors.bridge-navy}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "11px 14px"
+  meter-track:
+    backgroundColor: "{colors.hairline-mist}"
+    rounded: "{rounded.full}"
+    height: "10px"
+  meter-fill:
+    backgroundColor: "{colors.open-water}"
+    rounded: "{rounded.full}"
+  status-pill-live:
+    backgroundColor: "{colors.amber-tint}"
+    textColor: "{colors.ember}"
+    rounded: "{rounded.full}"
+    padding: "4px 10px"
+  status-pill-done:
+    backgroundColor: "{colors.logged-navy}"
+    textColor: "{colors.deck-white}"
+    rounded: "{rounded.full}"
+    padding: "4px 10px"
+  button-primary:
+    backgroundColor: "{colors.deep-channel}"
+    textColor: "{colors.deck-white}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "44px"
+  button-primary-hover:
+    backgroundColor: "{colors.bridge-navy}"
+    textColor: "{colors.deck-white}"
+  button-danger:
+    backgroundColor: "{colors.distress-red}"
+    textColor: "{colors.deck-white}"
+    rounded: "{rounded.md}"
+    height: "44px"
+  button-danger-hover:
+    backgroundColor: "{colors.distress-deep}"
+    textColor: "{colors.deck-white}"
+  text-field:
+    backgroundColor: "{colors.deck-white}"
+    textColor: "{colors.bridge-navy}"
+    rounded: "{rounded.md}"
+    height: "44px"
 ---
 
 # Design System: Cruise Portal
 
 ## Overview
 
-**Creative North Star: "Clear Wayfinding"**
+**Creative North Star: "Bridge at Dusk"**
 
-Approved by the developer on 31 October 2026. Both separate React applications share a crisp, approachable visual identity inspired by clear public-space wayfinding: legible hierarchy, consistent placement, and unmistakable actions. Brand character comes from typography, purposeful color, and precise alignment. Controls remain familiar web controls.
+Approved by the developer on 5 November 2026, replacing "Clear Wayfinding" in full. The system is extracted from the approved Operations Overview reference ([docs/design/Operations-Overview-html](docs/design/Operations-Overview-html/Main.dc.html)), the sole visual source for this direction. It is a command-deck chrome — a deep navy structural surface standing in for the ship's bridge — lit by one warm amber running-light accent and a teal open-water data color, with a flat layered horizon illustration (moon, ship, dusk-to-dawn sky) carried as a recurring signature rather than excluded as ornament. Cards sit on a cool, pale surface with generous radius and a soft navy-tinted shadow, never flat-bordered boxes.
 
-The Passenger Portal is phone first, with more breathing room for discovery, reservations, itinerary items, and messages. The Staff Portal is desktop/tablet first, with tighter rows and stronger alignment for repeated operational work. Both are fully responsive. Shared identity does not require identical navigation, composition, or density.
+The Staff Portal is desktop/tablet first, directly evidenced by the reference: a sticky full-height sidebar, dense multi-column stat and session grids, and compact tabular rows. The Passenger Portal is phone first, per existing product requirements; no phone-first screen exists in the reference, so its navigation shell (top bar or bottom navigation in place of the sidebar) and card compositions are new work in this same token language, not transcription. Shared identity does not require identical navigation, composition, or density between the two portals.
 
-This seed considers the complete Phase 1 scope without defining every screen. It does not authorize implementation, complete any implementation-plan task, or replace an approved feature contract. The first concrete expression is F-05 staff login, documented separately in [its surface brief](docs/design/F-05-staff-login.md). Its login composition is not a system-wide page template.
+This replaces every prior visual decision, including the ones it reverses directly: the reference uses illustrated nautical ornament and 22px card radii, both of which the previous system explicitly prohibited. Nothing from "Clear Wayfinding" — palette, type pairing, radius scale, elevation stance, or the staff title-case convention — carries forward.
 
-English is the initial interface language. Keep layouts able to accommodate future translation; additional languages are not part of this design approval. No existing brand assets or references were supplied. Essential fonts and assets must be available locally, preserving the TDD's future ship-local constraint without claiming Phase 2 operation is implemented.
+English remains the initial interface language; layouts must still accommodate future translation. Outfit and Plus Jakarta Sans must be bundled locally: the reference loads them from `fonts.googleapis.com`, which conflicts with the ship-local, no-external-CDN constraint ([TDD_v0.17.md §1.3](docs/TDD_v0.17.md)) the previous system already had to satisfy. Treat this as an implementation task, not a visual decision.
 
-Motion supports feedback and orientation, with reduced-motion support. Specific durations and easing remain to be resolved during implementation. Decorative motion must not delay a task or hide information.
+Motion is not evidenced in the static reference; duration and easing remain **[to be resolved during implementation]**, with reduced-motion support preserved as a baseline requirement regardless of visual world.
 
 **Key Characteristics:**
 
-- Shared ink-blue, teal, and cool-white identity.
-- One legible sans-serif family with hierarchy through size and weight.
-- Familiar controls, flat surfaces, modest corners, and clear grouping.
-- Spacious passenger views and aligned, denser staff views.
-- WCAG 2.2 AA as the approved accessibility target, not a claim of achieved conformance.
+- Navy command-deck chrome, teal open-water data color, amber running-light accent.
+- Outfit for display numerals and headings; Plus Jakarta Sans for body and UI text.
+- Soft, generously rounded cards (22px) with a navy-tinted dual shadow; full-pill controls, chips, and meters.
+- A flat layered horizon illustration as a recurring signature element, not excluded ornament.
+- Status communicated by pill + text + (where applicable) icon, never color alone.
+- WCAG 2.2 AA as the accessibility target, carried forward as a baseline independent of visual world, not a conformance claim.
 
 ## Colors
 
-The approved seed palette combines cool neutrals with a deep teal action color. Values below are starting design values; they are not extracted implementation tokens. Verify their use across actual states and rendered surfaces during implementation.
+A cool neutral base (navy chrome, pale mist surfaces) carries one committed teal data/action family and one warm amber highlight family, plus a small set of muted semantic pairs for status chips. This is a full-palette strategy, not restrained neutrals-plus-one-accent: color does real work here, distinguishing live/scheduled/done/active/expired state at a glance.
 
 ### Primary
 
-- **Deep Teal** (`#006B68`): primary actions and selection. White text on this teal has a calculated contrast ratio of approximately 6.36:1.
+- **Open Water** (`#1E9BB0`): meter and progress-bar fill. Contrast against Hairline Mist track is 2.79:1 — below text thresholds, but this fill is always paired with a numeric value in text, never the sole carrier of meaning.
+- **Signal Teal** (`#1E7EA8`): keyboard-focus rings, scheduled/pending outline chips. 4.17:1 against Sea Mist.
+- **Deep Channel** (`#0B5A8C`): hero numerals, text links, deep accent text. 7.35:1 against white.
 
 ### Neutral
 
-- **Ink Blue** (`#17324D`): headings, primary text, and identity. Contrast against white is approximately 13.13:1.
-- **Cool White** (`#F5F8FA`): page background.
-- **White** (`#FFFFFF`): forms and working surfaces.
-- **Slate** (`#4D6171`): secondary text. Contrast against Cool White is approximately 6.03:1; secondary does not mean faint.
-- **Field Border** (`#758694`): input boundaries. Contrast against white is approximately 3.75:1; this is not the secondary-text color.
+- **Bridge Navy** (`#0B2A45`): the sidebar/chrome surface and primary text/heading ink — one token serving both roles, as the reference uses them near-interchangeably. 13.4–14.7:1 against Sea Mist/white.
+- **Channel Slate** (`#4A6178`): secondary text, captions, labels. 5.9–6.4:1.
+- **Sea Mist** (`#EEF6FA`): page background.
+- **Deck White** (`#FFFFFF`): card and working-surface background.
+- **Hairline Mist** (`#E3EEF4`): row dividers, meter track background.
+- **Tideline** (`#CFE0EA`): borders of pill controls and buttons, whose text labels identify them. 1.35:1 against white, so never the only boundary of a text field.
+- **Field Edge** (`#7C93A6`): text-field, select, and textarea borders. 3.19:1 against Deck White, meeting the 3:1 non-text contrast need for a field whose border is its only boundary. Place fields on Deck White, not Sea Mist (2.92:1). Added on 5 November 2026 (UI-01); the reference has no text fields.
+- **Nav Mist** (`#CFE3F3`): default (inactive) sidebar nav-item text on Bridge Navy. 11.0:1.
+- **Nav Muted** (`#9DBBD3`): sidebar wordmark subtitle and sign-out text. 7.3:1.
 
-### Functional Color
+### Accent
 
-- **Focus Blue** (`#005FCC`): visible keyboard-focus indicators. Contrast against Cool White is approximately 5.61:1. Verify each actual adjacent surface and focus treatment.
-- Error, warning, and success palettes: **[to be resolved during implementation]**. Keep their meaning distinct from branding and pair them with text; icons may supplement text.
+- **Running Light** (`#FFE08F`): active sidebar nav-item fill, paired with Bridge Navy text (11.3:1). The system's one warm highlight for "you are here."
+- **Beacon Amber** (`#F4B860`): the "live now" ring around an in-progress session card, and the accent color on the hero banner's status label. Reserve for genuine live/attention states; it loses meaning if used decoratively.
 
-**The Meaning Beyond Color Rule.** Selection, availability, reservation, attendance, payment, and error states must be understandable without relying on color alone. Preserve distinct business states rather than collapsing them into one generic status.
+### Status Pairs
 
-These calculations cover solid color pairs only. They do not establish whole-interface accessibility or approve unspecified hover, disabled, or alert colors.
+Each status is a background tint + a darker text color from the same family, always rendered as a pill with its label as text (icon optional, never required to carry meaning alone):
+
+- **Logged** (done/completed): `#3B5B78` bg, white text, with a ✓ glyph. 7.11:1.
+- **Live** (in progress): **Amber Tint** `#FFE8C2` bg, **Ember** `#7A4300` text. 6.68:1.
+- **Scheduled** (upcoming): Deck White bg, Signal Teal inset outline, Deep Channel-family (`#0B4A78`) text. 9.27:1.
+- **Active** (good standing, e.g. an account or role state): **Sea Glass Tint** `#D8F0EE` bg, **Sea Glass** `#0B5A62` text.
+- **Expired**: **Faded Tint** `#E8EEF3` bg, **Faded** `#33506A` text.
+- **Withdrawn/inactive**: Deck White bg, **Faint Tide** `#9DB2C3` outline, Channel Slate text, optionally struck through.
+
+### Error
+
+Developer-approved addition, 5 November 2026 (UI-01). The reference shows no error state.
+
+- **Distress Red** (`#A3262A`): error text, invalid-field borders, error-summary borders, and destructive-button fill. 7.32:1 against white (also with white text on it), 6.69:1 against Sea Mist, 6.4:1 against Distress Tint.
+- **Distress Deep** (`#7E1D21`): destructive-button hover. 10.07:1 with white text.
+- **Distress Tint** (`#FDECEA`): error-summary background.
+
+**The Errors Speak Rule.** An error always has text that names the problem; color, border, and tint only reinforce it. Distress Red is for errors and destructive actions only, never decoration or emphasis.
+
+**The Meaning Beyond Color Rule.** Every status pill pairs its color with a text label (and sometimes an icon); no state is color-only. This is evidenced directly in the reference, not an inherited policy.
+
+**The One Warm Accent Rule.** Running Light and Beacon Amber are the system's only warm accents, reserved for "active now" and "live now." Distress Red is not an accent; it marks errors and destructive actions only. Everything else — including all data, links, and meters — stays in the navy/teal/slate family. Spending the amber family on anything else (decorative badges, generic CTAs) dilutes the one signal it's built to carry.
+
+These contrast figures cover solid foreground/background pairs only; verify each actual adjacent surface, hover, and disabled treatment during implementation.
 
 ## Typography
 
-**Shared Font:** Source Sans 3, bundled locally. Use an appropriate local sans-serif fallback; the exact fallback stack remains to be resolved during implementation. Do not depend on an external font service.
+**Display/Headline Font:** Outfit (600, 700), with a local sans-serif fallback.
+**Body/UI Font:** Plus Jakarta Sans (400–700), with a local sans-serif fallback.
 
-Use one family across both portals, with readable letterforms and hierarchy through weight, size, and spacing. Do not introduce a decorative display face for operational headings.
+Both must be self-hosted; do not depend on an external font service (ship-local constraint, carried forward as a hard technical requirement independent of this visual world).
+
+**Character:** Outfit's slightly geometric, tightly tracked letterforms (-0.01em) carry numerals and headings with a confident, instrument-panel feel; Plus Jakarta Sans stays purely functional underneath it for body and UI text. The pairing is deliberately two voices, not one shared family — a reversal of the previous single-family rule.
 
 ### Hierarchy
 
-- **Page heading:** proposed starting range of 28–32px.
-- **Body and form text:** proposed starting size of 16px.
-- **Secondary text:** proposed starting size of 14px; preserve contrast and readability.
-- Exact weights, intermediate heading sizes, line heights, and letter spacing: **[to be resolved during implementation]**.
+- **Display** (700, 44px / `2.75rem`, line-height 1): hero KPI numerals.
+- **Headline** (700, 34px / `2.125rem`, line-height 1.1): page heading.
+- **Title** (700, 24px / `1.5rem`, line-height 1.2): section headings; card/item titles step down to 20px at the same weight.
+- **Body** (500, 14px / `0.875rem`, line-height 1.4): default UI and body text; emphasized rows (e.g. announcement titles) step up to 600/15px.
+- **Label** (600, 13px / `0.8125rem`, line-height 1.3, Channel Slate): captions, field labels, micro-context under a stat. Not uppercase.
+- **Pill text**: 12px, 700, set within its status-pair colors.
 
-These are approved starting points to verify in the rendered UI, not a completed type scale. Use readable numeric alignment for operational data when needed. Allow wrapping and text expansion rather than relying on fixed text heights.
-
-**The Density Through Structure Rule.** Make staff views efficient through grouping, alignment, and spacing before reducing text size.
+**The Numerals Lead Rule.** Where a screen's job is to report a count (passengers onboard, reservations, admissions), that number is Display-scale Outfit, not a smaller styled label — the number is the content.
 
 ## Layout
 
-Use a consistent 4px spacing rhythm. Starting guidance is 8px within closely related content, 16–24px between controls, and 24–32px between groups. Group by meaning; avoid an undifferentiated collection of cards. Exact container widths, grids, gutters, and breakpoints remain to be resolved per surface during implementation.
+A 4px-based spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px. The reference's own markup uses finer ad hoc values (6, 14, 18, 22...); this scale reproduces the same rhythm as clean steps rather than every incidental pixel.
 
-Passenger views prioritize phone use and readable content groupings. Staff views prioritize desktop/tablet use and consistent row alignment. Preserve comfortable controls at both densities; approximately 44px control heights are the approved starting guidance.
+**Staff Portal** (desktop/tablet-first, directly evidenced): a 248px fixed sidebar, sticky and independently scrollable at ≥901px, that disappears entirely at ≤900px. Main content padding 28/36/40px. Multi-column grids (stat tiles, session cards) run 4-up on wide screens and collapse to 2-up at ≤900px rather than stacking to single column. Dense tabular rows drop a secondary column at narrow widths instead of becoming cards — labels and relationships stay visible, nothing collapses into an unlabeled stack.
 
-Both portals must reflow on narrow screens, support text zoom, and retain a clear reading and focus order. Forms must remain usable with the on-screen keyboard open. Staff tables require deliberate narrow-screen treatment that preserves labels, relationships, and actions; do not assume every table becomes a stack of cards.
+**Below 900px, the sidebar's disappearance needs a replacement nav** (drawer or equivalent) that the reference does not show; this is implementation work within the token language, not a transcribed pattern.
 
-The approved accessibility target is [WCAG 2.2 AA](https://www.w3.org/WAI/standards-guidelines/wcag/). Plan for keyboard operation, visible and unobscured focus, persistent form labels, readable contrast, accessible feedback, password-manager support, and reduced motion. Verify these in actual workflows before claiming conformance.
+**Passenger Portal** (phone-first, per product requirements, not evidenced in the reference): inherits the same tokens — colors, type, radius, elevation, pill/chip/meter language — but needs its own navigation shell (top bar or bottom tab bar in place of a sidebar) and single-column, generously spaced card compositions suited to a hand-held, discovery-oriented context. Treat this as new composition in an established world, not an extension of the staff layout.
 
-Use flexible layouts that can accommodate future translated text. Do not add language selectors or translations on the basis of this seed.
+All controls: 44px minimum height. Both portals reflow on narrow screens, support text zoom, and keep a clear reading/focus order; forms stay usable with the on-screen keyboard open.
 
 ## Elevation & Depth
 
-Use flat working surfaces with restrained tonal separation and borders. Reserve shadows for overlays rather than applying them to every form, card, or section. Exact shadow values remain **[to be resolved during implementation]**. Depth should clarify relationships and layering without competing with operational state.
+Surfaces are not flat. Resting cards carry a soft, navy-tinted dual shadow (`0 1px 2px rgba(10,42,74,.06), 0 10px 30px rgba(10,42,74,.07)`) that reads as lift without hard edges. Floating overlays (the calendar/date-picker popover) step up to a heavier version (`0 2px 4px rgba(10,42,74,.08), 0 18px 44px rgba(10,42,74,.22)`). This is a direct reversal of the previous flat-surfaces stance.
+
+### Shadow Vocabulary
+
+- **Resting** (`0 1px 2px rgba(10,42,74,.06), 0 10px 30px rgba(10,42,74,.07)`): default card elevation.
+- **Floating** (`0 2px 4px rgba(10,42,74,.08), 0 18px 44px rgba(10,42,74,.22)`): popovers, overlays, anything detached from the page flow.
+- **Live ring** (`0 0 0 2px #F4B860` composed with the Resting shadow): the "in progress now" treatment — a colored ring stands in for extra elevation rather than a bigger shadow.
+
+**The Ring, Not Shadow, Rule.** Attention states (live-now, today) are marked with a colored inset ring (Beacon Amber), never by escalating shadow depth. Shadow depth encodes layering (resting vs. floating); color encodes state.
 
 ## Shapes
 
-Use modest corners and clearly bounded fields. Avoid excessive rounding and decorative containers. Exact radii, border widths, and icon treatment remain **[to be resolved during implementation]**; no component library exists yet.
+A generous, consistent radius scale, not modest corners: 10px (small controls — calendar day cells), 12px (buttons, inputs, nav items), 18px (floating popovers), 22px (cards), and full pill (999px) for chips, meters, and avatars. Borders are hairline (`#E3EEF4`) for internal dividers and a slightly stronger Tideline (`#CFE0EA`) tone for control boundaries. Outline-only chips (Scheduled, Withdrawn) use an inset ring rather than a drawn border, keeping their footprint identical to filled chips.
+
+## Components
+
+### Navigation (sidebar, Staff Portal)
+
+Icon + label rows, Nav Mist text on Bridge Navy, 12px radius, 11px/14px padding. The active item fills solid Running Light with Bridge Navy text and 700 weight — the only place a nav item gets a filled background. Grouped sections (e.g. "Administration") get a small Channel-Slate-family caption label, not a visual divider. A flat illustrated ship/ocean/moon scene anchors the sidebar's bottom edge as a signature element.
+
+### Buttons / Pill Controls
+
+- **Shape:** full 12px radius, 44px min height.
+- **Default:** Deck White background, Bridge Navy text, Tideline border; hover shifts to a faint Hairline-family tint.
+- **Primary:** Deep Channel fill, white 600 text, same 12px/44px shape; hover Bridge Navy. Developer-approved, 5 November 2026 (UI-01); the reference shows no filled button. One primary action per form or dialog.
+- **Danger:** Distress Red fill, white text; hover Distress Deep. Destructive confirmations only.
+- **Secondary:** the default pill control above. Use it beside a primary or danger action.
+- **Disabled:** 0.4 opacity, default cursor. A pending action keeps its pending label as text.
+
+### Inputs / Fields
+
+- **Style:** Deck White fill, 1px Field Edge border, 12px radius, 44px minimum height, Bridge Navy text. Labels sit above the field in Label type, but in Bridge Navy rather than Channel Slate, because they name what is required.
+- **Focus:** 2px Signal Teal ring outside the border.
+- **Error:** Distress Red border, linked Distress Red message below the field, and an error summary (Distress Tint fill, Distress Red border, 12px radius) above the form.
+- **Selects** use the same shape with a Bridge Navy chevron. **Checkboxes** use a Deep Channel accent at 24px.
+
+### Status Pills / Chips
+
+Full-pill radius, 4px/10px padding, 12px/700 text. Background + text color pair per status (see Colors → Status Pairs); outline variants (Scheduled, Withdrawn) use an inset ring instead of a fill.
+
+### Meter / Progress Bar
+
+10px-tall full-pill track in Hairline Mist, filled with Open Water (or Logged Navy for a completed/past state). Always paired with a text value nearby — never the only indicator of a quantity.
+
+### Cards / Containers
+
+- **Corner Style:** 22px.
+- **Background:** Deck White on a Sea Mist page.
+- **Shadow Strategy:** Resting (see Elevation).
+- **Border:** none at rest; a Beacon Amber ring substitutes for a border on a "live" card.
+- **Internal Padding:** 20–22px.
+
+### Feed / List Rows
+
+Flush rows inside a card, hairline top border between items (none on the last), 12px radius hover highlight, trailing chevron (›) as the universal "view detail" affordance. Two-line content (title + meta) left-aligned, timestamp and chevron right-aligned.
+
+### Floating Calendar / Overlay
+
+18px-radius popover, Floating shadow, selected day solid Bridge Navy fill, today marked with a Beacon Amber inset ring, out-of-range days muted and disabled. This is the reference pattern for any date-scoped staff control, not a one-off.
 
 ## Do's and Don'ts
 
-### Staff Portal Capitalization
-
-Approved on 5 November 2026: use title case for staff page, section, and dialog headings, such as `Staff Accounts`, `Current Access`, and `Issue Temporary Password`.
-Keep buttons, field labels, status text, and messages in sentence case. Preserve acronyms, proper names, and user-entered staff names exactly.
-
 ### Do:
 
-- **Do** share the visual identity while adapting density and composition to each portal's users.
-- **Do** keep primary actions clear and familiar, with persistent labels and visible focus.
-- **Do** express important states through text as well as color.
-- **Do** bundle Source Sans 3 and essential assets locally.
-- **Do** verify proposed measurements and all interactive states during implementation.
-- **Do** shape later screens within their approved implementation task and feature contract.
+- **Do** use the navy/teal/slate family for everything except the two deliberately rare warm accents (Running Light, Beacon Amber) and Distress Red for errors.
+- **Do** carry the flat layered horizon illustration as a recurring signature in chrome/hero areas of the Staff Portal; author new illustration in the same flat, geometric, limited-palette style rather than photographic or glossy imagery.
+- **Do** pair every status pill's color with a text label.
+- **Do** bundle Outfit and Plus Jakarta Sans locally; no external font service.
+- **Do** use a colored ring, not added shadow, for live/attention states.
+- **Do** design the Passenger Portal's navigation and composition fresh in this token language — same colors, type, radius, elevation, component vocabulary — rather than shrinking the Staff Portal sidebar layout.
 
 ### Don't:
 
-- **Don't** use decorative nautical symbols as interface ornament.
-- **Don't** use glass effects, low-contrast labels, or excessive rounded cards.
-- **Don't** substitute small text for thoughtful staff-view density.
-- **Don't** promote the F-05 login composition into a template for every screen.
-- **Don't** treat this seed as evidence of implemented components, tested accessibility, or completed Phase 1 workflows.
+- **Don't** treat illustrated ornament as excluded decoration — it's a system pillar here, a direct reversal of the previous rule.
+- **Don't** flatten the card radius or shadow back toward "modest corners" — 22px and a soft dual shadow are the committed shape and elevation, not a starting guess.
+- **Don't** spend the amber accent family on anything other than "active now" / "live now" states.
+- **Don't** rely on the Open Water meter fill's color alone for meaning (2.79:1 against its track) — always pair it with a text value.
+- **Don't** apply the old staff title-case heading convention; both portals use sentence case, matching the reference throughout, including its own staff-portal nav and headings.
+- **Don't** promote this dashboard's specific 4-column grid, hero-banner composition, or sidebar nav inventory into a system-wide template — those are this screen's content and composition, not reusable rules. The palette, type, radius, elevation, and component language are what generalize.
+- **Don't** treat this document as evidence of implemented components, tested accessibility, or completed Phase 1 workflows — it records an approved visual direction, not a build.

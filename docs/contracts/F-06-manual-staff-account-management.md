@@ -7,6 +7,7 @@
 [approved F-05 contract](F-05-staff-authentication-audit.md).
 **Approval:** The developer approved the complete contract and authorized implementation on 4 November 2026.
 Task-completion approval remains separate.
+**Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) shell and visual-system amendment. The developer approved it and authorized implementation on 5 November 2026.
 
 ## 1. Scope
 
@@ -165,10 +166,10 @@ Algorithms, key-file configuration, and failure handling appear in §3.
 
 The developer approved this screen flow on 4 November 2026.
 
-Use the approved [Clear Wayfinding design](../../DESIGN.md) in Operate mode.
+UI-01 amendment: use the visual system in [DESIGN.md](../../DESIGN.md) in Operate mode. The Clear Wayfinding design no longer applies. Use sentence case for headings and dialog titles.
 The audience is an authorized administrator handling individual fictional staff accounts.
 
-- Add a Staff accounts entry after sign-in only when authorized. Keep the existing login identity and Sign out action.
+- Add a Staff accounts entry after sign-in only when authorized. Keep the existing login identity and Sign out action. UI-01 amendment: put this entry in the sidebar.
 - Present a paginated Staff ID/name/status list, a Create account action, and a separate account-detail view.
 - Group account identity, protected document details, and status/recovery actions. Load identity history only after an explicit request.
 - Require explicit confirmation for disabling, reactivation, and recovery issue. Show the target Staff ID and session consequences.
@@ -177,14 +178,15 @@ The audience is an authorized administrator handling individual fictional staff 
 - After successful password change, require sign-in with the new password. For initial activation, activate the account at successful password change.
 - Provide no Archive or Delete action.
 - Include loading, empty, denied, expired-credential, validation, conflict, pending, success, and service-failure states.
-- Preserve keyboard focus, field labels, feedback announcements, and responsive reflow. Use the existing local fonts and accessibility target.
+- Preserve keyboard focus, field labels, feedback announcements, and responsive reflow. Use locally bundled fonts and the existing accessibility target.
 
 The workflow is approved. No rendered layout verification or accessibility conformance is claimed.
 
 The developer approved these critique corrections on 4 November 2026:
 
 - Put Staff ID and Sign out in the portal header. Use the current administrator task as the page's H1.
-- Keep a meaningful Staff Portal heading for staff without account-management access.
+  UI-01 amendment: show the Staff ID in the user area at the top right of the page. Put Sign out at the bottom of the sidebar. At narrow widths, Sign out is in the sidebar drawer.
+- Keep a meaningful Staff portal heading for staff without account-management access.
 - Show linked validation summaries and inline messages. Associate invalid fields with their messages without exposing submitted values.
 - Use readable names for the existing countries, document types, and administrative permissions in detail and history views.
 - Connect list, create, detail, edit, and history views to browser Back, Forward, and reload through hash routes.
@@ -214,9 +216,9 @@ The developer approved modal confirmations for disabling, recovery, and reactiva
 
 The developer approved status-specific password dialogs on 5 November 2026:
 
-- For pending accounts, label the action `Replace temporary password` and the dialog `Replace Temporary Password`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
-- For active accounts, label the action `Reset password` and the dialog `Reset Password`. Explain password replacement, session revocation, and the required permanent-password change.
-- Hide the standalone password action for disabled accounts. In `Reactivate Account?`, retain the required access review and add an optional, initially unchecked `Require a password reset` checkbox.
+- For pending accounts, label the action `Replace temporary password` and the dialog `Replace temporary password`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
+- For active accounts, label the action `Reset password` and the dialog `Reset password`. Explain password replacement, session revocation, and the required permanent-password change.
+- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review and add an optional, initially unchecked `Require a password reset` checkbox.
 - Selecting the checkbox reveals a required temporary-password field. Deselecting it clears the password and related feedback. Dismissal clears all dialog inputs. Preserve an unchanged request after an uncertain failure for an explicit retry.
 - Complete reactivation and an optional reset in one transaction. Failure must preserve the disabled state, original credential, revision, audit records, and mutation receipts. A successful combined change increments the revision once, revokes sessions, audits both operations, and returns the new 24-hour expiry.
 - Without the optional reset, preserve existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.

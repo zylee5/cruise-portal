@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StaffAccounts } from './StaffAccounts';
 import { PasswordChange } from './PasswordChange';
+import { AuthFrame, StaffShell } from './PortalFrame';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
@@ -10,6 +11,7 @@ export function App() {
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [actor, setActor] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
   const [passwordChange, setPasswordChange] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [success, setSuccess] = useState('');
@@ -28,6 +30,7 @@ export function App() {
     if (response.ok) {
       const body = await response.json();
       setActor(body.staffId);
+      setName(body.fullName ?? null);
       setPasswordChange(body.passwordChangeRequired === true);
       setPermissions(body.administrativePermissions ?? []);
       return body.staffId as string;
@@ -48,6 +51,7 @@ export function App() {
         const body = await response.json();
         if (active) {
           setActor(body.staffId);
+          setName(body.fullName ?? null);
           setPasswordChange(body.passwordChangeRequired === true);
           setPermissions(body.administrativePermissions ?? []);
         }
@@ -91,6 +95,7 @@ export function App() {
       } else {
         const body = await response.json();
         setActor(body.staffId);
+        setName(body.fullName ?? null);
         setPasswordChange(body.passwordChangeRequired === true);
         setPermissions(body.administrativePermissions ?? []);
       }
@@ -110,44 +115,49 @@ export function App() {
   }
 
   const managing = Boolean(actor && !passwordChange && permissions.includes('staff.accounts.manage'));
-  return <>
-    <header className="portal-header"><div className="portal-brand"><span>Moon Voyager</span><span>Staff Portal</span></div>
-      {actor && <div className="session-controls"><p>Staff ID: <strong>{actor}</strong></p>
-        <button className="secondary compact" disabled={pending} onClick={() => void submit(true)}>{pending ? 'Signing out…' : 'Sign out'}</button></div>}
-    </header>
-    <main className={managing ? 'workspace' : undefined}>
-      {!managing && <h1 aria-live="polite" ref={heading} tabIndex={-1}>{passwordChange && actor ? 'Change Password' : 'Staff Portal'}</h1>}
-      {actor ? <>
-        {passwordChange ? <PasswordChange onComplete={() => {
-          setActor(null);
-          setPasswordChange(false);
-          setSuccess('Sign in with your new password. If the change was interrupted, use the password that is currently valid.');
-          window.setTimeout(() => heading.current?.focus(), 0);
-        }} /> : managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} /> : <p>You are signed in.</p>}
-      </> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <p className="intro">Sign in with your Staff ID and password.</p>
-        <label htmlFor="staff-id">Staff ID</label>
-        <input id="staff-id" name="username" autoComplete="username" autoCapitalize="characters" spellCheck={false}
-          required value={staffId} onChange={event => {
-            const input = event.currentTarget;
-            const start = input.selectionStart;
-            const end = input.selectionEnd;
-            setStaffId(input.value.replace(/[a-z]/g, letter => letter.toUpperCase()));
-            requestAnimationFrame(() => input.setSelectionRange(start, end));
-          }} />
-        <label htmlFor="password">Password</label>
-        <div className="password-field">
-          <input id="password" name="password" autoComplete="current-password" required type={visible ? 'text' : 'password'}
-            value={password} onChange={event => setPassword(event.target.value)} />
-          <button type="button" className="visibility" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
-            {visible ? 'Hide password' : 'Show password'}
-          </button>
-        </div>
-        <button type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
-      </form>}
-      <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'} className="feedback">
-        {message || success || (pending ? 'Please wait…' : '')}
-      </p>
-    </main>
-  </>;
+  const status = <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'} className="feedback">
+    {message || success || (pending ? 'Please wait…' : '')}
+  </p>;
+  if (actor && !passwordChange) {
+    return <StaffShell staffId={actor} name={name} canManageAccounts={managing} signingOut={pending} onSignOut={() => void submit(true)}>
+      <main className="shell-main">
+        {managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} /> : <>
+          <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>
+          <p>You are signed in.</p>
+        </>}
+        {status}
+      </main>
+    </StaffShell>;
+  }
+  return <AuthFrame session={actor ? { staffId: actor, signingOut: pending, onSignOut: () => void submit(true) } : undefined}>
+    <h1 aria-live="polite" ref={heading} tabIndex={-1}>{actor ? 'Change password' : 'Staff portal'}</h1>
+    {actor ? <PasswordChange onComplete={() => {
+      setActor(null);
+      setName(null);
+      setPasswordChange(false);
+      setSuccess('Sign in with your new password. If the change was interrupted, use the password that is currently valid.');
+      window.setTimeout(() => heading.current?.focus(), 0);
+    }} /> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <p className="intro">Sign in with your Staff ID and password.</p>
+      <label htmlFor="staff-id">Staff ID</label>
+      <input id="staff-id" name="username" autoComplete="username" autoCapitalize="characters" spellCheck={false}
+        required value={staffId} onChange={event => {
+          const input = event.currentTarget;
+          const start = input.selectionStart;
+          const end = input.selectionEnd;
+          setStaffId(input.value.replace(/[a-z]/g, letter => letter.toUpperCase()));
+          requestAnimationFrame(() => input.setSelectionRange(start, end));
+        }} />
+      <label htmlFor="password">Password</label>
+      <div className="password-field">
+        <input id="password" name="password" autoComplete="current-password" required type={visible ? 'text' : 'password'}
+          value={password} onChange={event => setPassword(event.target.value)} />
+        <button type="button" className="visibility" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
+          {visible ? 'Hide password' : 'Show password'}
+        </button>
+      </div>
+      <button type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
+    </form>}
+    {status}
+  </AuthFrame>;
 }

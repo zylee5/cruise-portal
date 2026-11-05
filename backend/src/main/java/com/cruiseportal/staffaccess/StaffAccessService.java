@@ -57,6 +57,14 @@ class StaffAccessService implements StaffAccess {
         new SecureRandom().nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
+    private Map<String, Object> permanentSession(UUID accountId, String staffId) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("staffId", staffId);
+        body.put("passwordChangeRequired", false);
+        body.put("administrativePermissions", accounts.permissions(accountId));
+        body.put("fullName", accounts.fullName(accountId));
+        return body;
+    }
     static Result error(int status, String code, UUID request) {
         String message = switch (code) {
             case "INVALID_REQUEST" -> "Check the supplied information.";
@@ -245,8 +253,7 @@ class StaffAccessService implements StaffAccess {
             sessions.save(session);
             event("STAFF_LOGIN", "SUCCESS", new StaffActor((UUID) credential.get("id"), id), id, request);
             return new Result(200, usableTemporary ? Map.of("staffId", id, "passwordChangeRequired", true)
-                    : Map.of("staffId", id, "passwordChangeRequired", false,
-                    "administrativePermissions", accounts.permissions((UUID) credential.get("id"))), session.getId(), null);
+                    : permanentSession((UUID) credential.get("id"), id), session.getId(), null);
         }
         if (method.equals("POST") && path.equals("/auth/logout")) {
             if (actor != null) {
@@ -262,8 +269,7 @@ class StaffAccessService implements StaffAccess {
         }
         if (method.equals("GET") && path.equals("/auth/session")) {
             return new Result(200, temporary ? Map.of("staffId", actor.staffId(), "passwordChangeRequired", true)
-                    : Map.of("staffId", actor.staffId(), "passwordChangeRequired", false,
-                    "administrativePermissions", accounts.permissions(actor.accountId())), null, null);
+                    : permanentSession(actor.accountId(), actor.staffId()), null, null);
         }
         if (method.equals("POST") && path.equals("/auth/password")) {
             if (!temporary) {

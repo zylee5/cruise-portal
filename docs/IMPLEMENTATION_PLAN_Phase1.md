@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.4
+**Document version:** 1.5
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -104,6 +104,23 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Scope limit:** Do not implement CSV import, advanced duplicate review, employee return processing, or scheduled document-expiration warnings in Phase 1. Developer-approved F-06 scope, 4 November 2026: include a nonblocking creation-time warning for passports expiring within three months or already expired. Do not provide account archiving or archived-account restoration in F-06. Retain the existing `ARCHIVED` state and historical preservation rules.
 - **References:** PRD 15, 21; TDD 3.5, 6.2.
 
+### UI-01 — Apply the Bridge at Dusk design to the staff portal
+
+- [x] **Task complete** — Developer approved on 5 November 2026. See [review record](reviews/UI-01.md).
+- **Result:** The staff portal uses the visual system in [DESIGN.md](../DESIGN.md). Signed-in staff use a sidebar shell and a user area. The existing F-05 and F-06 functions do not change.
+- **Scope:** Developer-approved scope, 5 November 2026:
+  - Restyle the sign-in screen, the mandatory password-change screen, and all F-06 screens.
+  - Add a sidebar. Show only the destinations that exist and that the user is authorized to use. At this time, the only destination is Staff accounts.
+  - Show the sidebar shell for staff without account-management access. The sidebar shows no destination that the user is not authorized to use. Keep the existing signed-in confirmation as the page content.
+  - Show the mandatory password-change screen without the sidebar shell.
+  - Add a user area. It shows avatar initials, the staff name, and the Staff ID. The Staff ID stays on the second line until F-08 adds roles.
+  - At narrow widths, open the sidebar as a drawer from a menu button.
+  - Use sentence case for headings. Add an error color pair to DESIGN.md.
+  - Do not add dashboard content, notifications, a greeting, or a voyage selector. C-01 and N-01 own these functions.
+- **Acceptance checks:** Existing F-05 and F-06 tests pass. Test changes are limited to sentence-case heading text, the new Sign out location, and opening the drawer at narrow widths. The application bundles all fonts locally. Status and error states do not use color alone. The drawer is keyboard-operable, contains focus while open, closes with Escape, and returns focus to the menu button. The npm dependency scan passes.
+- **Decision gate:** Approve the UI-01 amendments to the F-05 and F-06 contracts.
+- **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-06 contract](contracts/F-06-manual-staff-account-management.md); PRD 15.
+
 ### F-07 — Implement independent staff session controls
 
 - [ ] **Task complete**
@@ -118,6 +135,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Result:** An administrator can manage shared restaurant and activity roles, permissions, and staff assignments. Protected staff operations use these permissions.
 - **Acceptance checks:** A staff member can have different roles at different venues. An operation at an unassigned venue fails. A shared-role change shows its affected staff, venues, and permission changes before confirmation. The change takes effect immediately and creates an audit record. The system does not delete a role that is still assigned.
 - **Decision gate:** Approve the Phase 1 permission identifiers and matrix in the relevant feature contract.
+- **User area:** Developer decision, 5 November 2026: when F-08 adds roles, show the role of the signed-in user on the second line of the staff user area. This role replaces the Staff ID on that line. Define the role-label rule in the F-08 contract.
 - **References:** PRD 16; TDD 2.1-2.3, 3.5, 6.2.
 
 ### F-09 — Implement fictional passenger login
