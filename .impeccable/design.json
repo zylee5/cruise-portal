@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-05T00:00:00Z",
+  "title": "Design System: Cruise Portal",
+  "extensions": {
+    "colorMeta": {
+      "bridge-navy": {
+        "role": "neutral",
+        "displayName": "Bridge Navy",
+        "canonical": "#0B2A45"
+      },
+      "channel-slate": {
+        "role": "neutral",
+        "displayName": "Channel Slate",
+        "canonical": "#4A6178"
+      },
+      "sea-mist": {
+        "role": "neutral",
+        "displayName": "Sea Mist",
+        "canonical": "#EEF6FA"
+      },
+      "deck-white": {
+        "role": "neutral",
+        "displayName": "Deck White",
+        "canonical": "#FFFFFF"
+      },
+      "hairline-mist": {
+        "role": "neutral",
+        "displayName": "Hairline Mist",
+        "canonical": "#E3EEF4"
+      },
+      "tideline": {
+        "role": "neutral",
+        "displayName": "Tideline",
+        "canonical": "#CFE0EA"
+      },
+      "nav-mist": {
+        "role": "neutral",
+        "displayName": "Nav Mist",
+        "canonical": "#CFE3F3"
+      },
+      "nav-muted": {
+        "role": "neutral",
+        "displayName": "Nav Muted",
+        "canonical": "#9DBBD3"
+      },
+      "open-water": {
+        "role": "primary",
+        "displayName": "Open Water",
+        "canonical": "#1E9BB0"
+      },
+      "signal-teal": {
+        "role": "primary",
+        "displayName": "Signal Teal",
+        "canonical": "#1E7EA8"
+      },
+      "deep-channel": {
+        "role": "primary",
+        "displayName": "Deep Channel",
+        "canonical": "#0B5A8C"
+      },
+      "running-light": {
+        "role": "accent",
+        "displayName": "Running Light",
+        "canonical": "#FFE08F"
+      },
+      "beacon-amber": {
+        "role": "accent",
+        "displayName": "Beacon Amber",
+        "canonical": "#F4B860"
+      },
+      "ember": {
+        "role": "status",
+        "displayName": "Ember",
+        "canonical": "#7A4300"
+      },
+      "amber-tint": {
+        "role": "status",
+        "displayName": "Amber Tint",
+        "canonical": "#FFE8C2"
+      },
+      "logged-navy": {
+        "role": "status",
+        "displayName": "Logged Navy",
+        "canonical": "#3B5B78"
+      },
+      "sea-glass": {
+        "role": "status",
+        "displayName": "Sea Glass",
+        "canonical": "#0B5A62"
+      },
+      "sea-glass-tint": {
+        "role": "status",
+        "displayName": "Sea Glass Tint",
+        "canonical": "#D8F0EE"
+      },
+      "faded": {
+        "role": "status",
+        "displayName": "Faded",
+        "canonical": "#33506A"
+      },
+      "faded-tint": {
+        "role": "status",
+        "displayName": "Faded Tint",
+        "canonical": "#E8EEF3"
+      },
+      "faint-tide": {
+        "role": "status",
+        "displayName": "Faint Tide",
+        "canonical": "#9DB2C3"
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "#7C93A6"
+      },
+      "distress-red": {
+        "role": "error",
+        "displayName": "Distress Red",
+        "canonical": "#A3262A"
+      },
+      "distress-deep": {
+        "role": "error",
+        "displayName": "Distress Deep",
+        "canonical": "#7E1D21"
+      },
+      "distress-tint": {
+        "role": "error",
+        "displayName": "Distress Tint",
+        "canonical": "#FDECEA"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero KPI numerals only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and card/item titles (steps to 20px for card titles)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI and body text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Captions, field labels, micro-context under a stat."
+      }
+    },
+    "shadows": [
+      {
+        "name": "resting",
+        "value": "0 1px 2px rgba(10,42,74,.06), 0 10px 30px rgba(10,42,74,.07)",
+        "purpose": "Default card elevation."
+      },
+      {
+        "name": "floating",
+        "value": "0 2px 4px rgba(10,42,74,.08), 0 18px 44px rgba(10,42,74,.22)",
+        "purpose": "Popovers and detached overlays."
+      },
+      {
+        "name": "live-ring",
+        "value": "0 0 0 2px #F4B860, 0 10px 30px rgba(10,42,74,.1)",
+        "purpose": "In-progress/live card emphasis: ring plus resting shadow, never a deeper shadow alone."
+      }
+    ],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "staff-collapse",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Sidebar Nav Item (default)",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Inactive Staff Portal sidebar entry: icon + label on Bridge Navy.",
+      "html": "<a class=\"ds-nav-item\" href=\"#\"><svg class=\"ds-nav-icon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"></rect></svg>Dining</a>",
+      "css": ".ds-nav-item { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; color: #CFE3F3; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; text-decoration: none; } .ds-nav-item:hover { background: rgba(255,255,255,.08); } .ds-nav-item:focus-visible { outline: 2px solid #1E7EA8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Sidebar Nav Item (active)",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "The current section: filled Running Light, Bridge Navy text, 700 weight.",
+      "html": "<a class=\"ds-nav-item ds-nav-item-active\" href=\"#\" aria-current=\"page\"><svg class=\"ds-nav-icon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M3 11l9-8 9 8M5 10v10h14V10\"></path></svg>Overview</a>",
+      "css": ".ds-nav-item-active { background: #FFE08F; color: #0A2A4A; font-weight: 700; }"
+    },
+    {
+      "name": "Stat Tile",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The hero-numeral KPI pattern: small label, large Outfit numeral, optional meter and micro-context.",
+      "html": "<div class=\"ds-stat-tile\"><div class=\"ds-label\">Passengers onboard</div><div class=\"ds-stat-row\"><span class=\"ds-stat-number\">1,180</span><span class=\"ds-stat-of\">of 1,240 on voyage</span></div><div class=\"ds-meter\"><i style=\"width:95%\"></i></div><div class=\"ds-stat-meta\">60 ashore on a shore visit</div></div>",
+      "css": ".ds-stat-tile { background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(10,42,74,.06), 0 10px 30px rgba(10,42,74,.07); padding: 20px 22px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-label { font-size: 13px; font-weight: 600; color: #4A6178; } .ds-stat-row { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 12px; } .ds-stat-number { font-family: 'Outfit', sans-serif; font-size: 44px; font-weight: 700; color: #0B5A8C; line-height: 1; letter-spacing: -0.01em; } .ds-stat-of { font-size: 14px; color: #4A6178; } .ds-meter { height: 10px; border-radius: 999px; background: #E3EEF4; overflow: hidden; } .ds-meter i { display: block; height: 100%; border-radius: 999px; background: #1E9BB0; } .ds-stat-meta { font-size: 13px; color: #4A6178; margin-top: 8px; }"
+    },
+    {
+      "name": "Status Pill (Live)",
+      "kind": "chip",
+      "refersTo": "status-pill-live",
+      "description": "In-progress state: amber tint fill, ember text.",
+      "html": "<span class=\"ds-pill ds-pill-live\">In progress</span>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 12px; font-weight: 700; } .ds-pill-live { background: #FFE8C2; color: #7A4300; }"
+    },
+    {
+      "name": "Status Pill (Scheduled, outline)",
+      "kind": "chip",
+      "refersTo": "status-pill-scheduled",
+      "description": "Upcoming/pending state: white fill, inset Signal Teal ring instead of a drawn border, so it occupies the same footprint as a filled pill.",
+      "html": "<span class=\"ds-pill ds-pill-scheduled\">Scheduled</span>",
+      "css": ".ds-pill-scheduled { background: #FFFFFF; color: #0B4A78; box-shadow: inset 0 0 0 1.5px #1E7EA8; }"
+    },
+    {
+      "name": "Pill Control",
+      "kind": "input",
+      "refersTo": "pill-control",
+      "description": "The shared shape for date/voyage pickers and icon buttons: 44px tall, 12px radius, Tideline border.",
+      "html": "<button class=\"ds-pill-control\">Thu 5 Nov 2026</button>",
+      "css": ".ds-pill-control { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; color: #0B2A45; background: #FFFFFF; border: 1px solid #CFE0EA; border-radius: 12px; min-height: 44px; padding: 0 18px; cursor: pointer; } .ds-pill-control:hover { background: #F2F8FB; } .ds-pill-control:focus-visible { outline: 2px solid #1E7EA8; outline-offset: 2px; } .ds-pill-control:disabled { opacity: .4; cursor: default; }"
+    },
+    {
+      "name": "Feed Row",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "A list row with trailing chevron, used for announcements and similar detail-linking lists.",
+      "html": "<a class=\"ds-feed-row\" href=\"#\"><div class=\"ds-feed-text\"><div class=\"ds-feed-title\">Dinner menu update at Coral Dining</div><div class=\"ds-feed-meta\">Dinner attendees (36)</div></div><div class=\"ds-feed-trail\"><span>Today 10:05</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#4A6178\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 5l7 7-7 7\"></path></svg></div></a>",
+      "css": ".ds-feed-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 12px; border-bottom: 1px solid #E3EEF4; color: inherit; text-decoration: none; border-radius: 12px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-feed-row:hover { background: #F2F8FB; } .ds-feed-row:focus-visible { outline: 2px solid #1E7EA8; outline-offset: -2px; } .ds-feed-row:last-of-type { border-bottom: 0; } .ds-feed-title { font-weight: 600; font-size: 15px; color: #0B2A45; } .ds-feed-meta { font-size: 13px; color: #4A6178; margin-top: 2px; } .ds-feed-trail { display: flex; align-items: center; gap: 10px; flex: none; font-size: 13px; color: #4A6178; white-space: nowrap; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Labelled text entry with Field Edge border; Distress Red border and message when invalid.",
+      "html": "<label class=\"ds-field-label\" for=\"ds-staff-id\">Staff ID</label><input class=\"ds-text-field\" id=\"ds-staff-id\" autocomplete=\"off\">",
+      "css": ".ds-field-label { display: block; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 13px; font-weight: 600; color: #0B2A45; margin-bottom: 6px; } .ds-text-field { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #7C93A6; border-radius: 12px; background: #FFFFFF; color: #0B2A45; font: 500 15px 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-text-field:focus-visible { outline: 2px solid #1E7EA8; outline-offset: 2px; } .ds-text-field[aria-invalid=true] { border-color: #A3262A; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action of a form or dialog.",
+      "html": "<button class=\"ds-btn-primary\">Sign in</button>",
+      "css": ".ds-btn-primary { min-height: 44px; padding: 0 20px; border: 1px solid #0B5A8C; border-radius: 12px; background: #0B5A8C; color: #FFFFFF; font: 600 15px 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; } .ds-btn-primary:hover { background: #0B2A45; border-color: #0B2A45; } .ds-btn-primary:focus-visible { outline: 2px solid #1E7EA8; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Bridge at Dusk",
+    "overview": "The system is extracted from the approved Operations Overview reference, the sole visual source for this direction. It is a command-deck chrome, a deep navy structural surface standing in for the ship's bridge, lit by one warm amber running-light accent and a teal open-water data color, with a flat layered horizon illustration (moon, ship, dusk-to-dawn sky) carried as a recurring signature rather than excluded as ornament. Cards sit on a cool, pale surface with generous radius and a soft navy-tinted shadow, never flat-bordered boxes.",
+    "keyCharacteristics": [
+      "Navy command-deck chrome, teal open-water data color, amber running-light accent.",
+      "Outfit for display numerals and headings; Plus Jakarta Sans for body and UI text.",
+      "Soft, generously rounded cards (22px) with a navy-tinted dual shadow; full-pill controls, chips, and meters.",
+      "A flat layered horizon illustration as a recurring signature element, not excluded ornament.",
+      "Status communicated by pill + text + (where applicable) icon, never color alone.",
+      "WCAG 2.2 AA as the accessibility target, carried forward as a baseline independent of visual world, not a conformance claim."
+    ],
+    "rules": [
+      {
+        "name": "The Meaning Beyond Color Rule",
+        "body": "Every status pill pairs its color with a text label (and sometimes an icon); no state is color-only.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Warm Accent Rule",
+        "body": "Running Light and Beacon Amber are the system's only warm accents, reserved for \"active now\" and \"live now.\" Distress Red is not an accent; it marks errors and destructive actions only. Everything else stays in the navy/teal/slate family.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numerals Lead Rule",
+        "body": "Where a screen's job is to report a count, that number is Display-scale Outfit, not a smaller styled label.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ring, Not Shadow, Rule",
+        "body": "Attention states (live-now, today) are marked with a colored inset ring, never by escalating shadow depth.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Errors Speak Rule",
+        "body": "An error always has text that names the problem; color, border, and tint only reinforce it. Distress Red is for errors and destructive actions only, never decoration or emphasis.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use the navy/teal/slate family for everything except the two deliberately rare warm accents (Running Light, Beacon Amber) and Distress Red for errors.",
+      "Do carry the flat layered horizon illustration as a recurring signature in chrome/hero areas of the Staff Portal; author new illustration in the same flat, geometric, limited-palette style rather than photographic or glossy imagery.",
+      "Do pair every status pill's color with a text label.",
+      "Do bundle Outfit and Plus Jakarta Sans locally; no external font service.",
+      "Do use a colored ring, not added shadow, for live/attention states.",
+      "Do design the Passenger Portal's navigation and composition fresh in this token language rather than shrinking the Staff Portal sidebar layout."
+    ],
+    "donts": [
+      "Don't treat illustrated ornament as excluded decoration.",
+      "Don't flatten the card radius or shadow back toward \"modest corners.\"",
+      "Don't spend the amber accent family on anything other than \"active now\" / \"live now\" states.",
+      "Don't rely on the Open Water meter fill's color alone for meaning.",
+      "Don't apply the old staff title-case heading convention; both portals use sentence case.",
+      "Don't promote this dashboard's specific grid, hero-banner composition, or sidebar nav inventory into a system-wide template.",
+      "Don't treat this document as evidence of implemented components, tested accessibility, or completed Phase 1 workflows."
+    ]
+  }
+}

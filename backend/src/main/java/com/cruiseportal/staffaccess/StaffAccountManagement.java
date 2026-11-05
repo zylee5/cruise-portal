@@ -254,6 +254,10 @@ class StaffAccountManagement {
     List<String> permissions(UUID account) {
         return jdbc.queryForList("SELECT permission FROM staff_admin_permission WHERE staff_account_id=? ORDER BY permission", String.class, account);
     }
+    String fullName(UUID accountId) {
+        JsonNode identity = currentIdentity(jdbc.queryForMap("SELECT current_identity_id FROM staff_account WHERE id=?", accountId));
+        return identity == null ? null : identity.path("fullName").asString();
+    }
     private Map<String, Object> summary(Map<String, Object> account) {
         var result = new LinkedHashMap<String, Object>();
         JsonNode identity = currentIdentity(account);

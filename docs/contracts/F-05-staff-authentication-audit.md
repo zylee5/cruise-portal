@@ -7,6 +7,7 @@
 **Approval:** Developer approved the complete contract and authorized implementation on 3 November 2026.
 The developer authorized the local Swagger UI addition and Spring Security CSRF validation on 4 November 2026.
 Task completion approval remains separate under the implementation plan.
+**Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) user-area amendment. The developer approved it and authorized implementation on 5 November 2026.
 
 ## 1. Scope
 
@@ -34,14 +35,15 @@ F-06 must use the same Staff ID generator. F-07 must approve additional qualifyi
 
 ### Login UI
 
-Use the [approved login design](../design/F-05-staff-login.md).
 Use the approved form and password-manager support. Prevent duplicate pending submissions, preserve Staff ID, and clear rejected passwords.
-After login, show only Staff ID, signed-in confirmation, and Sign out.
+After login, show the user area, the signed-in confirmation, and Sign out. UI-01 amendment: the user area shows avatar initials, the staff name, and the Staff ID.
+Make the initials from the first letters of the first and last words of the name. A one-word name gives one initial. If the account has no name, show only the Staff ID and no initials.
+F-08 replaces the Staff ID on the second line of the user area with a role label. The F-08 contract defines that label.
 Per the developer's 4 November 2026 review, the login form shows `Sign-in failed. Check your Staff ID and password.`
 for `400 INVALID_REQUEST` and `401 INVALID_CREDENTIALS`. Preserve Staff ID and clear the rejected password in both cases.
 API response codes, API messages, and failure-counting rules remain unchanged.
 After successful logout/expiry, focus the login heading. Focus the feedback summary on rejection and associate field errors with controls.
-Use polite pending/success announcements and alerts for errors. Preserve the approved phone/desktop behavior and local fonts.
+Use polite pending/success announcements and alerts for errors. Support phone and desktop layouts. Use locally bundled fonts and [DESIGN.md](../../DESIGN.md).
 
 ### Local HTTPS and fixtures
 
@@ -122,6 +124,11 @@ Replace CSRF state after authentication/logout. Never persist credentials/tokens
 | `GET /auth/session` | None | `200 {staffId}`. Active staff session. |
 | `POST /auth/logout` | Empty body | `204`, current session invalidated and cookie cleared. Valid CSRF. |
 | `GET /audit/events` | Optional `before` UUID, `limit` default 20, range 1–100 | `200 {items, nextCursor}`. Active session and current `audit.read`. |
+
+UI-01 amendment: permanent-session responses from `POST /auth/login` and `GET /auth/session` also return `fullName`.
+This value is the current identity name of the signed-in account, or `null` if the account has no identity record. Return no other identity field.
+Return no `fullName` to a restricted session. A decryption failure returns `503 SERVICE_UNAVAILABLE` and no partial identity data, as F-06 specifies.
+Do not create an audit event for this own-name read. Developer decision, 5 November 2026. F-06 administrative account reads still create `STAFF_ACCOUNT_READ` events.
 
 Audit items flatten the stored event fields, without a nested `entry`. Order by descending UUIDv7 with an exclusive cursor.
 Return `nextCursor: null` at the end. Separate reads create separate audit events. The current read need not include its own event.

@@ -37,7 +37,7 @@ test('staff signs in and out with the real HTTPS backend', async ({ page }) => {
   await expect(page.getByLabel('Staff ID', { exact: true })).toHaveValue('STAFF-000001');
   await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Staff Accounts', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Staff accounts', exact: true })).toBeVisible();
   const cookies = await page.context().cookies();
   const session = cookies.find(cookie => cookie.name === 'STAFF_SESSION');
   expect(session?.secure).toBeTruthy();
@@ -46,6 +46,8 @@ test('staff signs in and out with the real HTTPS backend', async ({ page }) => {
   expect((await page.request.get('https://staff:8443/api/v1/staff/openapi')).status()).toBe(200);
   const audit = await page.request.get('https://staff:8443/api/v1/staff/audit/events');
   expect(audit.status()).toBe(200);
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   expect((await page.request.get('https://staff:8443/api/v1/staff/auth/session')).status()).toBe(401);

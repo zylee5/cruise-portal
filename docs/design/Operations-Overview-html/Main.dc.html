@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Operations Overview</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#0B2A45;background:#EEF6FA}
+.d{font-family:'Outfit','Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:-.01em}
+.nav{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;color:#CFE3F3;font-size:14px;font-weight:500;text-decoration:none}
+.nav:hover{background:rgba(255,255,255,.08)}
+.nav.on{background:#FFE08F;color:#0A2A4A;font-weight:700}
+.card{background:#fff;border-radius:22px;box-shadow:0 1px 2px rgba(10,42,74,.06),0 10px 30px rgba(10,42,74,.07)}
+.lab{font-size:13px;font-weight:600;color:#4A6178}
+.bar{height:10px;border-radius:99px;background:#E3EEF4;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:#1E9BB0}
+.feed{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 12px;border-bottom:1px solid #E3EEF4;color:inherit;text-decoration:none;cursor:pointer;border-radius:12px}
+.feed:hover{background:#F2F8FB}
+.feed:focus-visible{outline:2px solid #1E7EA8;outline-offset:-2px}
+.feed:last-of-type{border-bottom:0}
+.arow{display:grid;grid-template-columns:1.7fr 1.2fr 130px 120px;align-items:center;gap:12px;padding:14px 12px;border-top:1px solid #E3EEF4;font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.row{display:grid;grid-template-columns:96px 1.4fr 1.2fr 100px 140px 28px;align-items:center;gap:12px;padding:14px 8px;border-top:1px solid #E3EEF4;font-size:14px}
+a.ref{color:#0B5A8C;font-weight:700;text-decoration:none}a.ref:hover{text-decoration:underline}
+@media (min-width:901px){.side{position:sticky;top:0;height:100vh;align-self:flex-start;overflow-y:auto}}
+@media (max-width:900px){.side{display:none}.kpis,.sess{grid-template-columns:1fr 1fr!important}.row{grid-template-columns:80px 1fr 80px}.row .hm{display:none}}
+.dp{font:inherit;font-size:14px;font-weight:600;color:#0B2A45;background:#fff;border:1px solid #CFE0EA;border-radius:12px;min-height:44px;cursor:pointer}
+.dp:hover{background:#F2F8FB}.dp:disabled{opacity:.4;cursor:default}
+.cal{position:absolute;top:54px;left:0;z-index:20;width:300px;background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 4px rgba(10,42,74,.08),0 18px 44px rgba(10,42,74,.22)}
+.cell{height:40px;border:0;border-radius:10px;background:transparent;font:inherit;font-size:14px;font-weight:600;color:#0B2A45;cursor:pointer}
+.cell:hover:not(:disabled){background:#E3F1F7}.cell:disabled{color:#9DB2C3;cursor:default;font-weight:500}
+</style>
+</helmet>
+<div style="display:flex;min-height:1060px">
+<aside class="side" style="width:248px;flex:none;background:#0A2A4A;color:#fff;padding:24px 16px;display:flex;flex-direction:column;box-sizing:border-box">
+<div style="display:flex;align-items:center;gap:12px;padding:0 8px 28px">
+
+<div><div class="d" style="font-size:20px;font-weight:700;line-height:1.1">Moon Voyager</div><div style="font-size:12px;color:#9DBBD3">Staff portal</div></div></div>
+<nav style="display:flex;flex-direction:column;gap:4px">
+<a class="nav on" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"></path></svg>Overview</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3v8M10 3v8M6 7h4M8 11v10M17 3c-2 2-3 5-3 8h3v10"></path></svg>Dining</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Activities</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h16v3a2 2 0 000 4v3H4v-3a2 2 0 000-4z"></path></svg>Reservations</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M3 10h18M7 15h3"></path></svg>Payments</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="11" r="2"></circle><path d="M6 16c.5-1.5 2-2 3-2s2.5.5 3 2M15 10h3M15 14h3"></path></svg>Passengers</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10v4h4l8 5V5l-8 5zM19 9v6"></path></svg>Announcements</a>
+<div class="lab" style="color:#7FA2BF;padding:20px 14px 6px">Administration</div>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 010 6"></path></svg>Staff accounts</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"></path></svg>Roles and assignments</a>
+<a class="nav" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"></path></svg>Audit log</a>
+</nav>
+<div style="margin-top:auto;padding:0 8px"><a class="nav" href="#" style="padding-left:6px;color:#9DBBD3">Sign out</a></div><svg viewBox="0 0 248 190" role="img" aria-label="A cruise ship sailing across a blue ocean moon" style="display:block;width:calc(100% + 32px);margin:10px -16px -24px"><defs><clipPath id="sbMoon"><circle cx="124" cy="330" r="190"></circle></clipPath></defs><path d="M36 54L37.6 58.4L42 60L37.6 61.6L36 66L34.4 61.6L30 60L34.4 58.4Z" fill="#FFE08F"></path><path d="M210 31.5L211.2 34.8L214.5 36L211.2 37.2L210 40.5L208.8 37.2L205.5 36L208.8 34.8Z" fill="#FFE08F"></path><g transform="translate(124 148) rotate(-3) scale(3.4)"><path d="M-20 -8H20L15 0H-16Z" fill="#EAF4FB"></path><rect x="-18.5" y="-6.4" width="37" height="1.2" fill="#E8836A"></rect><rect x="-17" y="-14" width="34" height="6" rx="1.5" fill="#EAF4FB"></rect><rect x="-15" y="-11.5" width="30" height="1.3" fill="#2A77A0"></rect><rect x="-12" y="-19.5" width="22" height="5.5" rx="1.5" fill="#EAF4FB"></rect><rect x="-10" y="-17.3" width="18" height="1.1" fill="#2A77A0"></rect><rect x="2" y="-24" width="8" height="4.5" rx="1.2" fill="#EAF4FB"></rect><rect x="3.5" y="-22.3" width="5" height="1" fill="#2A77A0"></rect><rect x="-9" y="-25" width="5" height="6" rx="1" fill="#E8836A"></rect><rect x="7" y="-28" width="1.3" height="4" fill="#EAF4FB"></rect></g><circle cx="124" cy="327" r="190" fill="#FFE08F"></circle><circle cx="124" cy="330" r="190" fill="#2A77A0"></circle><g clip-path="url(#sbMoon)" fill="none" stroke="#4A9FCF" stroke-width="2.4" stroke-linecap="round"><path d="M0 166q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"></path><path d="M0 180q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"></path></g><path d="M76 152C56 158 30 168 8 188" fill="none" stroke="#EAF4FB" stroke-width="5" stroke-linecap="round"></path></svg>
+</aside>
+<main style="flex:1;min-width:0;padding:28px 36px 40px;box-sizing:border-box">
+<header style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+<div><div class="d" style="font-size:34px;font-weight:700;line-height:1.1">Good afternoon, Alex</div><div style="font-size:14px;color:#4A6178;margin-top:4px">{{subtitle}}</div></div>
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+<button aria-label="Notifications" style="width:44px;height:44px;border-radius:12px;border:1px solid #CFE0EA;background:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B2A45" stroke-width="2" aria-hidden="true"><path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"></path></svg></button>
+<div style="display:flex;align-items:center;gap:10px"><div style="width:44px;height:44px;border-radius:50%;background:#FFD9C7;color:#8A3410;display:grid;place-items:center;font-weight:700">AL</div><div style="line-height:1.25"><div style="font-weight:700;font-size:14px">Alex Lee</div><div style="font-size:12px;color:#4A6178">Administrator</div></div></div>
+</div></header>
+<div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px">
+<div style="display:flex;flex-direction:column;gap:2px"><label class="lab" for="voy" style="font-size:11px">Voyage</label><div style="position:relative;display:flex"><select id="voy" class="dp" style="padding:0 46px 0 16px;min-width:280px;appearance:none;-webkit-appearance:none" value="{{voyKey}}" onChange="{{ pickVoyage }}"><sc-for list="{{voyOptions}}" as="v" hint-placeholder-count="3"><option value="{{v.key}}">{{v.label}}</option></sc-for></select><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0B2A45" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position:absolute;right:18px;top:50%;transform:translateY(-50%);pointer-events:none"><path d="M5 9l7 7 7-7"></path></svg></div></div>
+<sc-if value="{{notToday}}" hint-placeholder-val="{{ false }}"><button class="dp" style="padding:0 14px" onClick="{{ goToday }}">Back to today</button></sc-if>
+<div style="position:relative;display:flex;align-items:center;gap:6px">
+<button class="dp" aria-label="Previous day" style="width:44px" disabled="{{prevDisabled}}" onClick="{{ prevDay }}">‹</button>
+<button class="dp" aria-haspopup="dialog" aria-expanded="{{open}}" style="padding:0 18px;min-width:170px" onClick="{{ toggle }}">{{dateLabel}}</button>
+<button class="dp" aria-label="Next day" style="width:44px" disabled="{{nextDisabled}}" onClick="{{ nextDay }}">›</button>
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div class="cal" role="dialog" aria-label="Choose a voyage date">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+<button class="dp" aria-label="Previous month" style="width:44px" onClick="{{ prevMonth }}">‹</button>
+<div class="d" style="font-size:18px;font-weight:700">{{monthLabel}}</div>
+<button class="dp" aria-label="Next month" style="width:44px" onClick="{{ nextMonth }}">›</button></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center" class="lab"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:6px">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="35">
+<sc-if value="{{c.blank}}"><span></span></sc-if>
+<sc-if value="{{c.day}}"><button class="cell" style="{{c.style}}" aria-label="{{c.aria}}" aria-pressed="{{c.sel}}" disabled="{{c.disabled}}" onClick="{{ c.pick }}">{{c.label}}</button></sc-if>
+</sc-for></div>
+<div style="font-size:12px;color:#4A6178;margin-top:10px">{{rangeText}}</div>
+</div></sc-if>
+</div>
+</div><section class="card" style="overflow:hidden;position:relative;height:190px;margin-bottom:20px">
+<svg viewBox="0 0 1100 190" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">
+<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F8FC4"></stop><stop offset=".55" stop-color="#9CD3EA"></stop><stop offset="1" stop-color="#FFE2B8"></stop></linearGradient></defs>
+<rect width="1100" height="190" fill="url(#sk)"></rect>
+<circle cx="880" cy="112" r="34" fill="#FFC56B"></circle>
+<path d="M0 128 Q 140 112 280 128 T 560 128 T 840 128 T 1100 128 V190 H0z" fill="#1E7EA8"></path>
+<g transform="translate(640 70)"><path d="M0 52h190l-22 22H22z" fill="#fff"></path><path d="M22 52V34h140v18M44 34V20h96v14M70 20V8h44v12" fill="#F4F9FC" stroke="#C9DDEA" stroke-width="2"></path><g fill="#2F8FC4"><rect x="34" y="40" width="10" height="6"></rect><rect x="58" y="40" width="10" height="6"></rect><rect x="82" y="40" width="10" height="6"></rect><rect x="106" y="40" width="10" height="6"></rect><rect x="130" y="40" width="10" height="6"></rect></g><rect x="88" y="0" width="8" height="10" fill="#E8836A"></rect></g>
+<path d="M0 150 Q 160 132 320 150 T 640 150 T 960 150 T 1280 150 V190 H0z" fill="#0F6A94"></path>
+<path d="M0 168 Q 140 156 280 168 T 560 168 T 840 168 T 1100 168 V190 H0z" fill="#0A4F78"></path>
+</svg>
+<div style="position:relative;padding:26px 30px;display:inline-block;background:rgba(10,42,74,.82);border-radius:0 0 22px 0;color:#fff;max-width:420px">
+<div class="lab" style="color:#F4B860">{{voyageStatus}}</div>
+<div class="d" style="font-size:28px;font-weight:700;margin:4px 0">{{voyageTitle}}</div>
+<div style="font-size:14px;color:#D6E8F5">{{subline}}</div></div>
+</section>
+<section class="kpis" style="display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:16px;margin-bottom:20px">
+<div class="card" style="padding:20px 22px"><div class="lab">Passengers onboard</div>
+<div style="display:flex;align-items:baseline;gap:8px;margin:6px 0 12px"><span class="d" style="font-size:44px;font-weight:700;color:#0B5A8C;line-height:1">{{onboard}}</span><span style="font-size:14px;color:#4A6178">{{onboardOf}}</span></div>
+<div class="bar"><i style="width:{{onboardPct}}%"></i></div>
+<div style="font-size:13px;color:#4A6178;margin-top:8px">{{ashoreText}}</div></div>
+<div class="card" style="padding:20px 22px"><div class="lab">Dining</div><div class="d" style="font-size:40px;font-weight:700;margin-top:6px;line-height:1.1">{{din}}</div><a class="ref" href="#" style="font-size:13px">reservations ›</a></div>
+<div class="card" style="padding:20px 22px"><div class="lab">Activities</div><div class="d" style="font-size:40px;font-weight:700;margin-top:6px;line-height:1.1">{{act}}</div><a class="ref" href="#" style="font-size:13px">reservations ›</a></div>
+<div class="card" style="padding:20px 22px"><div class="lab">Session admissions</div><div class="d" style="font-size:40px;font-weight:700;margin-top:6px;line-height:1.1">{{entries}}</div><div style="font-size:13px;color:#4A6178">scanned at venues</div></div>
+
+</section>
+
+<section style="margin-bottom:20px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px"><h2 class="d" style="margin:0;font-size:24px">Sessions</h2><sc-if value="{{live}}" hint-placeholder-val="{{ false }}"><span class="pill" style="background:#FFE8C2;color:#7A4300">{{liveText}}</span></sc-if></div><a class="ref" href="#" style="font-size:14px">View all sessions</a></div>
+<sc-if value="{{notOpen}}" hint-placeholder-val="{{ false }}"><div class="card" style="padding:14px 18px;margin-bottom:14px;background:#FFF3DC;color:#5C3600;font-size:14px;font-weight:500">{{notOpenText}}</div></sc-if>
+<div class="sess" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+<sc-for list="{{sessions}}" as="s" hint-placeholder-count="4">
+<div class="card" style="{{s.cardStyle}}"><div style="display:flex;justify-content:space-between;align-items:center"><span class="lab">{{s.time}}</span><span class="pill" style="{{s.pillStyle}}">{{s.label}}</span></div><div class="d" style="font-size:20px;font-weight:700;margin:8px 0 2px">{{s.name}}</div><div style="font-size:13px;color:#4A6178;margin-bottom:14px">{{s.venue}}</div><div class="bar"><i style="width:{{s.pct}}%;background:{{s.bar}}"></i></div><div style="font-size:13px;margin-top:8px">{{s.line}}</div></div>
+</sc-for>
+</div></section>
+<section class="card" style="padding:22px 24px;margin-top:20px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><h2 class="d" style="margin:0;font-size:24px">Announcements</h2><a class="ref" href="#" style="font-size:14px">View all announcements</a></div>
+<sc-for list="{{ann}}" as="a" hint-placeholder-count="4">
+<a class="feed" href="#"><div style="min-width:0"><div style="font-weight:600;font-size:15px">{{a.title}}</div><div style="font-size:13px;color:#4A6178;margin-top:2px">{{a.aud}}</div></div><div style="display:flex;align-items:center;gap:10px;flex:none"><span style="font-size:13px;color:#4A6178;white-space:nowrap">{{a.when}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A6178" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></div></a>
+</sc-for>
+<sc-if value="{{noAnn}}" hint-placeholder-val="{{ false }}"><div style="padding:20px 8px;font-size:14px;color:#4A6178;border-top:1px solid #E3EEF4">No announcements for this date.</div></sc-if>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state={voy:'026',sel:'2026-11-05',open:false,vm:{y:2026,m:10}}; }
+  renderVals(){
+    const TODAY='2026-11-05';
+    const VOY={'025':{name:'Island Voyage',first:'2026-10-27',last:'2026-11-02',tag:'Completed',head:'Completed voyage',def:'2026-11-02'},
+      '026':{name:'Ocean Voyage',first:'2026-11-03',last:'2026-11-09',tag:'Current',head:'Current voyage',def:TODAY},
+      '027':{name:'Sunrise Voyage',first:'2026-11-10',last:'2026-11-16',tag:'Upcoming',head:'Upcoming voyage',def:'2026-11-10'}};
+    const vk=this.state.voy, V=VOY[vk], FIRST=V.first, LAST=V.last;
+    const MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const p2=(n)=>String(n).padStart(2,'0');
+    const key=(y,m,d)=>y+'-'+p2(m+1)+'-'+p2(d);
+    const dt=(k)=>{const a=k.split('-');return new Date(Date.UTC(+a[0],+a[1]-1,+a[2]));};
+    const shift=(k,n)=>{const d=dt(k);d.setUTCDate(d.getUTCDate()+n);return key(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());};
+    const short=(k)=>{const d=dt(k);return d.getUTCDate()+' '+MS[d.getUTCMonth()];};
+    const full=(k)=>{const d=dt(k);return WD[d.getUTCDay()]+' '+d.getUTCDate()+' '+MS[d.getUTCMonth()]+' '+d.getUTCFullYear();};
+    const sel=this.state.sel;
+    const D={'2026-11-03':{on:1240,ash:0,din:111,act:58,s:[[44,51],[40,38],[16,14],[41,47]]},
+      '2026-11-04':{on:1240,ash:0,din:124,act:71,s:[[50,57],[46,44],[20,19],[48,52]]},
+      '2026-11-05':{on:1180,ash:60,din:128,act:76,s:[[52,62],[48,32],[18,0],[36,0]]},
+      '2026-11-06':{din:64,act:31,s:[[30,0],[22,0],[9,0],[18,0]]},
+      '2026-11-07':{din:21,act:9,s:[[8,0],[5,0],[2,0],[6,0]]},
+      '2026-11-08':{din:0,act:0,s:[[0,0],[0,0],[0,0],[0,0]]},
+      '2026-11-09':{din:0,act:0,s:[[0,0],[0,0],[0,0],[0,0]]}};
+    const idx=Math.round((dt(sel)-dt(FIRST))/86400000);
+    const past=sel<TODAY, isToday=sel===TODAY, future=sel>TODAY;
+    const d=D[sel]||(past?{on:1240,ash:idx%3===1?30+idx*11:0,din:100+idx*7,act:50+idx*4,s:[[40+idx*2,45+idx*2],[38+idx,36+idx],[15,13],[38+idx,42+idx]]}:{din:0,act:0,s:[[0,0],[0,0],[0,0],[0,0]]});
+    const open=sel<=shift(TODAY,2);
+    const tpl=[['Breakfast','Ocean Buffet','07:30–09:00',80],['Lunch','Ocean Buffet','12:30–14:00',80],['Poolside stretch','Pool Deck','16:00–16:45',24],['Dinner','Coral Dining','18:30–20:00',60]];
+    const TS=['Completed','In progress','Scheduled','Scheduled'];
+    const PS={'Completed':'background:#3B5B78;color:#fff','In progress':'background:#FFE8C2;color:#7A4300','Scheduled':'background:#fff;color:#0B4A78;box-shadow:inset 0 0 0 1.5px #1E7EA8'};
+    let entries=0;
+    const sessions=tpl.map((t,i)=>{
+      const st=past?'Completed':isToday?TS[i]:'Scheduled';
+      const res=d.s[i][0], ent=d.s[i][1]; entries+=ent;
+      const live=st==='In progress';
+      const line=!open&&future?'Bookings not open':res+' of '+t[3]+' reserved'+(st==='Scheduled'?(' · 0 admitted'):(' · '+ent+' admitted'));
+      return {name:t[0],venue:t[1],time:t[2],status:st,label:st==='Completed'?'✓ Completed':st,pillStyle:PS[st],
+        pct:open?Math.round(res/t[3]*100):0,bar:st==='Completed'?'#7FA2BF':'#1E9BB0',line:line,
+        cardStyle:'padding:18px 20px;'+(st==='Completed'?'opacity:.85;':'')+(live?'box-shadow:0 0 0 2px #F4B860,0 10px 30px rgba(10,42,74,.1);':'')};
+    });
+    const cnt=(s)=>sessions.filter(x=>x.status===s).length;
+    const sessCount=isToday?cnt('In progress'):past?4:4;
+    const sessLabel=isToday?'in progress now':past?'completed':'scheduled';
+    const mk=(ref,session,venue,att,start)=>({ref:ref,session:session,venue:venue,att:att,start:start});
+    let rows=[];
+    if(isToday){rows=[mk('AR-2031','Poolside stretch','Pool Deck',3,'16:00'),mk('DR-1048','Dinner','Coral Dining',2,'18:30'),mk('DR-1051','Dinner','Coral Dining',4,'18:30'),mk('DR-1056','Dinner','Coral Dining',2,'18:30')];}
+    else if(open){const b=1000+idx*9;rows=[mk('DR-'+(b+2),'Lunch','Ocean Buffet',(idx%3)+2,'12:30'),mk('AR-'+(2000+idx*7+3),'Poolside stretch','Pool Deck',(idx%4)+1,'16:00'),mk('DR-'+(b+5),'Dinner','Coral Dining',(idx%2)+2,'18:30'),mk('DR-'+(b+7),'Dinner','Coral Dining',4,'18:30')];}
+    const hasD=d.on!==undefined;
+    const vm=this.state.vm, first=(new Date(Date.UTC(vm.y,vm.m,1)).getUTCDay()+6)%7, dim=new Date(Date.UTC(vm.y,vm.m+1,0)).getUTCDate();
+    const cells=[]; for(let i=0;i<first;i++) cells.push({blank:true,day:false});
+    for(let n=1;n<=dim;n++){const k=key(vm.y,vm.m,n); const ok=k>=FIRST&&k<=LAST; const on=k===sel;
+      cells.push({blank:false,day:true,label:String(n),disabled:!ok,sel:on,aria:full(k)+(k===TODAY?', today':''),
+        style:on?'background:#0A2A4A;color:#fff;':(k===TODAY?'box-shadow:inset 0 0 0 2px #F4B860;':''),
+        pick:()=>this.setState({sel:k,open:false})});}
+    const go=(n)=>()=>this.setState({sel:shift(sel,n)});
+    const AS={'Active':'background:#D8F0EE;color:#0B5A62','Withdrawn':'background:#fff;color:#4A6178;box-shadow:inset 0 0 0 1.5px #9DB2C3','Expired':'background:#E8EEF3;color:#33506A','Scheduled':'background:#fff;color:#0B4A78;box-shadow:inset 0 0 0 1.5px #1E7EA8'};
+    const AN=[
+      ['026','Welcome aboard: muster drill at 16:00','All passengers','2026-11-03','09:00','2026-11-03',null],
+      ['026','Deck 7 water pause, 14:00 to 15:00','Selected cabins','2026-11-04','08:30','2026-11-05','2026-11-05'],
+      ['026','Formal night dress code for 6 Nov dinner','All passengers','2026-11-05','08:00','2026-11-06',null],
+      ['026','Shore visit: all aboard by 17:30','All passengers','2026-11-05','09:10','2026-11-05',null],
+      ['026','Dinner menu update at Coral Dining','Dinner attendees (36)','2026-11-05','10:05','2026-11-05',null],
+      ['026','Poolside stretch starts 10 minutes late','Poolside stretch attendees (18)','2026-11-05','11:40','2026-11-05',null],
+      ['025','Welcome aboard: muster drill at 16:00','All passengers','2026-10-27','09:00','2026-10-27',null],
+      ['025','Farewell dinner seating change','Dinner attendees','2026-11-01','10:30','2026-11-01',null],
+      ['025','Disembarkation: luggage tag collection','All passengers','2026-11-01','18:00','2026-11-02',null],
+      ['027','Welcome aboard: boarding opens at 11:00','All passengers','2026-11-10','08:00','2026-11-10',null],
+      ['027','Muster drill at 16:30','All passengers','2026-11-10','09:30','2026-11-10',null]];
+    const ANN=AN.filter(a=>a[0]===vk&&a[3]<=sel&&a[5]>=sel&&!(a[6]&&a[6]<=sel)).sort((x,y)=>(y[3]+y[4]).localeCompare(x[3]+x[4])).map(a=>{
+      const st=(a[6]&&a[6]<=sel)?'Withdrawn':(a[5]<sel?'Expired':'Active');
+      return {title:a[1],aud:a[2],when:(a[3]===TODAY?'Today ':short(a[3])+' ')+a[4],label:(st==='Active'?'\u25cf ':'')+st,stStyle:AS[st],titleStyle:st==='Withdrawn'?'color:#4A6178;text-decoration:line-through':''};});
+    const mv=(n)=>()=>{let y=vm.y,m=vm.m+n; if(m<0){m=11;y--;} if(m>11){m=0;y++;} this.setState({vm:{y:y,m:m}});};
+    return {
+      open:this.state.open, toggle:()=>this.setState({open:!this.state.open}),
+      dateLabel:full(sel), notToday:!isToday, goToday:()=>this.setState({voy:'026',sel:TODAY,open:false,vm:{y:2026,m:10}}),
+      prevDisabled:sel<=FIRST, nextDisabled:sel>=LAST, prevDay:go(-1), nextDay:go(1), prevMonth:mv(-1), nextMonth:mv(1),
+      monthLabel:MN[vm.m]+' '+vm.y, cells:cells,
+      voyKey:vk, voyageTitle:'DEMO-'+vk+' '+V.name, voyageStatus:V.head,
+      rangeText:'Voyage DEMO-'+vk+' runs '+short(FIRST)+' to '+short(LAST)+'. Other dates are disabled.',
+      voyOptions:Object.keys(VOY).map(k=>({key:k,label:'DEMO-'+k+' '+VOY[k].name+' · '+VOY[k].tag})),
+      pickVoyage:(e)=>{const k=e.target.value,def=VOY[k].def,a=def.split('-');this.setState({voy:k,sel:def,open:false,vm:{y:+a[0],m:+a[1]-1}});},
+      subtitle:isToday?'Operations overview for today':'Operations overview for '+full(sel),
+      subline:isToday?'Ship time 13:15':'Voyage day '+(idx+1)+' of 7',
+      onboard:hasD?d.on.toLocaleString('en-US'):'–', onboardOf:hasD?'of 1,240 on voyage':'',
+      onboardPct:hasD?Math.round(d.on/1240*100):0,
+      ashoreText:hasD?(d.ash+' ashore on a shore visit'):'Recorded once the day starts',
+      din:open?d.din:'–', act:open?d.act:'–', entries:(past||isToday)?entries:'–',
+      ann:ANN, noAnn:ANN.length===0, live:isToday&&cnt('In progress')>0, liveText:cnt('In progress')+' in progress', sessions:sessions,
+      notOpen:!open, notOpenText:'Bookings for '+short(sel)+' open at 00:00 on '+short(shift(sel,-2))+', two days before the session date.',
+      listTitle:isToday?'Coming up':'Reservations', listLink:open?('View all '+(d.din+d.act)+' reservations'):'View reservations',
+      rows:rows, noRows:rows.length===0
+    };
+  }
+}
+</script>
+</body>
+</html>

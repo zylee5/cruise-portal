@@ -110,6 +110,7 @@ class StaffAccountManagementTests {
                 .doesNotContain(identity.get("documentNumber").toString(), identity.get("fullName").toString());
         String restricted = login(id, TEMPORARY);
         assertThat(read("/auth/session", restricted).body().get("passwordChangeRequired").asBoolean()).isTrue();
+        assertThat(read("/auth/session", restricted).body().has("fullName")).isFalse();
         assertThat(read("/accounts", restricted).body().get("code").asString()).isEqualTo("PASSWORD_CHANGE_REQUIRED");
         assertThat(read("/audit/events", restricted).status()).isEqualTo(403);
         var change = write("POST", "/auth/password", restricted,
@@ -117,8 +118,14 @@ class StaffAccountManagementTests {
         assertThat(change.status()).isEqualTo(204);
         assertThat(change.cookie()).isEmpty();
         assertThat(read("/auth/session", restricted).status()).isEqualTo(401);
-        String fresh = login(id, NEW_PASSWORD);
+        var signedIn = write("POST", "/auth/login", null, Map.of("staffId", id, "password", NEW_PASSWORD));
+        assertThat(signedIn.body().get("fullName").asString()).isEqualTo(identity.get("fullName"));
+        String fresh = signedIn.cookie();
         assertThat(read("/auth/session", fresh).body().get("passwordChangeRequired").asBoolean()).isFalse();
+        assertThat(read("/auth/session", fresh).body().get("fullName").asString()).isEqualTo(identity.get("fullName"));
+        int audited = jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class);
+        read("/auth/session", fresh);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class)).isEqualTo(audited);
         assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE staff_id=?", String.class, id)).isEqualTo("ACTIVE");
     }
     @Test

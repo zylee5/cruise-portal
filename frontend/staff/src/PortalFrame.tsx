@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { HorizonArt } from './HorizonArt';
+
+export function initials(name: string | null) {
+  const words = (name ?? '').trim().split(/\s+/u).filter(Boolean);
+  if (words.length === 0) return '';
+  const first = (word: string) => Array.from(word)[0].toLocaleUpperCase();
+  return words.length === 1 ? first(words[0]) : first(words[0]) + first(words[words.length - 1]);
+}
+
+export function AuthFrame({ session, children }: {
+  session?: { staffId: string; signingOut: boolean; onSignOut: () => void }; children: ReactNode;
+}) {
+  return <div className="auth-frame">
+    <header className="auth-brand">
+      <span className="auth-brand-name">Moon Voyager</span>
+      <HorizonArt className="auth-art" />
+    </header>
+    <main className="auth-main"><div className="auth-card">
+      {session && <div className="auth-session"><p>Staff ID: <strong>{session.staffId}</strong></p>
+        <button type="button" className="secondary compact" disabled={session.signingOut} onClick={session.onSignOut}>
+          {session.signingOut ? 'Signing out…' : 'Sign out'}</button></div>}
+      {children}
+    </div></main>
+  </div>;
+}
+
+const focusable = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
+
+export function StaffShell({ staffId, name, canManageAccounts, signingOut, onSignOut, children }: {
+  staffId: string; name: string | null; canManageAccounts: boolean; signingOut: boolean; onSignOut: () => void; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const monogram = initials(name);
+
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.matchMedia?.('(min-width: 901px)');
+    const close = () => setOpen(false);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setOpen(false);
+      window.setTimeout(() => menu.current?.focus(), 0);
+    };
+    sidebar.current?.querySelector<HTMLElement>(focusable)?.focus();
+    wide?.addEventListener('change', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.body.style.overflow = overflow;
+      wide?.removeEventListener('change', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  function closeDrawer() {
+    setOpen(false);
+    window.setTimeout(() => menu.current?.focus(), 0);
+  }
+
+  return <div className={open ? 'shell drawer-open' : 'shell'}>
+    <aside ref={sidebar} id="staff-sidebar" className="sidebar" aria-label="Staff portal" onKeyDown={event => {
+      if (!open || event.key !== 'Tab') return;
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(focusable));
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }}>
+      <div className="wordmark"><span className="wordmark-name">Moon Voyager</span><span className="wordmark-portal">Staff portal</span></div>
+      {canManageAccounts && <nav className="sidebar-nav" aria-label="Administration">
+        <p className="sidebar-group" aria-hidden="true">Administration</p>
+        <a className="nav-item" href="#/accounts" aria-current="page" onClick={() => { if (open) closeDrawer(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
+            <circle cx="9" cy="8" r="3.5" /><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 010 6" />
+          </svg>Staff accounts</a>
+      </nav>}
+      <div className="sidebar-foot">
+        <button type="button" className="sign-out" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
+      </div>
+      <HorizonArt className="sidebar-art" />
+    </aside>
+    <div className="drawer-backdrop" aria-hidden="true" onClick={closeDrawer} />
+    <div className="shell-body" inert={open}>
+      <header className="topbar">
+        <button ref={menu} type="button" className="menu-button" aria-expanded={open} aria-controls="staff-sidebar" onClick={() => setOpen(true)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>Menu</button>
+        <div className="user-area">
+          {monogram && <span className="avatar" aria-hidden="true">{monogram}</span>}
+          <span className="user-text">
+            {name && <span className="user-name">{name}</span>}
+            <span className="user-id"><span className="sr-only">Staff ID: </span>{staffId}</span>
+          </span>
+        </div>
+      </header>
+      {children}
+    </div>
+  </div>;
+}

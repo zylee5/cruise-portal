@@ -258,11 +258,11 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   const formFields: FieldInfo = { ...identityFields, temporaryPassword: { id: confirmation === 'recovery' || confirmation === 'reactivate' ? 'recovery-password' : 'initial-password', label: 'Temporary password' },
     accessReviewed: { id: 'access-reviewed', label: 'Access review' } };
   const countryLabel = (code: string) => countries.find(country => country.code === code)?.name ?? code;
-  const heading = view === 'list' ? 'Staff Accounts' : view === 'create' ? 'Create Staff Account' : view === 'edit' ? 'Edit Identity'
-    : view === 'history' ? 'Identity History' : account?.name ?? 'Account Details';
+  const heading = view === 'list' ? 'Staff accounts' : view === 'create' ? 'Create staff account' : view === 'edit' ? 'Edit identity'
+    : view === 'history' ? 'Identity history' : account?.name ?? 'Account details';
 
   const recoveryLabel = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
-  const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace Temporary Password' : 'Reset Password';
+  const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
   const pendingLabel = confirmation === 'disable' ? 'Disabling account…' : confirmation === 'reactivate' ? 'Reactivating account…'
     : account?.state === 'PENDING_ACTIVATION' ? 'Replacing temporary password…' : 'Resetting password…';
@@ -315,14 +315,14 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
         : <p>Identity details are incomplete. Complete the local demo setup or add the identity details.</p>}
       <div className="action-row"><button className="secondary compact" disabled={pending} onClick={() => { navigate('edit'); }}>Edit identity</button>
         <button className="secondary compact" disabled={loading || pending} onClick={() => void readHistory()}>View identity history</button></div>
-      <section className="access-review"><h2>Current Access</h2>
+      <section className="access-review"><h2>Current access</h2>
         {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
           {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
         </ul> : <p>No administrative permissions</p>}<p>No venue assignments configured.</p></section>
-      <section className="account-actions"><h2>Account Controls</h2>
+      <section className="account-actions"><h2>Account controls</h2>
         <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
           {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>
-        {confirmation && <AccountActionDialog title={confirmation === 'disable' ? 'Disable Account?' : confirmation === 'reactivate' ? 'Reactivate Account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
+        {confirmation && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
           <p className="dialog-account"><strong>{account.name}</strong><span>{account.staffId}</span></p>
           <p id="account-action-description">{confirmation === 'reactivate'
             ? 'Review access before reactivation. Permissions stay unchanged. The staff member must sign in again.'
@@ -334,7 +334,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
           <form noValidate onSubmit={event => { event.preventDefault(); void statusOrRecovery(); }}>
             <fieldset disabled={pending}>
               {confirmation === 'reactivate' && <>
-                <h3>Current Access</h3>
+                <h3>Current access</h3>
                 {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
                   {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
                 </ul> : <p>No administrative permissions</p>}

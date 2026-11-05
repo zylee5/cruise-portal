@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { initials } from './PortalFrame';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('capitalizes the actual Staff ID while preserving password case and supports visibility', async () => {
@@ -70,4 +71,66 @@ it.each([
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
+});
+
+it.each([
+  ['Alex Lee', 'AL'],
+  ['  maria   de la cruz ', 'MC'],
+  ['Ólafur', 'Ó'],
+  ['', ''],
+])('derives user-area initials from the first and last words: %s', (name, expected) => {
+  expect(initials(name)).toBe(expected);
+});
+
+function signedIn(body: Record<string, unknown>) {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ passwordChangeRequired: false, ...body }) }));
+  render(<App />);
+}
+
+it('shows the signed-in user name and Staff ID and hides navigation without permission', async () => {
+  signedIn({ staffId: 'STAFF-000007', fullName: 'Fictional Deck Officer', administrativePermissions: [] });
+  await screen.findByRole('button', { name: 'Menu' });
+  const banner = screen.getByRole('banner');
+  expect(within(banner).getByText('Fictional Deck Officer')).toBeInTheDocument();
+  expect(within(banner).getByText(/STAFF-000007/)).toHaveTextContent('Staff ID: STAFF-000007');
+  expect(within(banner).getByText('FO')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Staff portal');
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Staff accounts' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+});
+
+it('shows only the Staff ID when the session has no name', async () => {
+  signedIn({ staffId: 'STAFF-000008', fullName: null, administrativePermissions: [] });
+  await screen.findByRole('button', { name: 'Menu' });
+  const banner = screen.getByRole('banner');
+  expect(within(banner).getByText(/STAFF-000008/)).toBeInTheDocument();
+  expect(banner.querySelector('.avatar')).toBeNull();
+});
+
+it('keeps the forced password change outside the shell with Staff ID and Sign out', async () => {
+  signedIn({ staffId: 'STAFF-000009', passwordChangeRequired: true });
+  expect(await screen.findByRole('heading', { name: 'Change password' })).toBeInTheDocument();
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  expect(screen.getByText('STAFF-000009')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+});
+
+it('opens the navigation drawer, closes it with Escape, and returns focus to the menu button', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/auth/session')
+    ? { ok: true, status: 200, json: async () => ({ staffId: 'STAFF-000001', fullName: 'Fictional Administrator', passwordChangeRequired: false, administrativePermissions: ['staff.accounts.manage'] }) }
+    : { ok: false, status: 503, json: async () => ({ code: 'SERVICE_UNAVAILABLE', message: 'The service is unavailable. Try again later.' }) }));
+  render(<App />);
+  const link = await screen.findByRole('link', { name: 'Staff accounts' });
+  expect(link).toHaveAttribute('aria-current', 'page');
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(menu);
+  expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await waitFor(() => expect(link).toHaveFocus());
+  expect(document.querySelector('.shell-body')).toHaveAttribute('inert');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await waitFor(() => expect(menu).toHaveFocus());
+  expect(document.querySelector('.shell-body')).not.toHaveAttribute('inert');
 });

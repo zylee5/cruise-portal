@@ -12,7 +12,7 @@ This record summarizes confirmed product context. It does not replace the approv
 
 - `docs/PRD_v1.2.md`: approved product requirements baseline, including open product decisions in Section 23.1.
 - `docs/TDD_v0.17.md`: authoritative technical design referenced by the approved execution plan.
-- `docs/IMPLEMENTATION_PLAN_Phase1.md`: version 1.3, approved for execution; Phase 1 is the active phase.
+- `docs/IMPLEMENTATION_PLAN_Phase1.md`: version 1.5, approved for execution; Phase 1 is the active phase.
 
 Use these documents for detailed rules and approval gates. Resolve changes in the applicable source before updating this summary.
 
