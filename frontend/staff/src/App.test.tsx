@@ -38,7 +38,7 @@ it('signs in with CSRF and signs out using fresh CSRF state', async () => {
 });
 
 it.each([
-  ['DEEDD', 400, 'INVALID_REQUEST', 'Check the supplied information.'],
+  ['DEEDD', 400, 'INVALID_REQUEST', 'Some details aren\'t valid. Check the highlighted fields.'],
   ['STAFF-999999', 401, 'INVALID_CREDENTIALS', 'Sign-in failed. Check your Staff ID and password.'],
   ['STAFF-000001', 401, 'INVALID_CREDENTIALS', 'Sign-in failed. Check your Staff ID and password.'],
 ])('shows the same sign-in failure for rejected credentials: %s', async (staffId, status, code, message) => {
@@ -127,7 +127,7 @@ it('opens the navigation drawer, closes it with Escape, and returns focus to the
   expect(menu).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(menu);
   expect(menu).toHaveAttribute('aria-expanded', 'true');
-  await waitFor(() => expect(link).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close menu' })).toHaveFocus());
   expect(document.querySelector('.shell-body')).toHaveAttribute('inert');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(menu).toHaveAttribute('aria-expanded', 'false');

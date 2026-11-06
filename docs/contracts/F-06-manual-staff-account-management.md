@@ -8,6 +8,7 @@
 **Approval:** The developer approved the complete contract and authorized implementation on 4 November 2026.
 Task-completion approval remains separate.
 **Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) shell and visual-system amendment. The developer approved it and authorized implementation on 5 November 2026.
+**Amendment:** [UI-02](../IMPLEMENTATION_PLAN_Phase1.md#ui-02--improve-staff-account-wording-and-presentation) wording and presentation amendment. The developer approved it and authorized implementation on 5 November 2026.
 
 ## 1. Scope
 
@@ -171,6 +172,7 @@ The audience is an authorized administrator handling individual fictional staff 
 
 - Add a Staff accounts entry after sign-in only when authorized. Keep the existing login identity and Sign out action. UI-01 amendment: put this entry in the sidebar.
 - Present a paginated Staff ID/name/status list, a Create account action, and a separate account-detail view.
+  UI-02 amendment: the Staff ID links to the account. Remove the separate View details column. Below 640 px, show each account as a card. Edit and History show a breadcrumb, the staff name in the heading, and one route back to the account. Identity forms have Cancel. Mask document numbers until the user shows them. Show an Expired chip for an expired document.
 - Group account identity, protected document details, and status/recovery actions. Load identity history only after an explicit request.
 - Require explicit confirmation for disabling, reactivation, and recovery issue. Show the target Staff ID and session consequences.
 - Provide a separate staff-facing Change password screen for restricted sessions. This screen is not an administrator account-management screen.
@@ -216,9 +218,9 @@ The developer approved modal confirmations for disabling, recovery, and reactiva
 
 The developer approved status-specific password dialogs on 5 November 2026:
 
-- For pending accounts, label the action `Replace temporary password` and the dialog `Replace temporary password`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
-- For active accounts, label the action `Reset password` and the dialog `Reset password`. Explain password replacement, session revocation, and the required permanent-password change.
-- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review and add an optional, initially unchecked `Require a password reset` checkbox.
+- For pending accounts, label the action `Replace temporary password` and the dialog `Replace temporary password?`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
+- For active accounts, label the action `Reset password` and the dialog `Reset password?`. Explain password replacement, session revocation, and the required permanent-password change.
+- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review and add an optional, initially unchecked `Also issue a new temporary password` checkbox (UI-02 wording).
 - Selecting the checkbox reveals a required temporary-password field. Deselecting it clears the password and related feedback. Dismissal clears all dialog inputs. Preserve an unchanged request after an uncertain failure for an explicit retry.
 - Complete reactivation and an optional reset in one transaction. Failure must preserve the disabled state, original credential, revision, audit records, and mutation receipts. A successful combined change increments the revision once, revokes sessions, audits both operations, and returns the new 24-hour expiry.
 - Without the optional reset, preserve existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.
@@ -354,11 +356,11 @@ Other errors use these messages:
 | Code | Message |
 |---|---|
 | `ACCOUNT_NOT_FOUND` | The staff account was not found. |
-| `REVISION_CONFLICT` | The account changed. Refresh its details and try again. |
+| `REVISION_CONFLICT` | Someone else changed this account. Reload the page to see the latest details. |
 | `DUPLICATE_IDENTITY` | This document matches an existing staff identity. |
 | `DUPLICATE_REVIEW_REQUIRED` | Verify that this is a different person and provide a justification. |
 | `INVALID_STATE_TRANSITION` | This account status change is not permitted. |
-| `REQUEST_ID_REUSED` | Submit this changed request with a new request identifier. |
+| `REQUEST_ID_REUSED` | This change was already submitted. Reload the account and try again. |
 | `PASSWORD_CHANGE_REQUIRED` | Change your temporary password to continue. |
 | `LAST_ACCOUNT_ADMINISTRATOR` | Keep at least one active account administrator. |
 

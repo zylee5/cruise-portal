@@ -16,10 +16,12 @@ it('lists staff without archive or delete controls and warns without blocking an
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   await screen.findByLabelText('Expiration date');
   fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2027-02-28' } });
-  expect(screen.getByText(/This passport is expired or expires within three months/)).toBeInTheDocument();
+  expect(screen.getByText('This passport expires on 28 Feb 2027, within three months. You can still save this account.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled();
   fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2027-03-01' } });
-  expect(screen.queryByText(/This passport is expired or expires within three months/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/This passport (expired|expires) on/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2026-11-29' } });
+  expect(screen.getByText('This passport expired on 29 Nov 2026. You can still save this account.')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Document type'), { target: { value: 'NATIONAL_ID' } });
   expect(screen.getByLabelText(/Expiration date/)).not.toBeRequired();
 });
@@ -84,7 +86,7 @@ it('translates country, document, and permission identifiers consistently', asyn
     : path === '/accounts' ? page : account);
   render(<StaffAccounts onAuthenticationRequired={vi.fn()} />);
   await screen.findByText('Fictional Administrator');
-  fireEvent.click(screen.getByRole('button', { name: 'View details for STAFF-000001' }));
+  fireEvent.click(screen.getByRole('link', { name: 'STAFF-000001' }));
   await screen.findByText('Manage staff accounts');
   expect(screen.getByRole('list', { name: 'Administrative permissions' }).children).toHaveLength(2);
   expect(screen.getByText('Malaysia')).toBeInTheDocument();
@@ -109,4 +111,69 @@ it('identifies a password mismatch locally and retains the required credential c
   expect(screen.getByLabelText('New password')).toHaveValue('');
   expect(screen.getByLabelText('Confirm new password')).toHaveValue('');
   expect(request).not.toHaveBeenCalled();
+});
+
+const account = (overrides: Record<string, unknown> = {}) => ({
+  ...page.items[0], administrativePermissions: [],
+  identity: { fullName: 'Fictional Administrator', dateOfBirth: '1990-01-01', documentType: 'PASSPORT', issuingCountry: 'MY',
+    documentNumber: 'FICTIONAL-12345', expirationDate: '2026-01-31' }, ...overrides });
+
+it('masks document numbers until shown, flags expired documents, and formats dates', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000001');
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : account());
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} />);
+  await screen.findByRole('heading', { level: 1, name: 'Fictional Administrator' });
+  expect(screen.queryByText('FICTIONAL-12345')).not.toBeInTheDocument();
+  expect(screen.getByText('2345')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show document number' }));
+  expect(screen.getByText('FICTIONAL-12345')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide document number' }));
+  expect(screen.queryByText('FICTIONAL-12345')).not.toBeInTheDocument();
+  expect(screen.getByText('Expired')).toHaveClass('status-expired');
+  expect(screen.getByText('1 Jan 1990')).toBeInTheDocument();
+  expect(screen.getByText('31 Jan 2026')).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Staff accounts');
+  expect(screen.queryByRole('button', { name: /Back to/ })).not.toBeInTheDocument();
+});
+
+it('names the person on edit and returns to the account with Cancel', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000001/edit');
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : account());
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} />);
+  await screen.findByRole('heading', { level: 1, name: 'Edit identity: Fictional Administrator' });
+  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(crumbs).toHaveTextContent('Staff accountsFictional AdministratorEdit identity');
+  expect(screen.getByRole('link', { name: 'Fictional Administrator' })).toHaveAttribute('href', '#/accounts/STAFF-000001');
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Discarded draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await screen.findByRole('heading', { level: 1, name: 'Fictional Administrator' });
+  expect(window.location.hash).toBe('#/accounts/STAFF-000001');
+});
+
+it('names the missing field instead of its length limit and sorts countries by name', async () => {
+  vi.spyOn(api, 'staffApi').mockResolvedValue({ ...page, countries: [{ code: 'AD', name: 'Andorra' }, { code: 'AE', name: 'United Arab Emirates' }, { code: 'AF', name: 'Afghanistan' }] });
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} />);
+  await screen.findByText('Fictional Administrator');
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  await screen.findByLabelText('Full name');
+  const options = Array.from((screen.getByLabelText('Issuing country') as HTMLSelectElement).options).map(option => option.text);
+  expect(options).toEqual(['Select country', 'Afghanistan', 'Andorra', 'United Arab Emirates']);
+  fireEvent.change(screen.getByLabelText('Temporary password'), { target: { value: 'short' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  await screen.findByRole('alert');
+  expect(document.getElementById('full-name-error')).toHaveTextContent('Enter the full name.');
+  expect(document.getElementById('birth-date-error')).toHaveTextContent('Enter the date of birth.');
+  expect(document.getElementById('document-number-error')).toHaveTextContent('Enter the document number.');
+  expect(document.getElementById('expiration-date-error')).toHaveTextContent('Enter the passport expiration date.');
+  expect(document.getElementById('initial-password-error')).toHaveTextContent('This password has 5 characters. Use 15 or more.');
+});
+
+it('reveals all three password-change fields together', () => {
+  render(<PasswordChange onComplete={vi.fn()} />);
+  const toggle = screen.getByRole('button', { name: 'Show passwords' });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  for (const label of ['Temporary password', 'New password', 'Confirm new password']) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'text');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide passwords' }));
+  expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'password');
 });

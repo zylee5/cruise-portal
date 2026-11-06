@@ -123,7 +123,7 @@ export function App() {
       <main className="shell-main">
         {managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} /> : <>
           <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>
-          <p>You are signed in.</p>
+          <p>You are signed in. Your account doesn't have access to any portal functions yet.</p>
         </>}
         {status}
       </main>
