@@ -21,7 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 class StaffAccountManagementTests {
     private static final String PASSWORD = "Fictional permanent passphrase 97";
-    private static final String TEMPORARY = "Fictional temporary passphrase 42";
+    private static final java.util.regex.Pattern GENERATED = java.util.regex.Pattern.compile("[A-HJKMNP-Z2-9]{5}(-[A-HJKMNP-Z2-9]{5}){3}");
+    private final Map<String, String> temporaries = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String NEW_PASSWORD = "Fictional replacement passphrase 83";
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StaffAccountManagement accounts;
@@ -30,6 +31,7 @@ class StaffAccountManagementTests {
     @Autowired private ObjectMapper mapper;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private org.springframework.security.web.FilterChainProxy chain;
+    @Autowired private javax.sql.DataSource dataSource;
     private record Response(int status, JsonNode body, String cookie) {}
     private Map<String, Object> identity() {
         return new LinkedHashMap<>(Map.of("fullName", "Fictional " + UUID.randomUUID(), "dateOfBirth", "1990-01-01", "documentType", "PASSPORT",
@@ -86,11 +88,21 @@ class StaffAccountManagementTests {
         return response.cookie();
     }
     private Map<String, Object> createBody(Map<String, Object> identity) {
-        return new LinkedHashMap<>(Map.of("mutationId", UUID.randomUUID().toString(), "identity", identity, "temporaryPassword", TEMPORARY));
+        return new LinkedHashMap<>(Map.of("mutationId", UUID.randomUUID().toString(), "identity", identity));
+    }
+    private String temp(String staffId) {
+        return temporaries.get(staffId);
+    }
+    private String recover(String admin, String target) {
+        var result = write("POST", "/accounts/" + target + "/recovery", admin, mutation(admin, target));
+        assertThat(result.status()).as(result.body().toString()).isEqualTo(200);
+        temporaries.put(target, result.body().get("temporaryPassword").asString());
+        return temp(target);
     }
     private String create(String admin, Map<String, Object> identity) {
         var result = write("POST", "/accounts", admin, createBody(identity));
         assertThat(result.status()).as(result.body().toString()).isEqualTo(201);
+        temporaries.put(result.body().get("staffId").asString(), result.body().get("temporaryPassword").asString());
         return result.body().get("staffId").asString();
     }
     private Map<String, Object> mutation(String cookie, String target) {
@@ -108,13 +120,14 @@ class StaffAccountManagementTests {
         assertThat(stored.get("state")).isEqualTo("PENDING_ACTIVATION");
         assertThat(new String((byte[]) stored.get("ciphertext"), java.nio.charset.StandardCharsets.ISO_8859_1))
                 .doesNotContain(identity.get("documentNumber").toString(), identity.get("fullName").toString());
-        String restricted = login(id, TEMPORARY);
+        assertThat(temp(id)).matches(GENERATED);
+        String restricted = login(id, temp(id));
         assertThat(read("/auth/session", restricted).body().get("passwordChangeRequired").asBoolean()).isTrue();
         assertThat(read("/auth/session", restricted).body().has("fullName")).isFalse();
         assertThat(read("/accounts", restricted).body().get("code").asString()).isEqualTo("PASSWORD_CHANGE_REQUIRED");
         assertThat(read("/audit/events", restricted).status()).isEqualTo(403);
         var change = write("POST", "/auth/password", restricted,
-                Map.of("temporaryPassword", TEMPORARY, "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD));
+                Map.of("temporaryPassword", temp(id), "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD));
         assertThat(change.status()).isEqualTo(204);
         assertThat(change.cookie()).isEmpty();
         assertThat(read("/auth/session", restricted).status()).isEqualTo(401);
@@ -207,8 +220,12 @@ class StaffAccountManagementTests {
         var first = write("POST", "/accounts", admin, body);
         var second = write("POST", "/accounts", admin, body);
         assertThat(first.status()).isEqualTo(201);
-        assertThat(second.body()).isEqualTo(first.body());
-        body.put("temporaryPassword", "Another fictional password 123");
+        assertThat(first.body().get("temporaryPassword").asString()).matches(GENERATED);
+        assertThat(second.status()).isEqualTo(201);
+        assertThat(second.body().has("temporaryPassword")).isFalse();
+        assertThat(second.body().get("staffId")).isEqualTo(first.body().get("staffId"));
+        assertThat(second.body().get("expiresAt")).isEqualTo(first.body().get("expiresAt"));
+        body.put("identity", identity());
         assertThat(write("POST", "/accounts", admin, body).body().get("code").asString()).isEqualTo("REQUEST_ID_REUSED");
         String id = first.body().get("staffId").asString();
         var stale = mutation(admin, id);
@@ -229,100 +246,153 @@ class StaffAccountManagementTests {
         assertThat(write("POST", "/accounts/" + id + "/status", admin, disable).status()).isEqualTo(200);
         assertThat(read("/auth/session", first).status()).isEqualTo(401);
         assertThat(read("/auth/session", second).status()).isEqualTo(401);
-        var recover = mutation(admin, id);
-        recover.put("temporaryPassword", TEMPORARY);
-        assertThat(write("POST", "/accounts/" + id + "/recovery", admin, recover).status()).isEqualTo(200);
-        var unavailable = write("POST", "/auth/login", null, Map.of("staffId", id, "password", TEMPORARY));
+        String issued = recover(admin, id);
+        var unavailable = write("POST", "/auth/login", null, Map.of("staffId", id, "password", issued));
         assertThat(unavailable.status()).isEqualTo(401);
         var reactivate = mutation(admin, id);
         reactivate.put("state", "ACTIVE");
         assertThat(write("POST", "/accounts/" + id + "/status", admin, reactivate).status()).isEqualTo(400);
         reactivate.put("accessReviewed", true);
         assertThat(write("POST", "/accounts/" + id + "/status", admin, reactivate).status()).isEqualTo(200);
-        String restricted = login(id, TEMPORARY);
-        var newer = mutation(admin, id);
-        newer.put("temporaryPassword", "Second fictional temporary password 67");
-        assertThat(write("POST", "/accounts/" + id + "/recovery", admin, newer).status()).isEqualTo(200);
+        String restricted = login(id, issued);
+        String newer = recover(admin, id);
+        assertThat(newer).isNotEqualTo(issued);
         assertThat(read("/auth/session", restricted).status()).isEqualTo(401);
+        assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", issued)).status()).isEqualTo(401);
         var selfDisable = mutation(admin, administrator);
         selfDisable.put("state", "DISABLED");
         assertThat(write("POST", "/accounts/" + administrator + "/status", admin, selfDisable).status()).isEqualTo(403);
     }
     @Test
-    void reactivationCanAtomicallyResetCredentialsForActiveAndPendingAccounts() {
+    void reactivationRejectsPasswordFieldsAndPreservesCredentialsThenPasswordIssueIsSeparate() {
         String admin = login(permanent(true), PASSWORD);
         for (boolean activated : List.of(true, false)) {
             String id = activated ? permanent(false) : create(admin, identity());
             var disable = mutation(admin, id);
             disable.put("state", "DISABLED");
             assertThat(write("POST", "/accounts/" + id + "/status", admin, disable).status()).isEqualTo(200);
+            UUID targetId = jdbc.queryForObject("SELECT id FROM staff_account WHERE staff_id=?", UUID.class, id);
+            var credential = jdbc.queryForMap("SELECT password_hash,kind,expires_at FROM staff_credential WHERE staff_account_id=?", targetId);
             var body = mutation(admin, id);
             body.put("state", activated ? "ACTIVE" : "PENDING_ACTIVATION");
             body.put("accessReviewed", true);
-            body.put("resetPassword", "true");
-            assertThat(write("POST", "/accounts/" + id + "/status", admin, body).status()).isEqualTo(400);
-            body.put("resetPassword", true);
-            body.put("temporaryPassword", "short");
-            assertThat(write("POST", "/accounts/" + id + "/status", admin, body).status()).isEqualTo(400);
+            for (Map<String, Object> extra : List.<Map<String, Object>>of(Map.of("resetPassword", true), Map.of("resetPassword", false),
+                    Map.of("temporaryPassword", NEW_PASSWORD))) {
+                var rejected = new LinkedHashMap<>(body);
+                rejected.putAll(extra);
+                rejected.put("mutationId", UUID.randomUUID().toString());
+                assertThat(write("POST", "/accounts/" + id + "/status", admin, rejected).status()).isEqualTo(400);
+            }
             assertThat(read("/accounts/" + id, admin).body().get("state").asString()).isEqualTo("DISABLED");
-            body.put("temporaryPassword", NEW_PASSWORD);
             var result = write("POST", "/accounts/" + id + "/status", admin, body);
             assertThat(result.status()).isEqualTo(200);
             assertThat(result.body().get("revision").asLong()).isEqualTo(((Number) body.get("expectedRevision")).longValue() + 1);
-            var expiry = java.time.Instant.parse(result.body().get("expiresAt").asString());
-            assertThat(expiry).isBetween(java.time.Instant.now().plusSeconds(86300), java.time.Instant.now().plusSeconds(86410));
-            assertThat(write("POST", "/accounts/" + id + "/status", admin, body).body()).isEqualTo(result.body());
-            assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", activated ? PASSWORD : TEMPORARY)).status()).isEqualTo(401);
-            String restricted = login(id, NEW_PASSWORD);
-            assertThat(read("/auth/session", restricted).body().get("passwordChangeRequired").asBoolean()).isTrue();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE target_id=? AND action='STAFF_RECOVERY_ISSUE'", Integer.class, id)).isEqualTo(1);
-            var stale = new LinkedHashMap<>(body);
-            stale.put("mutationId", UUID.randomUUID().toString());
-            assertThat(write("POST", "/accounts/" + id + "/status", admin, stale).body().get("code").asString()).isEqualTo("REVISION_CONFLICT");
+            assertThat(result.body().get("expiresAt").isNull()).isTrue();
+            assertThat(result.body().has("temporaryPassword")).isFalse();
+            assertThat(jdbc.queryForMap("SELECT password_hash,kind,expires_at FROM staff_credential WHERE staff_account_id=?", targetId)).isEqualTo(credential);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE target_id=? AND action='STAFF_RECOVERY_ISSUE'", Integer.class, id)).isZero();
+            String previous = activated ? PASSWORD : temp(id);
+            String issued = recover(admin, id);
+            assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", previous)).status()).isEqualTo(401);
+            assertThat(read("/auth/session", login(id, issued)).body().get("passwordChangeRequired").asBoolean()).isTrue();
         }
     }
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"credential", "account", "recovery-audit", "status-audit", "receipt"})
-    void combinedReactivationRollsBackBothChangesAtEveryWriteBoundary(String boundary) {
-        String admin = login(permanent(true), PASSWORD);
-        String target = permanent(false);
-        var disable = mutation(admin, target);
-        disable.put("state", "DISABLED");
-        assertThat(write("POST", "/accounts/" + target + "/status", admin, disable).status()).isEqualTo(200);
-        UUID targetId = jdbc.queryForObject("SELECT id FROM staff_account WHERE staff_id=?", UUID.class, target);
-        String hash = jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=?", String.class, targetId);
-        var body = mutation(admin, target);
-        body.put("state", "ACTIVE");
-        body.put("accessReviewed", true);
-        body.put("resetPassword", true);
-        body.put("temporaryPassword", NEW_PASSWORD);
-        String table = switch (boundary) {
-            case "credential" -> "staff_credential";
-            case "account" -> "staff_account";
-            case "receipt" -> "staff_mutation_receipt";
-            default -> "audit_event";
-        };
-        String check = switch (boundary) {
-            case "credential" -> "staff_account_id<>'" + targetId + "'::uuid";
-            case "account" -> "id<>'" + targetId + "'::uuid";
-            case "receipt" -> "target_staff_id<>'" + target + "'";
-            default -> "target_id<>'" + target + "' OR action<>'" + (boundary.equals("recovery-audit") ? "STAFF_RECOVERY_ISSUE" : "STAFF_ACCOUNT_STATUS_CHANGE") + "'";
-        };
-        jdbc.execute("ALTER TABLE " + table + " ADD CONSTRAINT test_f06_combined CHECK(" + check + ") NOT VALID");
-        try {
-            assertThat(write("POST", "/accounts/" + target + "/status", admin, body).status()).isEqualTo(503);
-            var after = read("/accounts/" + target, admin).body();
-            assertThat(after.get("state").asString()).isEqualTo("DISABLED");
-            assertThat(after.get("revision").asLong()).isEqualTo(((Number) body.get("expectedRevision")).longValue());
-            assertThat(jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=?", String.class, targetId)).isEqualTo(hash);
-            assertThat(jdbc.queryForObject("SELECT kind FROM staff_credential WHERE staff_account_id=?", String.class, targetId)).isEqualTo("PERMANENT");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_mutation_receipt WHERE client_request_id=?::uuid", Integer.class, body.get("mutationId"))).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE target_id=? AND action='STAFF_RECOVERY_ISSUE'", Integer.class, target)).isZero();
-        } finally {
-            jdbc.execute("ALTER TABLE " + table + " DROP CONSTRAINT test_f06_combined");
+    @Test
+    void generatedPasswordsAreRandomShapedAndNeverStoredOrAudited() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int n = 0; n < 2000; n++) {
+            String value = protection.generateTemporaryPassword();
+            assertThat(value).matches(GENERATED).hasSize(23);
+            protection.password(value);
+            assertThat(seen.add(value)).isTrue();
         }
-        assertThat(write("POST", "/accounts/" + target + "/status", admin, body).status()).isEqualTo(200);
-        login(target, NEW_PASSWORD);
+        String admin = login(permanent(true), PASSWORD);
+        String id = create(admin, identity());
+        String created = temp(id);
+        String reset = recover(admin, id);
+        for (String password : List.of(created, reset)) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_mutation_receipt r WHERE r::text LIKE '%' || ? || '%'", Integer.class, password)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event a WHERE a::text LIKE '%' || ? || '%'", Integer.class, password)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_credential c WHERE c::text LIKE '%' || ? || '%'", Integer.class, password)).isZero();
+        }
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id))
+                .startsWith("$argon2id$");
+        assertThat(jdbc.queryForObject("SELECT kind FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id)).isEqualTo("TEMPORARY");
+        var expiry = jdbc.queryForObject("SELECT expires_at FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", java.sql.Timestamp.class, id).toInstant();
+        assertThat(expiry).isBetween(java.time.Instant.now().plusSeconds(86300), java.time.Instant.now().plusSeconds(86410));
+    }
+    @Test
+    void clientSuppliedTemporaryPasswordsAreRejectedOnCreationAndRecovery() {
+        String admin = login(permanent(true), PASSWORD);
+        int before = jdbc.queryForObject("SELECT count(*) FROM staff_account", Integer.class);
+        var creation = createBody(identity());
+        creation.put("temporaryPassword", NEW_PASSWORD);
+        assertThat(write("POST", "/accounts", admin, creation).status()).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_account", Integer.class)).isEqualTo(before);
+        String id = create(admin, identity());
+        String current = jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id);
+        var recovery = mutation(admin, id);
+        recovery.put("temporaryPassword", NEW_PASSWORD);
+        assertThat(write("POST", "/accounts/" + id + "/recovery", admin, recovery).status()).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id)).isEqualTo(current);
+    }
+    @Test
+    void administratorsCannotResetTheirOwnAccountButAnotherAdministratorCan() {
+        String first = permanent(true);
+        String second = permanent(true);
+        String firstSession = login(first, PASSWORD);
+        String secondSession = login(second, PASSWORD);
+        var own = mutation(firstSession, first);
+        String hash = jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, first);
+        var denied = write("POST", "/accounts/" + first + "/recovery", firstSession, own);
+        assertThat(denied.status()).isEqualTo(403);
+        assertThat(denied.body().get("code").asString()).isEqualTo("ACCESS_DENIED");
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, first)).isEqualTo(hash);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE target_id=? AND action='STAFF_RECOVERY_ISSUE' AND outcome='DENIED'", Integer.class, first)).isEqualTo(1);
+        assertThat(read("/auth/session", firstSession).status()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_mutation_receipt WHERE client_request_id=?::uuid", Integer.class, own.get("mutationId"))).isZero();
+        var ownDisable = mutation(firstSession, first);
+        ownDisable.put("state", "DISABLED");
+        assertThat(write("POST", "/accounts/" + first + "/status", firstSession, ownDisable).status()).isEqualTo(403);
+        recover(secondSession, first);
+        assertThat(read("/auth/session", firstSession).status()).isEqualTo(401);
+    }
+    @Test
+    void localPasswordResetReplacesTheCredentialRevokesSessionsAndWritesOneNullActorAudit() throws Exception {
+        String id = permanent(true);
+        String session = login(id, PASSWORD);
+        long revision = jdbc.queryForObject("SELECT revision FROM staff_account WHERE staff_id=?", Long.class, id);
+        String password;
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            password = StaffFixtureSupport.resetPassword(connection, id);
+            connection.commit();
+        }
+        assertThat(password).matches(GENERATED);
+        assertThat(read("/auth/session", session).status()).isEqualTo(401);
+        assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(401);
+        assertThat(read("/auth/session", login(id, password)).body().get("passwordChangeRequired").asBoolean()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT revision FROM staff_account WHERE staff_id=?", Long.class, id)).isEqualTo(revision + 1);
+        var audit = jdbc.queryForList("SELECT actor_account_id,outcome,reason_code FROM audit_event WHERE target_id=? AND action='STAFF_LOCAL_PASSWORD_RESET'", id);
+        assertThat(audit).hasSize(1);
+        assertThat(audit.getFirst().get("actor_account_id")).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event a WHERE a::text LIKE '%' || ? || '%'", Integer.class, password)).isZero();
+        jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?", id);
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            StaffFixtureSupport.resetPassword(connection, id);
+            connection.commit();
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE staff_id=?", String.class, id)).isEqualTo("DISABLED");
+        for (String rejected : List.of("STAFF-999998")) {
+            try (var connection = dataSource.getConnection()) {
+                assertThatThrownBy(() -> StaffFixtureSupport.resetPassword(connection, rejected)).isInstanceOf(IllegalArgumentException.class);
+            }
+        }
+        jdbc.update("UPDATE staff_account SET state='ARCHIVED' WHERE staff_id=?", id);
+        try (var connection = dataSource.getConnection()) {
+            assertThatThrownBy(() -> StaffFixtureSupport.resetPassword(connection, id)).isInstanceOf(IllegalArgumentException.class);
+        }
     }
     @Test
     void pendingReactivationDoesNotActivateAndArchiveIsRejected() {
@@ -345,21 +415,22 @@ class StaffAccountManagementTests {
     void temporaryExpiryAndPasswordValidationRejectUnsafeChanges() {
         String admin = login(permanent(true), PASSWORD);
         String id = create(admin, identity());
-        String restricted = login(id, TEMPORARY);
-        for (String password : List.of("short", TEMPORARY, "é".repeat(129))) {
+        String temporary = temp(id);
+        String restricted = login(id, temporary);
+        for (String password : List.of("short", temporary, "é".repeat(129))) {
             var invalid = write("POST", "/auth/password", restricted,
-                    Map.of("temporaryPassword", TEMPORARY, "newPassword", password, "confirmPassword", password));
+                    Map.of("temporaryPassword", temporary, "newPassword", password, "confirmPassword", password));
             assertThat(invalid.status()).isEqualTo(400);
             assertThat(invalid.body().get("fields").get(0).asString()).isEqualTo("newPassword");
         }
         var mismatch = write("POST", "/auth/password", restricted,
-                Map.of("temporaryPassword", TEMPORARY, "newPassword", NEW_PASSWORD, "confirmPassword", "Different fictional password 99"));
+                Map.of("temporaryPassword", temporary, "newPassword", NEW_PASSWORD, "confirmPassword", "Different fictional password 99"));
         assertThat(mismatch.status()).isEqualTo(400);
         assertThat(mismatch.body().get("fields").get(0).asString()).isEqualTo("confirmPassword");
         jdbc.update("UPDATE staff_credential SET expires_at=clock_timestamp() WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", id);
         assertThat(write("POST", "/auth/password", restricted,
-                Map.of("temporaryPassword", TEMPORARY, "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD)).status()).isEqualTo(401);
-        assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", TEMPORARY)).body().get("code").asString()).isEqualTo("INVALID_CREDENTIALS");
+                Map.of("temporaryPassword", temporary, "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD)).status()).isEqualTo(401);
+        assertThat(write("POST", "/auth/login", null, Map.of("staffId", id, "password", temporary)).body().get("code").asString()).isEqualTo("INVALID_CREDENTIALS");
     }
     @Test
     void deniesUnauthorizedCsrfInvalidAndInvalidIdentityRequests() {
@@ -375,7 +446,6 @@ class StaffAccountManagementTests {
             var rejected = write("POST", "/accounts", admin, createBody(invalid));
             assertThat(rejected.status()).as(field).isEqualTo(400);
             assertThat(rejected.body().get("fields").get(0).asString()).isEqualTo("identity." + field);
-            assertThat(rejected.body().toString()).doesNotContain(TEMPORARY);
             if (!invalid.get("documentNumber").toString().isEmpty()) {
                 assertThat(rejected.body().toString()).doesNotContain(invalid.get("documentNumber").toString());
             }
@@ -398,11 +468,11 @@ class StaffAccountManagementTests {
             jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT test_f06_creation");
         }
         String id = create(admin, identity());
-        String restricted = login(id, TEMPORARY);
+        String restricted = login(id, temp(id));
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_f06_password CHECK(action<>'STAFF_PASSWORD_CHANGE') NOT VALID");
         try {
             assertThat(write("POST", "/auth/password", restricted,
-                    Map.of("temporaryPassword", TEMPORARY, "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD)).status()).isEqualTo(503);
+                    Map.of("temporaryPassword", temp(id), "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD)).status()).isEqualTo(503);
             assertThat(read("/auth/session", restricted).status()).isEqualTo(200);
             assertThat(jdbc.queryForObject("SELECT kind FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id)).isEqualTo("TEMPORARY");
         } finally {
@@ -484,8 +554,6 @@ class StaffAccountManagementTests {
         };
         if (identityChange) {
             body.put("identity", identity());
-        } else {
-            body.put("temporaryPassword", TEMPORARY);
         }
         if (boundary.equals("session")) {
             jdbc.execute("CREATE FUNCTION test_f06_session_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "

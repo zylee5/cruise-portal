@@ -983,6 +983,7 @@ When staff disable an account, the system must invalidate all its active session
 **Disable safeguards approved on 4 November 2026:**
 
 Administrators must not disable their own accounts.
+Administrators must not reset their own passwords (approved on 6 November 2026).
 The system must prevent disabling the last active administrator with staff-account management permission.
 These safeguards must remain effective during concurrent requests.
 
@@ -1097,6 +1098,11 @@ The permanent password must differ from the current temporary password.
 Existing permanent passwords remain usable under the approved login rules.
 
 Administrators can issue temporary passwords for account recovery.
+
+**Generated temporary passwords approved on 6 November 2026:**
+
+The system generates every temporary password. Administrators cannot choose one.
+The system shows a new temporary password to the administrator one time and does not store it in readable form.
 
 These temporary credentials must expire after 24 hours.
 

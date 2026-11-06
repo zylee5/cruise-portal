@@ -32,6 +32,28 @@ public final class StaffFixtureSupport {
             audit(jdbc, "STAFF_LOCAL_ADMIN_GRANT", staffId);
         }
     }
+    /** Replaces the credential of an existing account with a generated temporary password. Returns the one-time password. */
+    public static String resetPassword(Connection connection, String staffId) {
+        var protection = new StaffIdentityProtection(new ObjectMapper(), System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
+                System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE"));
+        var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+        var rows = jdbc.queryForList("SELECT id,state FROM staff_account WHERE staff_id=? FOR UPDATE", staffId);
+        if (rows.isEmpty() || rows.getFirst().get("state").equals("ARCHIVED")) {
+            throw new IllegalArgumentException("Account unavailable");
+        }
+        UUID accountId = (UUID) rows.getFirst().get("id");
+        String password = protection.generateTemporaryPassword();
+        var expiry = java.sql.Timestamp.from(jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class)
+                .toInstant().plusSeconds(86400));
+        if (jdbc.update("UPDATE staff_credential SET password_hash=?,kind='TEMPORARY',expires_at=? WHERE staff_account_id=?",
+                new Argon2PasswordEncoder(16, 32, 1, 65536, 3).encode(password), expiry, accountId) != 1) {
+            throw new IllegalArgumentException("Account unavailable");
+        }
+        jdbc.update("DELETE FROM spring_session WHERE principal_name=?", accountId.toString());
+        jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
+        audit(jdbc, "STAFF_LOCAL_PASSWORD_RESET", staffId);
+        return password;
+    }
     private static void audit(JdbcTemplate jdbc, String action, String staffId) {
         jdbc.update("INSERT INTO audit_event(occurred_at,action,target_type,target_id,outcome,request_id) "
                 + "VALUES (clock_timestamp(),?,'STAFF_ACCOUNT',?,'SUCCESS',?)", action, staffId, UUID.randomUUID());

@@ -121,7 +121,7 @@ export function App() {
   if (actor && !passwordChange) {
     return <StaffShell staffId={actor} name={name} canManageAccounts={managing} signingOut={pending} onSignOut={() => void submit(true)}>
       <main className="shell-main">
-        {managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} /> : <>
+        {managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} currentStaffId={actor} /> : <>
           <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>
           <p>You are signed in. Your account doesn't have access to any portal functions yet.</p>
         </>}

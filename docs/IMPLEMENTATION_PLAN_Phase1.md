@@ -138,7 +138,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-06.1 — Generate temporary passwords and make account actions safer
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 6 November 2026. See [review record](reviews/F-06.1.md).
 - **Result:** The system generates each temporary password and shows it one time with a copy action. Administrators cannot disable or reset their own account. Reactivation and temporary-password issue become separate steps.
 - **Decision gate:** Approve the F-06 contract amendment. Check PRD 15.5 and 15.7 before drafting.
 - **References:** PRD 15.3, 15.5, 15.7; F-06 contract.

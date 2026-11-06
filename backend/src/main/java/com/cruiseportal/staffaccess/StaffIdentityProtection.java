@@ -98,6 +98,26 @@ class StaffIdentityProtection {
                 && !LocalDate.parse(identity.path("expirationDate").asString()).isAfter(today.plusMonths(3))
                 ? List.of("PASSPORT_EXPIRING") : List.of();
     }
+    private static final String GENERATED_CHARSET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private final SecureRandom passwordRandom = new SecureRandom();
+    /** Generates a temporary password: 20 random characters in four hyphen-separated groups of five. */
+    String generateTemporaryPassword() {
+        while (true) {
+            var value = new StringBuilder(23);
+            for (int n = 0; n < 20; n++) {
+                if (n > 0 && n % 5 == 0) {
+                    value.append('-');
+                }
+                value.append(GENERATED_CHARSET.charAt(passwordRandom.nextInt(GENERATED_CHARSET.length())));
+            }
+            try {
+                password(value.toString());
+                return value.toString();
+            } catch (IllegalArgumentException rejected) {
+                // Generate another value. A rejected value is never returned.
+            }
+        }
+    }
     void password(String value) {
         if (value == null || value.codePointCount(0, value.length()) < 15
                 || value.getBytes(StandardCharsets.UTF_8).length > 256 || blocked.contains(value)
