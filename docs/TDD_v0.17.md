@@ -280,7 +280,12 @@ Benchmark on the actual server. Do not reveal which credential was incorrect. Av
 
 Staff login uses immutable Staff ID and password. Multiple independent sessions are allowed. Track each session's last qualifying foreground action. End it after **30 minutes** without such an action; polling, background requests and downloads do not reset the timer. Define qualifying actions in the staff-session feature contract.
 
-Revoke applicable sessions after account disabling, password reset or authorized revocation. Each session is independently revocable. Record the reason and audit when an administrator revokes another staff member's session. Changes to roles and permissions affect subsequent authorization checks.
+Preserve current-session logout and account-wide session revocation after account disabling or password reset.
+Changes to roles and permissions affect subsequent authorization checks.
+
+**Session scope decision, 6 November 2026:** PRD Section 15.8 defers session viewing and individual revocation indefinitely.
+Do not add their APIs or screens in Phase 1. Retain the database-backed session architecture and independent inactivity timers.
+When the deferred functions are implemented, support individual revocation. Record the reason and audit when an administrator revokes another staff member's session.
 
 Store fine-grained permissions and shared configurable venue roles in PostgreSQL. Validate resource assignment and permission for every protected operation. Keep administrative permissions distinct and deny access unless authorized; a role at one venue grants no access at another. Support an audited impact preview before shared-role changes. Exact permission identifiers and the complete matrix—including external payment records and restricted corrections—belong to feature contracts.
 

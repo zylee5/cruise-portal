@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.6
+**Document version:** 1.7
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -157,12 +157,14 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Decision gate:** Approve the F-06 contract amendment for the list API.
 - **References:** PRD 15; F-06 contract.
 
-### F-07 — Implement independent staff session controls
+### F-07 — Implement independent staff inactivity timers
 
 - [ ] **Task complete**
-- **Result:** Staff can view and revoke their own sessions. Authorized administrators can view and revoke other staff sessions.
-- **Acceptance checks:** Each session has an independent 30-minute inactivity timer. Background polling and downloads do not reset the timer. Administrator revocation requires a reason and creates an audit event. Revocation blocks later requests from the affected session.
-- **Decision gate:** Approve the list of qualifying foreground actions before implementation.
+- **Scope:** Developer approved this split and its documentation update on 6 November 2026. See the [approved scope review](reviews/F-07-scope.md).
+- **Result:** Each staff session expires after 30 minutes without a qualifying foreground action. An approved action restarts only that session's timer.
+- **Acceptance checks:** Test action renewal, expiry at exactly 30 minutes, and independent sessions. Background polling, background requests, and downloads do not restart the timer. An activity update cannot restore an expired or revoked session. Existing logout, account disabling, password reset, and authorization checks continue to work.
+- **Decision gate:** Approve the list of qualifying foreground actions and the staff-session feature contract before implementation.
+- **Deferred indefinitely:** Session viewing and individual revocation, including their APIs and screens, have no assigned implementation phase or date. They do not block later tasks, F-10 deployment, or C-03 acceptance. Their future requirements remain in PRD 15.8. Do not mark these functions complete.
 - **References:** PRD 15.8; TDD 6.2, 10.
 
 ### F-08 — Implement venue-scoped staff access
@@ -430,7 +432,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The complete Phase 1 MVP is available through the approved cloud design. The deployed application uses fictional data only.
-- **Dependencies:** C-01 and accepted functional tasks from M1 to M5.
+- **Dependencies:** C-01 and accepted in-scope functional tasks from M1 to M5. The F-07 inactivity timer remains required. Deferred session viewing and individual revocation are excluded.
 - **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each Cloudflare Pages frontend uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
 - **Decision gate:** Confirm the Cloudflare same-origin proxy and header-forwarding mechanism before deployment.
 - **References:** TDD 1.2, 6.3, 8.1, 10.
@@ -447,7 +449,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The developer can demonstrate the complete fictional passenger-services workflow and the applicable staff operations in the deployed system.
-- **Acceptance checks:** All Phase 1 tasks are accepted. End-to-end tests cover dining, ordinary activities, itinerary, notifications, payments, and dashboard. Security tests cover cross-group access, wrong-venue permissions, sessions, CSRF, and private data. Integration tests cover capacity races, uniqueness, migration constraints, retries, and failure recovery. CI passes. No Phase 2 or Phase 3 function is claimed as complete.
+- **Acceptance checks:** All in-scope Phase 1 tasks are accepted. Deferred session viewing and individual revocation are excluded. The F-07 inactivity timer remains required. End-to-end tests cover dining, ordinary activities, itinerary, notifications, payments, and dashboard. Security tests cover cross-group access, wrong-venue permissions, sessions, CSRF, and private data. Integration tests cover capacity races, uniqueness, migration constraints, retries, and failure recovery. CI passes. No Phase 2 or Phase 3 function is claimed as complete.
 - **References:** PRD 22.1, 22.4-22.5, 24; TDD 9-10.
 
 ---
@@ -486,7 +488,7 @@ The developer can accept Phase 1 when all these conditions are true:
 - [ ] My Itinerary, Saved Activities, Managed Reservations, and the operational dashboard show the correct data.
 - [ ] Automated tests verify valid behavior, invalid requests, concurrent operations, security boundaries, and important failure cases.
 - [ ] After local functional completion, the cloud deployment works with fictional data. Monitoring, backup, and tested restoration are available.
-- [ ] The developer has reviewed and approved every task and the complete MVP.
+- [ ] The developer has reviewed and approved every in-scope task and the complete MVP. The F-07 inactivity timer remains required. Deferred session viewing and individual revocation are excluded.
 - [ ] The team has not presented Phase 2 or Phase 3 functions as complete.
 
 **Phase 1 is a portfolio demonstration.** It is not approval to process real passenger identity data or to operate a real ship-local system.
