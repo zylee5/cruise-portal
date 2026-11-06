@@ -94,8 +94,19 @@ It preserves Staff IDs, credentials, existing permissions, and history. Repeatin
 It does not run at application startup or through production migrations.
 
 The account administrator can create accounts, update identity details, view protected history, disable/reactivate accounts, and issue temporary passwords.
+The system generates every temporary password and shows it one time with a Copy action. Administrators cannot choose one.
 New accounts stay pending until staff change their temporary password. Temporary passwords expire after 24 hours.
-Disabling or issuing a recovery password ends existing sessions. The interface provides no Archive or Delete action.
+Disabling or issuing a recovery password ends existing sessions. Administrators cannot disable or reset their own accounts.
+The interface provides no Archive or Delete action.
+
+If no other administrator can reset an administrator's password, run this explicit local command with that Staff ID:
+
+```sh
+bash tests/local/reset-staff-password.sh STAFF_ID
+```
+
+The command prints a generated temporary password once. It replaces the credential, ends the account's sessions, and keeps its state.
+It does not run at application startup or through production migrations.
 
 #### Ship, voyages, cabins, and passengers
 

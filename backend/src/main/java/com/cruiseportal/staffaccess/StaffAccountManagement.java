@@ -117,6 +117,7 @@ class StaffAccountManagement {
                 return receiptResult(receipt);
             }
             Map<String, Object> account;
+            String generated = null;
             Instant expiry = null;
             List<String> warnings = List.of();
             int status = 200;
@@ -124,8 +125,8 @@ class StaffAccountManagement {
             if (target == null) {
                 JsonNode identity = protection.identity(body.get("identity"));
                 checkDuplicate(identity, null, body);
-                String password = text(body, "temporaryPassword");
-                protection.password(password);
+                require(!body.has("temporaryPassword"), 400, "INVALID_REQUEST");
+                String password = generated = protection.generateTemporaryPassword();
                 account = jdbc.queryForMap("INSERT INTO staff_account(state) VALUES ('PENDING_ACTIVATION') RETURNING *");
                 appendIdentity(account, identity, actor, body);
                 expiry = now().plusSeconds(86400);
@@ -152,19 +153,17 @@ class StaffAccountManagement {
                 } else {
                     require(text(body, "confirmedStaffId").equals(target), 400, "INVALID_REQUEST");
                     if (operation.equals("recovery")) {
-                        String password = text(body, "temporaryPassword");
-                        protection.password(password);
+                        require(!actor.accountId().equals(account.get("id")), 403, "ACCESS_DENIED");
+                        require(!body.has("temporaryPassword"), 400, "INVALID_REQUEST");
+                        String password = generated = protection.generateTemporaryPassword();
                         expiry = now().plusSeconds(86400);
                         jdbc.update("UPDATE staff_credential SET password_hash=?,kind='TEMPORARY',expires_at=? WHERE staff_account_id=?",
                                 encoder.encode(password), Timestamp.from(expiry), account.get("id"));
                     } else {
-                        require(!body.has("resetPassword") || body.get("resetPassword").isBoolean(), 400, "INVALID_REQUEST");
-                        boolean resetPassword = body.path("resetPassword").asBoolean(false);
-                        require(resetPassword || !body.has("temporaryPassword"), 400, "INVALID_REQUEST");
+                        require(!body.has("resetPassword") && !body.has("temporaryPassword"), 400, "INVALID_REQUEST");
                         String requested = text(body, "state");
                         String current = (String) account.get("state");
                         if (requested.equals("DISABLED")) {
-                            require(!resetPassword, 400, "INVALID_REQUEST");
                             require(!actor.accountId().equals(account.get("id")), 403, "ACCESS_DENIED");
                             require(current.equals("ACTIVE") || current.equals("PENDING_ACTIVATION"), 409, "INVALID_STATE_TRANSITION");
                             if (current.equals("ACTIVE") && permissions((UUID) account.get("id")).contains("staff.accounts.manage")) {
@@ -176,14 +175,6 @@ class StaffAccountManagement {
                             String restored = account.get("activated_at") == null ? "PENDING_ACTIVATION" : "ACTIVE";
                             require(current.equals("DISABLED") && requested.equals(restored), 409, "INVALID_STATE_TRANSITION");
                             require(body.path("accessReviewed").isBoolean() && body.get("accessReviewed").asBoolean(), 400, "INVALID_REQUEST");
-                            if (resetPassword) {
-                                String password = text(body, "temporaryPassword");
-                                protection.password(password);
-                                expiry = now().plusSeconds(86400);
-                                jdbc.update("UPDATE staff_credential SET password_hash=?,kind='TEMPORARY',expires_at=? WHERE staff_account_id=?",
-                                        encoder.encode(password), Timestamp.from(expiry), account.get("id"));
-                                event("STAFF_RECOVERY_ISSUE", actor, target, request, false);
-                            }
                         }
                         jdbc.update("UPDATE staff_account SET state=? WHERE id=?", requested, account.get("id"));
                         account.put("state", requested);
@@ -203,7 +194,13 @@ class StaffAccountManagement {
                     actor.accountId(), mutation, method + " " + path, digest, account.get("staff_id"), status, account.get("revision"),
                     account.get("state"), warnings.toArray(String[]::new), expiry == null ? null : Timestamp.from(expiry));
             var stored = jdbc.queryForMap("SELECT * FROM staff_mutation_receipt WHERE actor_account_id=? AND client_request_id=?", actor.accountId(), mutation);
-            return receiptResult(stored);
+            var response = receiptResult(stored);
+            if (generated != null) {
+                @SuppressWarnings("unchecked")
+                var shown = (Map<String, Object>) response.body();
+                shown.put("temporaryPassword", generated);
+            }
+            return response;
         } catch (Rejected rejected) {
             if (rejected.status == 403) {
                 event(action, actor, target, request, true);

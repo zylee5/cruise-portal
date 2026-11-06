@@ -38,7 +38,6 @@ it('keeps the mutation identifier when explicitly retrying an uncertain account 
   fireEvent.change(screen.getByLabelText('Issuing country'), { target: { value: 'MY' } });
   fireEvent.change(screen.getByLabelText('Document number'), { target: { value: 'FICTIONAL-42' } });
   fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2030-01-01' } });
-  fireEvent.change(screen.getByLabelText('Temporary password'), { target: { value: 'Fictional temporary phrase 42' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   await screen.findByRole('alert');
   const first = request.mock.calls[2][2];
@@ -158,14 +157,13 @@ it('names the missing field instead of its length limit and sorts countries by n
   await screen.findByLabelText('Full name');
   const options = Array.from((screen.getByLabelText('Issuing country') as HTMLSelectElement).options).map(option => option.text);
   expect(options).toEqual(['Select country', 'Afghanistan', 'Andorra', 'United Arab Emirates']);
-  fireEvent.change(screen.getByLabelText('Temporary password'), { target: { value: 'short' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   await screen.findByRole('alert');
   expect(document.getElementById('full-name-error')).toHaveTextContent('Enter the full name.');
   expect(document.getElementById('birth-date-error')).toHaveTextContent('Enter the date of birth.');
   expect(document.getElementById('document-number-error')).toHaveTextContent('Enter the document number.');
   expect(document.getElementById('expiration-date-error')).toHaveTextContent('Enter the passport expiration date.');
-  expect(document.getElementById('initial-password-error')).toHaveTextContent('This password has 5 characters. Use 15 or more.');
+  expect(screen.queryByLabelText('Temporary password')).not.toBeInTheDocument();
 });
 
 it('reveals all three password-change fields together', () => {
@@ -176,4 +174,97 @@ it('reveals all three password-change fields together', () => {
   for (const label of ['Temporary password', 'New password', 'Confirm new password']) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'text');
   fireEvent.click(screen.getByRole('button', { name: 'Hide passwords' }));
   expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'password');
+});
+
+const detailAccount = { staffId: 'STAFF-000002', name: 'Fictional Crew', state: 'ACTIVE', revision: 3, activated: true,
+  identity: { fullName: 'Fictional Crew', dateOfBirth: '1990-01-01', documentType: 'PASSPORT', issuingCountry: 'MY', documentNumber: 'FICTIONAL-42', expirationDate: '2030-01-01' },
+  administrativePermissions: [] };
+const shownValue = 'K7M2P-X9QRT-4WBNC-HD3FZ';
+function mockAccount(overrides: Record<string, unknown> = {}, onMutation?: (path: string, body: unknown) => unknown) {
+  return vi.spyOn(api, 'staffApi').mockImplementation(async (path: string, method?: string, body?: unknown) => {
+    if (method && method !== 'GET') return onMutation?.(path, body);
+    return path.startsWith('/accounts/STAFF-') ? { ...detailAccount, ...overrides } : page;
+  });
+}
+
+it('asks for no password on creation and shows the generated password one time with a copy action', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const request = mockAccount({}, () => ({ staffId: 'STAFF-000002', state: 'PENDING_ACTIVATION', revision: 0, expiresAt: '2026-11-07T10:00:00Z', warnings: [], temporaryPassword: shownValue }));
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  await screen.findByText('Fictional Administrator');
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  await screen.findByLabelText('Full name');
+  expect(screen.queryByLabelText('Temporary password')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Fictional Crew' } });
+  fireEvent.change(screen.getByLabelText('Date of birth'), { target: { value: '1990-01-01' } });
+  fireEvent.change(screen.getByLabelText('Issuing country'), { target: { value: 'MY' } });
+  fireEvent.change(screen.getByLabelText('Document number'), { target: { value: 'FICTIONAL-42' } });
+  fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2030-01-01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  const field = await screen.findByText(shownValue);
+  expect(field.closest('p')).toHaveAttribute('id', 'issued-password');
+  expect(document.querySelector('#issued-password input, #issued-password textarea')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.getByText(/shown one time/)).toBeInTheDocument();
+  const post = request.mock.calls.find(call => call[1] === 'POST');
+  expect(JSON.stringify(post?.[2])).not.toMatch(/emporaryPassword/);
+  fireEvent.click(screen.getByRole('button', { name: 'Copy password' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(shownValue));
+  expect(await screen.findByText('Copied')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(document.body).not.toHaveTextContent(shownValue);
+  expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+});
+
+it('explains that a replayed result has no password and offers a new issue', async () => {
+  mockAccount({}, () => ({ staffId: 'STAFF-000002', state: 'ACTIVE', revision: 4, expiresAt: '2026-11-07T10:00:00Z' }));
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset password' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Reset password')!);
+  expect(await screen.findByText(/This change was saved, but the password cannot be shown again\. Issue a new temporary password\./)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Temporary password')).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Reset password' })).toBeInTheDocument();
+});
+
+it('shows the generated password after a reset and clears it when the screen closes', async () => {
+  const request = mockAccount({}, () => ({ staffId: 'STAFF-000002', state: 'ACTIVE', revision: 4, expiresAt: '2026-11-07T10:00:00Z', temporaryPassword: shownValue }));
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset password' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.querySelector('input[type="password"], input[type="text"]')).toBeNull();
+  fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Reset password')!);
+  expect(await screen.findByText(shownValue)).toBeInTheDocument();
+  const post = request.mock.calls.find(call => call[1] === 'POST');
+  expect(post?.[0]).toBe('/accounts/STAFF-000002/recovery');
+  expect(JSON.stringify(post?.[2])).not.toMatch(/emporaryPassword/);
+  fireEvent.click(screen.getByRole('link', { name: 'Staff accounts' }));
+  await waitFor(() => expect(document.body).not.toHaveTextContent(shownValue));
+  await screen.findByRole('heading', { level: 1, name: 'Staff accounts' });
+});
+
+it('reactivates without any password option', async () => {
+  const request = mockAccount({ state: 'DISABLED' }, () => ({ staffId: 'STAFF-000002', state: 'ACTIVE', revision: 4, expiresAt: null }));
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  expect(screen.queryByRole('button', { name: /password/i })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reactivate account' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).not.toHaveTextContent(/temporary password/i);
+  fireEvent.click(screen.getByLabelText("I reviewed this account's access."));
+  fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Reactivate account')!);
+  await screen.findByText('Account reactivated. The staff member must sign in again.');
+  const post = request.mock.calls.find(call => call[1] === 'POST');
+  expect(JSON.stringify(post?.[2])).not.toMatch(/emporaryPassword|resetPassword/);
+});
+
+it('hides disable and reset on the signed-in administrator\'s own account', async () => {
+  mockAccount({ staffId: 'STAFF-000001' });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000001');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  await screen.findByText('You cannot disable or reset your own account.');
+  expect(screen.queryByRole('button', { name: /disable account|reset password|replace temporary password/i })).not.toBeInTheDocument();
 });

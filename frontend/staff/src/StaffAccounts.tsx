@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { staffApi, StaffApiError } from './staffApi';
-import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, passwordError, serverFieldErrors } from './FormValidation';
+import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, serverFieldErrors } from './FormValidation';
 import type { FieldErrors, FieldInfo, IdentityInput } from './FormValidation';
 import { AccountActionDialog } from './AccountActionDialog';
 
@@ -41,7 +41,32 @@ function MaskedValue({ value, label }: { value: string; label: string }) {
   </span>;
 }
 
-export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRequired: () => void }) {
+type Issued = { staffId: string; name: string; password: string; expiresAt: string };
+function IssuedPassword({ issued, onClose }: { issued: Issued; onClose: () => void }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(issued.password);
+      setCopyStatus('Copied');
+    } catch {
+      setCopyStatus('Copy is not available. Select the password and copy it manually.');
+    }
+  }
+  return <section className="issued-password" aria-labelledby="issued-password-title">
+    <h2 id="issued-password-title">Temporary password for {issued.name}</h2>
+    <p><strong>{issued.staffId}</strong></p>
+    <p>This password is shown one time. Copy it now and give it to the staff member securely. It expires {formatTime(issued.expiresAt)}.</p>
+    <p className="issued-password-label" id="issued-password-label">Temporary password</p>
+    <p className="issued-password-value" id="issued-password"><code>{issued.password}</code></p>
+    <div className="action-row">
+      <button type="button" className="secondary compact" onClick={() => void copy()}>Copy password</button>
+      <button type="button" className="secondary compact" onClick={onClose}>Done</button>
+    </div>
+    <p role="status" className="hint">{copyStatus}</p>
+  </section>;
+}
+
+export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { onAuthenticationRequired: () => void; currentStaffId?: string }) {
   const [items, setItems] = useState<Account[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [shipDate, setShipDate] = useState('');
@@ -51,7 +76,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   const [reload, setReload] = useState(0);
   const view = route.view;
   const [identity, setIdentity] = useState<Identity>(emptyIdentity);
-  const [password, setPassword] = useState('');
+  const [issued, setIssued] = useState<Issued | null>(null);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -61,7 +86,6 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   const [justification, setJustification] = useState('');
   const [confirmation, setConfirmation] = useState<'disable' | 'reactivate' | 'recovery' | null>(null);
   const [reviewed, setReviewed] = useState(false);
-  const [resetPassword, setResetPassword] = useState(false);
   const [history, setHistory] = useState<History[]>([]);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const feedback = useRef<HTMLDivElement>(null);
@@ -102,7 +126,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       setSuccess('');
       setErrors({});
       setConfirmation(null);
-      setPassword('');
+      setIssued(null);
       setDuplicate(false);
       setVerified(false);
       setJustification('');
@@ -150,7 +174,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     setSuccess('');
     setErrors({});
     setConfirmation(null);
-    setPassword('');
+    setIssued(null);
     setDuplicate(false);
     setVerified(false);
     setJustification('');
@@ -171,10 +195,6 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   async function saveIdentity() {
     if (pending) return;
     const invalid = identityErrors(identity, shipDate);
-    if (view === 'create') {
-      const issue = passwordError(password);
-      if (issue) invalid.temporaryPassword = issue;
-    }
     if (duplicate && !verified) invalid.identityVerified = 'Confirm that you verified this is a different person.';
     if (duplicate && !justification.trim()) invalid.duplicateJustification = 'Explain how you verified that this is a different person.';
     setErrors(invalid);
@@ -188,15 +208,15 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     setMessage('');
     try {
       const result = await mutate(view === 'create' ? '/accounts' : `/accounts/${account!.staffId}/identity`, view === 'create' ? 'POST' : 'PUT', {
-        identity, ...(view === 'create' ? { temporaryPassword: password } : { expectedRevision: account!.revision }),
+        identity, ...(view === 'create' ? {} : { expectedRevision: account!.revision }),
         ...(duplicate ? { identityVerified: verified, duplicateJustification: justification } : {}),
       });
       const created = view === 'create';
       identityDrafts.current.delete(created ? 'create' : route.staffId ?? '');
       if (window.location.hash !== submittedHash) return;
       await detail(result.staffId, true);
-      setSuccess(created ? `Account ${result.staffId} created. Give the temporary password to the staff member securely. It expires in 24 hours.`
-        : result.revision === account!.revision ? 'No identity changes to save.' : 'Identity details saved. The previous version remains in identity history.');
+      if (created) showIssued(result, identity.fullName, `Account ${result.staffId} created.`);
+      else setSuccess(result.revision === account!.revision ? 'No identity changes to save.' : 'Identity details saved. The previous version remains in identity history.');
       mutation.current = null;
     } catch (error) { fail(error); }
     finally { setPending(false); }
@@ -204,10 +224,6 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   async function statusOrRecovery() {
     if (pending || !account || !confirmation) return;
     const invalid: FieldErrors = {};
-    if (confirmation === 'recovery' || (confirmation === 'reactivate' && resetPassword)) {
-      const issue = passwordError(password);
-      if (issue) invalid.temporaryPassword = issue;
-    }
     if (confirmation === 'reactivate' && !reviewed) invalid.accessReviewed = 'Confirm that you reviewed this account\'s access.';
     setErrors(invalid);
     if (Object.keys(invalid).length) {
@@ -221,27 +237,31 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     try {
       const result = await mutate(`/accounts/${account.staffId}/${confirmation === 'recovery' ? 'recovery' : 'status'}`, 'POST', {
         expectedRevision: account.revision, confirmedStaffId: account.staffId,
-        ...(confirmation === 'recovery' ? { temporaryPassword: password } : {
+        ...(confirmation === 'recovery' ? {} : {
           state: confirmation === 'disable' ? 'DISABLED' : account.activated ? 'ACTIVE' : 'PENDING_ACTIVATION', accessReviewed: reviewed,
-          ...(confirmation === 'reactivate' ? { resetPassword, ...(resetPassword ? { temporaryPassword: password } : {}) } : {}),
         }),
       });
       const action = confirmation;
       if (window.location.hash !== submittedHash) return;
       await detail(account.staffId, true);
-      setSuccess(action === 'recovery' ? `Temporary password issued. Expires ${formatTime(result.expiresAt)}. All existing sessions ended.`
-        : action === 'disable' ? 'Account disabled. All existing sessions ended.'
-          : result.expiresAt ? `Account reactivated with a temporary password. Expires ${formatTime(result.expiresAt)}. The staff member must set a permanent password at next sign-in.`
-            : 'Account reactivated. The staff member must sign in again.');
+      if (action === 'recovery') showIssued(result, account.name, 'All existing sessions ended.');
+      else setSuccess(action === 'disable' ? 'Account disabled. All existing sessions ended.' : 'Account reactivated. The staff member must sign in again.');
       mutation.current = null;
     } catch (error) { fail(error); }
     finally { setPending(false); }
   }
+  function showIssued(result: { staffId: string; temporaryPassword?: string; expiresAt: string }, name: string, prefix: string) {
+    if (result.temporaryPassword) {
+      setIssued({ staffId: result.staffId, name, password: result.temporaryPassword, expiresAt: result.expiresAt });
+      setSuccess(prefix);
+    } else {
+      setSuccess(`${prefix} This change was saved, but the password cannot be shown again. Issue a new temporary password.`);
+    }
+  }
   function openConfirmation(action: 'disable' | 'reactivate' | 'recovery') {
     setConfirmation(action);
     setReviewed(false);
-    setResetPassword(false);
-    setPassword('');
+    setIssued(null);
     setMessage('');
     setSuccess('');
     setErrors({});
@@ -250,8 +270,6 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     if (pending) return;
     setConfirmation(null);
     setReviewed(false);
-    setResetPassword(false);
-    setPassword('');
     setMessage('');
     setErrors({});
   }
@@ -273,7 +291,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     const cutoff = new Date(Date.UTC(year, month + 2, Math.min(day, lastDay))).toISOString().slice(0, 10);
     return identity.expirationDate <= cutoff;
   }
-  const formFields: FieldInfo = { ...identityFields, temporaryPassword: { id: confirmation === 'recovery' || confirmation === 'reactivate' ? 'recovery-password' : 'initial-password', label: 'Temporary password' },
+  const formFields: FieldInfo = { ...identityFields,
     accessReviewed: { id: 'access-reviewed', label: 'Access review' } };
   const countryLabel = (code: string) => countries.find(country => country.code === code)?.name ?? code;
   const name = account?.name;
@@ -291,6 +309,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
     navigate(view === 'create' ? 'list' : 'detail');
   }
 
+  const own = Boolean(account && currentStaffId && account.staffId === currentStaffId);
   const recoveryLabel = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
   const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password?' : 'Reset password?';
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
@@ -335,9 +354,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
           ? `This passport expired on ${formatDate(identity.expirationDate)}.` : `This passport expires on ${formatDate(identity.expirationDate)}, within three months.`} You can still save this account.</p>}
       </fieldset>
       {view === 'create' && <fieldset disabled={pending}><legend>Initial access</legend>
-        <p>The account stays pending until the staff member changes this temporary password. It expires after 24 hours.</p>
-        <label htmlFor="initial-password">Temporary password</label><input id="initial-password" {...fieldAttributes('temporaryPassword', 'initial-password', errors, 'initial-password-rules')} required type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /><FieldError field="temporaryPassword" id="initial-password" errors={errors} />
-        <p id="initial-password-rules" className="hint">15 characters or more. Share it securely with the staff member.</p>
+        <p>The system generates a temporary password when you create the account. It is shown one time and expires after 24 hours. The account stays pending until the staff member sets a permanent password.</p>
       </fieldset>}
       {duplicate && <fieldset disabled={pending}><legend>Possible duplicate</legend>
         <p>The name and date of birth match an existing identity. Verify that this is a different person before proceeding.</p>
@@ -350,6 +367,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       </div>
     </form>}
     {view === 'detail' && !loading && account && <>
+      {issued && issued.staffId === account.staffId && <IssuedPassword issued={issued} onClose={() => setIssued(null)} />}
       <div className="account-meta"><strong>{account.staffId}</strong><StatusChip state={account.state} /></div>
       {account.identity ? <dl className="identity-details">{identityRows(account.identity).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         : <p>Identity details are missing. Use Edit identity to add them.</p>}
@@ -360,16 +378,17 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
           {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
         </ul> : <p>No administrative permissions</p>}<p>No venue assignments configured.</p></section>
       <section className="account-actions"><h2>Account controls</h2>
-        <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
-          {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>
-        {confirmation && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
+        {own ? <p>You cannot disable or reset your own account.</p>
+          : <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
+            {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>}
+        {confirmation && !own && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
           <p className="dialog-account"><strong>{account.name}</strong><span>{account.staffId}</span></p>
           <p id="account-action-description">{confirmation === 'reactivate'
             ? 'Permissions don\'t change. Review them below, then reactivate.'
             : confirmation === 'disable' ? `${account.name} will be signed out everywhere and can't sign in. You can reactivate the account later.`
               : account.state === 'PENDING_ACTIVATION'
-                ? 'Replace a lost or expired onboarding password. The previous temporary password will stop working and all existing sessions will end. The account remains pending activation until the staff member sets a permanent password.'
-                : 'This replaces the current password and ends all existing sessions. The staff member must use the temporary password and set a permanent password at next sign-in.'}</p>
+                ? 'Replace a lost or expired onboarding password. The system generates a new temporary password and shows it one time. The previous temporary password will stop working and all existing sessions will end. The account remains pending activation until the staff member sets a permanent password.'
+                : 'The system generates a new temporary password and shows it one time. This replaces the current password and ends all existing sessions. The staff member must use the temporary password and set a permanent password at next sign-in.'}</p>
           <FormFeedback message={message} status={pending ? pendingLabel : undefined} errors={errors} fields={formFields} summaryRef={dialogFeedback} />
           <form noValidate onSubmit={event => { event.preventDefault(); void statusOrRecovery(); }}>
             <fieldset disabled={pending}>
@@ -385,16 +404,10 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
                   setMessage('');
                 }} />I reviewed this account's access.</label>
                 <FieldError field="accessReviewed" id="access-reviewed" errors={errors} />
-                <label className="check-label"><input type="checkbox" checked={resetPassword} onChange={event => {
-                  setResetPassword(event.target.checked); setPassword(''); setErrors({}); setMessage('');
-                }} />Also issue a new temporary password</label>
               </>}
-              {(confirmation === 'recovery' || (confirmation === 'reactivate' && resetPassword)) && <><label htmlFor="recovery-password">Temporary password</label>
-                <input id="recovery-password" data-initial-focus={confirmation === 'recovery' ? '' : undefined} {...fieldAttributes('temporaryPassword', 'recovery-password', errors, 'recovery-password-rules')} required type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-                <FieldError field="temporaryPassword" id="recovery-password" errors={errors} /><p id="recovery-password-rules" className="hint">15 characters or more. Expires after 24 hours.{confirmation === 'reactivate' && ' The staff member must set a permanent password at next sign-in.'}</p></>}
             </fieldset>
             <div className="action-row dialog-actions">
-              <button type="button" className="secondary compact" data-initial-focus={confirmation === 'disable' ? '' : undefined} disabled={pending} onClick={closeConfirmation}>Cancel</button>
+              <button type="button" className="secondary compact" data-initial-focus={confirmation === 'disable' || confirmation === 'recovery' ? '' : undefined} disabled={pending} onClick={closeConfirmation}>Cancel</button>
               <button className={confirmation === 'disable' ? 'danger compact' : 'compact'} disabled={pending}>{pending ? pendingLabel : actionLabel}</button>
             </div>
           </form>

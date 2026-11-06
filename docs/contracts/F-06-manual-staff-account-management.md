@@ -9,6 +9,7 @@
 Task-completion approval remains separate.
 **Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) shell and visual-system amendment. The developer approved it and authorized implementation on 5 November 2026.
 **Amendment:** [UI-02](../IMPLEMENTATION_PLAN_Phase1.md#ui-02--improve-staff-account-wording-and-presentation) wording and presentation amendment. The developer approved it and authorized implementation on 5 November 2026.
+**Amendment:** [F-06.1](../IMPLEMENTATION_PLAN_Phase1.md#f-061--generate-temporary-passwords-and-make-account-actions-safer) generated temporary passwords and safer account actions. The developer approved it and authorized implementation on 6 November 2026.
 
 ## 1. Scope
 
@@ -101,7 +102,7 @@ Disabling and reviewed reactivation remain in scope.
 
 The developer approved these rules on 4 November 2026. See PRD §15.3.
 
-- Reject attempts to disable the acting administrator's own account.
+- Reject attempts to disable the acting administrator's own account. F-06.1 amendment: also reject a temporary-password issue for that account.
 - Prevent disabling the last `ACTIVE` administrator with `staff.accounts.manage` permission.
 - Enforce these checks atomically during concurrent requests.
 - Preserve the existing requirement to revoke all active sessions when disabling an account.
@@ -150,12 +151,83 @@ The developer authorized generation of two separate local-development keys durin
 This authorization permits local key generation during implementation. No keys were generated during contract review.
 Algorithms, key-file configuration, and failure handling appear in §3.
 
+### Approved F-06.1 decisions: generated temporary passwords and safer actions
+
+These rules replace the earlier rules that let an administrator type a temporary password and that combined reactivation with password reset. Each replaced rule carries an "F-06.1 amendment" note. PRD §§15.5 and 15.7 do not conflict with these rules. They do not say who chooses a temporary password. The rules below add no new product rule that those sections forbid. See "PRD record" below.
+
+**Generation**
+
+- The server generates every temporary password. It uses `SecureRandom` and rejection sampling, with no modulo bias.
+- Each password has 20 random characters from this 31-character set: `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. The set has no `I`, `L`, `O`, `0`, or `1`. This gives about 99 bits of entropy.
+- The server shows the password in four groups of five characters, separated by hyphens (for example `K7M2P-X9QRT-4WBNC-HD3FZ`). The hyphens are part of the password. The password has 23 characters.
+- The generated password meets the PRD §15.7 length rules. The server still applies the length and blocklist checks to it. If a generated value fails, the server generates another value. It never returns a value that fails.
+- The server hashes the password with the approved Argon2id parameters. It sets a 24-hour expiry. Expiry and restricted-session rules do not change.
+- The API and the interface accept no administrator-supplied temporary password.
+
+**One-time display**
+
+- The creation response and the recovery response contain the password one time, in the field `temporaryPassword`. No other response contains it.
+- The server never stores the plaintext password. Mutation receipts, audit events, logs, error messages, URLs, and browser storage never contain it.
+- The interface keeps the password only in component memory. It clears the password when the administrator closes the display, leaves the screen, or the session ends.
+- The display shows the Staff ID, the password as selectable plain text (not in a form field), the expiry time, a Copy action, and this text: the password is shown one time. Keep clear space between the password and the actions. The developer approved this presentation on 6 November 2026.
+- Copy uses the browser clipboard. After a copy, the interface announces `Copied` in a live region. If the browser blocks copy, the interface tells the administrator to select the text manually.
+- The interface does not tell the administrator that the password was delivered to the staff member. Delivery is outside F-06.1.
+
+**Retry after an ambiguous failure**
+
+- An identical retry with the same `mutationId` returns the committed result without the password. A receipt cannot hold a secret.
+- The interface then says: `This change was saved, but the password cannot be shown again. Issue a new temporary password.`
+- For a created account, the administrator uses `Replace temporary password`. For an active account, the administrator uses `Reset password`.
+- The interface never generates a second password automatically.
+
+**Own account**
+
+- An administrator cannot disable or reset their own account. Both operations return `403 ACCESS_DENIED` and a denied audit event. This extends the earlier self-disable rule.
+- The check applies before the state check. It applies to the status API and the recovery API.
+- The interface hides these two actions on the administrator's own account. It shows this text instead: `You cannot disable or reset your own account.`
+- An administrator who needs a password reset must ask a different administrator. If no other administrator exists, the developer uses the local reset command below. The last-administrator safeguard does not change.
+
+**Separate reactivation and password issue**
+
+- Reactivation restores the account state and revokes sessions. It does not change credentials or expiry.
+- The status API rejects `resetPassword` and `temporaryPassword` in every status request with `400 INVALID_REQUEST`.
+- The reactivation dialog has no password option. The earlier checkbox `Also issue a new temporary password` is removed.
+- After reactivation, a reactivated pending account with an expired credential needs `Replace temporary password`. A reactivated active account can use `Reset password`.
+- The recovery API still permits issue for disabled accounts. The interface still hides the standalone password action for disabled accounts. The administrator reactivates first, then issues a password.
+
+**Local administrator password reset**
+
+An administrator cannot reset their own password through the interface. F-06.1 adds an explicit local command for the developer, as with the F-06 bootstrap.
+
+- Command: `bash tests/local/reset-staff-password.sh STAFF_ID`. The `staff-loader` image runs it against the local Compose database. It never runs at startup or through production migrations.
+- It uses the same password generator and the same 24-hour temporary-credential rules as the interface. It accepts no password input.
+- It prints the generated password once, to the developer's terminal. It stores, logs, and audits no password.
+- It applies to an existing `PENDING_ACTIVATION`, `ACTIVE`, or `DISABLED` account. It rejects an unknown or `ARCHIVED` account. It preserves the account state.
+- It replaces the credential, revokes all sessions for the account, and increments the account revision. All of these changes commit together.
+- It takes the shared staff advisory lock before any account lock, as in the F-06 local setup commands.
+- It writes one audit event, `STAFF_LOCAL_PASSWORD_RESET`, with a null actor, the `STAFF_ACCOUNT` target, and a `SUCCESS` outcome. This needs a narrow extension of the database action-combination checks in a new Flyway migration. No other schema change is needed.
+- The README documents the command.
+
+**PRD record**
+
+After approval, add a short record to PRD §15.3 (own-account disable and reset) and PRD §15.7 (server-generated temporary passwords, shown one time). Use the same "approved on" format as the other F-06 records. Do not change other PRD text.
+
+**Decisions**
+
+The developer made these decisions on 6 November 2026. The developer approved the complete amendment on 6 November 2026.
+
+1. Generation format: 20 characters, 31-character set, hyphen groups. Accepted.
+2. A retry after an ambiguous failure returns no password (Option A). Accepted. A receipt never holds a secret.
+3. `403 ACCESS_DENIED` for own-account disable and reset, with both actions hidden. Accepted.
+4. F-06.1 adds the local reset command above. Accepted.
+5. The PRD receives the short record above. Accepted.
+
 ### Approved technical details
 
 - Add `staff.accounts.manage` as a separate PostgreSQL administrative permission. It does not grant `audit.read` or venue access.
 - Require this permission for account lists, protected identity reads, identity changes, status changes, and recovery issue.
 - Reuse F-05 HTTPS, cookies, CSRF, request IDs, error envelopes, and `Cache-Control: no-store`.
-- Store temporary passwords only as Argon2id hashes using the approved parameters. Accept administrator-supplied values over HTTPS.
+- Store temporary passwords only as Argon2id hashes using the approved parameters. ~~Accept administrator-supplied values over HTTPS.~~ F-06.1 amendment: the server generates the password. Reject any client-supplied temporary password.
 - Never return a password after submission. Never store credentials in URLs, browser storage, audit events, or logs.
 - At temporary login, create a restricted session. Permit only CSRF, session status, logout, and password change.
 - Reject temporary credentials at exactly their expiry time. Their restricted sessions cannot outlive that deadline.
@@ -208,11 +280,11 @@ The developer approved modal confirmations for disabling, recovery, and reactiva
 
 - Use native modal dialogs with a visible staff name, Staff ID, action-specific title, and explicit submit label.
 - Keep the background inert and keyboard focus inside the dialog. Restore focus to the opening control after idle dismissal.
-- Initially focus Cancel for disabling, the password input for recovery, and the review checkbox for reactivation.
+- Initially focus Cancel for disabling, the password input for recovery, and the review checkbox for reactivation. F-06.1 amendment: focus Cancel for recovery, because the dialog has no password input.
 - Allow Cancel and Escape before submission. Do not dismiss through the backdrop.
 - While a request is pending, disable form controls and dismissal. Keep operation-specific progress visible and prevent duplicate submissions.
 - Keep validation and service feedback inside the active dialog. Clear feedback and temporary-password input on dismissal.
-- Retain recovery input after an ambiguous failure so the existing mutation identifier can support an explicit identical retry.
+- Retain the recovery request after an ambiguous failure so the existing mutation identifier can support an explicit identical retry. F-06.1 amendment: the retry cannot show the password. See the F-06.1 decisions.
 - Show current administrative permissions and the venue-assignment review inside the reactivation dialog. Require its acknowledgment before submission.
 - Preserve all existing account-state, credential-expiry, authorization, revision, audit, and session-revocation rules.
 
@@ -220,11 +292,10 @@ The developer approved status-specific password dialogs on 5 November 2026:
 
 - For pending accounts, label the action `Replace temporary password` and the dialog `Replace temporary password?`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
 - For active accounts, label the action `Reset password` and the dialog `Reset password?`. Explain password replacement, session revocation, and the required permanent-password change.
-- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review and add an optional, initially unchecked `Also issue a new temporary password` checkbox (UI-02 wording).
-- Selecting the checkbox reveals a required temporary-password field. Deselecting it clears the password and related feedback. Dismissal clears all dialog inputs. Preserve an unchanged request after an uncertain failure for an explicit retry.
-- Complete reactivation and an optional reset in one transaction. Failure must preserve the disabled state, original credential, revision, audit records, and mutation receipts. A successful combined change increments the revision once, revokes sessions, audits both operations, and returns the new 24-hour expiry.
-- Without the optional reset, preserve existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.
-- The existing recovery API remains available under its approved permission and state rules. This change removes its standalone disabled-account UI action; the combined status API is the UI path for reactivation with reset.
+- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review. ~~Add an optional, initially unchecked `Also issue a new temporary password` checkbox (UI-02 wording).~~ F-06.1 amendment: the dialog has no password option.
+- ~~Selecting the checkbox reveals a required temporary-password field. Deselecting it clears the password and related feedback. Dismissal clears all dialog inputs. Preserve an unchanged request after an uncertain failure for an explicit retry.~~ F-06.1 amendment: removed with the checkbox. Dismissal clears all dialog inputs.
+- ~~Complete reactivation and an optional reset in one transaction.~~ F-06.1 amendment: reactivation is one operation and password issue is another. Reactivation preserves existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.
+- The existing recovery API remains available under its approved permission and state rules. ~~This change removes its standalone disabled-account UI action; the combined status API is the UI path for reactivation with reset.~~ F-06.1 amendment: the standalone disabled-account UI action stays hidden. Reactivate first, then issue a password.
 
 The developer approved these presentation refinements on 5 November 2026:
 
@@ -318,7 +389,7 @@ Matching another account's current or historical document is a conflict. History
 - Preserve permissions during reactivation. Preserve credentials and expiry unless the administrator explicitly selects the optional password reset. Reactivation without reset does not extend temporary expiry or clear login restrictions.
 - Reject transitions to or from `ARCHIVED` through F-06 APIs. Treat other unsupported transitions as conflicts.
 - Set `activated_at` on the first successful permanent-password change. Never erase it when disabling an account.
-- Permit temporary credential issue for pending, active, or disabled accounts. Preserve the account's state and revoke its sessions.
+- Permit temporary credential issue for pending, active, or disabled accounts. Preserve the account's state and revoke its sessions. F-06.1 amendment: reject issue for the acting administrator's own account.
 - A disabled account still cannot sign in until reviewed reactivation. Temporary credentials never bypass this requirement.
 - An active account with temporary credentials receives only a restricted session until permanent-password change.
 - Check current credential kind and deadline on every restricted request. Password-change expiry ends its restricted session.
@@ -328,15 +399,15 @@ Matching another account's current or historical document is a conflict. History
 
 Use typed DTOs and validate JSON types for both POST and PUT. Limit F-06 mutation bodies to 8 KiB, preserving F-05 limits.
 Creation and identity replacement contain `identity` with the six identity fields above.
-Creation also contains `temporaryPassword`. Do not accept client-supplied Staff IDs, account UUIDs, actors, or timestamps.
+~~Creation also contains `temporaryPassword`.~~ F-06.1 amendment: creation contains no password. The `201` response returns the generated `temporaryPassword` one time. Do not accept client-supplied Staff IDs, account UUIDs, actors, or timestamps.
 On a name/birth-date match, return `409 DUPLICATE_REVIEW_REQUIRED` without exposing other accounts' identity values.
 An explicit retry must provide `identityVerified: true` and `duplicateJustification` of 1–1,000 nonblank code points.
 Use a new client mutation UUID when adding this confirmation, because the request payload changes.
 This permits creation for a verified different person. It never overrides a matching document.
 The UI shows the nonblocking passport warning before submission. The server also returns `warnings` on creation for the current calculation.
 Status requests require `confirmedStaffId` matching the target. Reactivation also requires `accessReviewed: true` and the displayed account revision.
-Status requests can include the boolean `resetPassword` during reactivation. When true, require a valid `temporaryPassword`. When absent or false, reject a supplied `temporaryPassword`. Reject a password reset during disabling or any unsupported transition. Apply the combined operation and its mutation receipt atomically.
-Recovery requests require `confirmedStaffId`. They return the expiry timestamp and new account revision without any password.
+~~Status requests can include the boolean `resetPassword` during reactivation. When true, require a valid `temporaryPassword`. When absent or false, reject a supplied `temporaryPassword`. Reject a password reset during disabling or any unsupported transition. Apply the combined operation and its mutation receipt atomically.~~ F-06.1 amendment: reject `resetPassword` and `temporaryPassword` in every status request with `400 INVALID_REQUEST`.
+Recovery requests require `confirmedStaffId` and contain no password. ~~They return the expiry timestamp and new account revision without any password.~~ F-06.1 amendment: they return the generated `temporaryPassword` one time, with the expiry timestamp and new account revision. Reject a recovery request for the acting administrator's own account with `403 ACCESS_DENIED`.
 Increment the account revision on identity, credential, or state changes. Extend this rule to access changes when F-08 implements them.
 The developer approved unchanged-save handling on 5 November 2026. After authorization, validation, and the revision check, compare all six accepted identity fields with the current version.
 When all six values match, return success without a new identity version, account revision, or identity-change audit event. Preserve the mutation receipt for safe retries.
@@ -377,10 +448,10 @@ Account mutations also require `expectedRevision`, except creation. The target i
 | `GET /accounts` | Exclusive `before` UUID cursor and `limit` 1–100, default 20. Return `{items,nextCursor}` ordered by descending account UUID. Items contain UUID, Staff ID, name, state, revision, and an activation indicator. Include country options and the current ship-local date. Exclude archived accounts by default. |
 | `GET /accounts/{staffId}` | Return current identity, state, revision, and current administrative permissions. Never return password hashes or matching digests. |
 | `GET /accounts/{staffId}/identity-history` | Paginated protected versions using the same cursor rules. Attribute each change to its actor and time. |
-| `POST /accounts` | Identity fields and initial temporary password. Return `201` with Staff ID, state, and revision. |
+| `POST /accounts` | Identity fields. F-06.1 amendment: no password in the request. Return `201` with Staff ID, state, revision, and the generated `temporaryPassword` one time. |
 | `PUT /accounts/{staffId}/identity` | Complete replacement identity and expected revision. Return the new revision. Append an immutable identity version. |
-| `POST /accounts/{staffId}/status` | Target state, expected revision, and explicit confirmation. Reactivation also confirms the displayed access review. Optional `resetPassword: true` requires a valid `temporaryPassword` and resets credentials atomically with reactivation. Return updated state/revision and the new expiry when resetting. |
-| `POST /accounts/{staffId}/recovery` | Supplied temporary password and expected revision. Return expiry and revision, without credentials. |
+| `POST /accounts/{staffId}/status` | Target state, expected revision, and explicit confirmation. Reactivation also confirms the displayed access review. F-06.1 amendment: no password fields. Return updated state and revision. |
+| `POST /accounts/{staffId}/recovery` | Confirmed Staff ID and expected revision. F-06.1 amendment: return the generated `temporaryPassword` one time, with expiry and revision. Reject the acting administrator's own account. |
 | `POST /auth/password` | Restricted session, `temporaryPassword`, `newPassword`, and `confirmPassword`. Return `204` and clear the revoked session cookie. |
 
 Extend login/session responses with `passwordChangeRequired`. Permanent-session status also returns current `administrativePermissions` for navigation visibility.
@@ -405,7 +476,7 @@ The implementation details above specify document fields, confirmations, and add
 - Ensure concurrent login cannot create a surviving session after disabling or recovery. Never recreate a revoked session from a stale request.
 - After current authorization, repeat an identical account mutation with its committed result metadata. Reject a reused mutation UUID with different input.
 - Use keyed payload fingerprints for sensitive inputs. Do not store credential request bodies in receipts.
-- After an ambiguous account-mutation response, retry with the same mutation UUID. Do not generate another temporary password or another Staff ID automatically.
+- After an ambiguous account-mutation response, retry with the same mutation UUID. Do not generate another temporary password or another Staff ID automatically. F-06.1 amendment: the retry returns the committed result without the password. The administrator issues a new temporary password explicitly.
 - Password change is session-bound and consumes its temporary credential. It has no mutation receipt or unauthenticated replay endpoint.
 - After an ambiguous password-change response, check session status. If the session ended, try the new password explicitly. Do not resubmit automatically.
 - Audit account creation, protected identity reads/history reads, identity changes, status changes, recovery issue, and password change.
@@ -434,5 +505,16 @@ Verify through Docker Compose, real PostgreSQL, and applicable browser tests:
 - Login/recovery/disable races, stale revisions, idempotent retries, and rollback when audit, credential, history, receipt, or session persistence fails.
 - Accessible administrator/password-change flows, narrow screens, keyboard operation, pending submissions, conflicts, and ambiguous network responses.
 - Existing authentication, migration, module-boundary, API documentation, and security-scan regressions.
+
+**F-06.1 checks:**
+
+- Generated passwords: length, character set, uniqueness across many calls, blocklist and length validation, Argon2id hash only in storage, 24-hour expiry, and no client-supplied password accepted on create, status, or recovery.
+- One-time display: the password appears in the `201` creation response and the recovery response only. It does not appear in receipts, audit events, logs, error bodies, URLs, browser storage, or an identical retry.
+- Copy action: success announcement, blocked-clipboard fallback, and clearing on close, navigation, and sign-out.
+- Own-account rules: disable and recovery return `403 ACCESS_DENIED` with a denied audit event. The interface hides both actions on the administrator's own account. Another administrator can still reset that account.
+- Separate reactivation: the status API rejects `resetPassword` and `temporaryPassword`. Reactivation leaves the credential and expiry unchanged. Password issue after reactivation works for pending and active accounts.
+- Retry after an ambiguous failure returns the committed result without a password, and the interface offers a new issue.
+- Local reset command: success for each allowed state, rejection of unknown and archived accounts, session revocation, revision increment, one null-actor audit event, no password in the database, audit, or logs, and no startup or migration execution.
+- Existing F-05 and F-06 regression checks pass. Test changes are limited to the removed password input, the removed checkbox, the one-time display, and the own-account rules.
 
 Run applicable [local checks](../../README.md#run-checks-locally) sequentially. Record executed results in [the F-06 report](../reviews/F-06.md).

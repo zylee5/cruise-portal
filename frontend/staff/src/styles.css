@@ -282,3 +282,11 @@ tbody tr:hover { background: var(--hover-mist); }
   .status-chip, .permission-chip, .avatar { border: 1px solid CanvasText; }
   .nav-item[aria-current=page] { outline: 2px solid Highlight; }
 }
+
+.issued-password { margin: 0 0 1.5rem; padding: 1.25rem; background: var(--deck-white); border: 1px solid var(--tideline); border-radius: var(--radius-lg); }
+.issued-password h2 { margin: 0 0 .5rem; }
+.issued-password p { margin: 0 0 .75rem; }
+.issued-password .issued-password-label { margin: 1rem 0 .4rem; font-size: .8125rem; font-weight: 600; }
+.issued-password .issued-password-value { margin: 0 0 1.25rem; padding: .75rem .875rem; background: var(--sea-mist); border: 1px solid var(--tideline); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.issued-password code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; user-select: all; -webkit-user-select: all; }
+.issued-password .hint { margin: .75rem 0 0; }
