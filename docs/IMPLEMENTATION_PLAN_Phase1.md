@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.6
+**Document version:** 1.8
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -22,7 +22,7 @@ Follow these rules:
 1. Do one task at a time. Start the next task only after the developer approves the current task.
 2. Prefer a small, complete user workflow. Include the necessary frontend, backend, database, security, and tests in the same task. A foundation task can be technical when an end-to-end user workflow is not practical.
 3. Make each task reviewable. Codex must give the developer a short result summary, test results, and manual test steps when applicable.
-4. **Automated testing:** Codex must write and maintain appropriate automated tests as part of each implementation task. Tests must cover applicable successful behavior, invalid inputs, authorization rules, edge cases, and important failure conditions. Codex must run the relevant tests and report the results before it requests developer approval. Existing tests must continue to pass.
+4. **Automated testing:** Codex must write and maintain appropriate automated tests as part of each implementation task. Tests must cover applicable successful behavior, invalid inputs, authorization rules, edge cases, and important failure conditions. Run relevant local checks before requesting developer approval. Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Full PR CI must pass before merging. Existing tests must continue to pass.
 5. Use an approved feature contract before a task that needs final SQL, API, permission, state, or retry rules. Do not treat an example in the TDD as an approved final contract.
 6. Do not invent a missing business rule. Stop the affected task until the required decision is approved in the correct document. Continue with independent tasks when possible.
 7. Keep the application in a working state after each accepted task. Do not weaken existing checks to make a task pass.
@@ -31,7 +31,7 @@ Follow these rules:
 
 **Task notation:** Each task has a checkbox, an expected result, acceptance checks, and document references. A task lists a dependency or a decision gate only when it is useful. The task order gives the normal dependency order.
 
-**Common checks:** For each applicable task, verify the approved module boundaries, authorization, database consistency, error responses, and regression behavior in the Docker-based local environment. Use real PostgreSQL integration tests when database behavior is important. Use browser end-to-end tests when a user workflow is important. Keep test credentials and seed data out of production.
+**Common checks:** For each applicable task, check the approved module boundaries, authorization, database consistency, error responses, and regression behavior. Run checks in Docker locally or through required PR CI. Use real PostgreSQL integration tests when database behavior is important. Use browser end-to-end tests when a user workflow is important. Keep test credentials and seed data out of production.
 
 **Phase boundary:** Phase 1 can use simulated cruise-card scans and fictional passengers who already completed boarding. Fictional passengers use individual, already-activated PINs and represent completed first-login credential setup. Temporary-PIN issue and mandatory first-login PIN change belong to Phase 2. The system must still check passenger eligibility and onboard state. Do not implement real pre-check-in, identity OCR, physical card issue, gangway confirmation, cloud-to-ship synchronization, supervised children's activities, or the Phase 3 retention and restricted-export functions in this plan. Keep the approved later-phase architecture constraints.
 
@@ -77,9 +77,18 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-03.md).
 - **Result:** GitHub Actions checks the backend, both frontends, database migrations, and module boundaries.
 - **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. The `Code quality`, `Build and verify`, and `Security` checks must pass. Lint checks cover both frontends, browser tests, backend Java, workflow files, and shell scripts. Security checks redact secrets and reject every vulnerability severity, including findings without available fixes. Scanner errors must fail. Retain test, lint, browser-failure, and redacted security reports for 14 days. Report collection and cleanup must preserve failures. Use immutable scanner and action references. CI does not deploy the application to the cloud or require production secrets.
-- **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Developer-approved CI policy revision, 3 November 2026: run GitHub CI only on pushes to `main` after merges and on manual dispatch. Do not require GitHub CI checks before merging. Keep required local verification and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Confirm the merge before starting the next authorized task.
+- **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Developer-approved CI policy revision, 6 November 2026: run full CI on pull requests targeting `main`, pushes to `main`, and manual dispatch. Require successful `Code quality`, `Build and verify`, and `Security` checks from GitHub Actions before merging. Require an up-to-date branch and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Enable squash auto-merge and provide the PR link. Do not poll or wait for checks or merge completion unless the developer requests it. The developer will report CI errors. CI or merge completion is not a gate for the next authorized task.
 - **Initial rollout:** After task approval, publish the workflow and establish successful GitHub runs. Activate the reviewed merge rules before enabling auto-merge. See the [F-03 rollout](reviews/F-03.md#initial-github-rollout) for settings and verification steps.
 - **References:** TDD 2.2, 8.1, 9.
+
+### F-03.1 — Require PR CI and reduce routine local verification
+
+- [x] **Task complete** — Developer approved on 6 November 2026. See [review record](reviews/F-03.1.md).
+- **Result:** Full PR CI blocks failing merges. Routine local verification runs backend, database, and frontend component tests. Browser, proxy, fixture, and security checks run in required PR CI. Run affected checks locally when their tooling or configuration changes. Dependency changes require local security checks. Small changes can use required PR CI instead of local tests.
+- **Scope:** Developer authorized this policy and tooling update on 6 November 2026.
+- **Acceptance checks:** Both verification modes pass. Local mode builds only test images and runs backend, database, and frontend component tests. It does not start application or proxy services. Full mode retains runtime builds, browser, proxy, fixture, failure, and report-retention checks. Invalid options fail before setup. PR, `main` push, and manual triggers run full CI. The active ruleset requires all three checks before auto-merge.
+- **Rollout:** After task approval, publish the PR. Check the configured job names and GitHub Actions source. Update the existing ruleset with the reviewed payload before enabling auto-merge. Preserve existing protections. Check the saved ruleset. Enable squash auto-merge and provide the PR link without waiting for checks or merge completion.
+- **References:** [CI workflow](../.github/workflows/ci.yml), [ruleset payload](../.github/main-ruleset.json), [verification policy](../AGENTS.md#verification).
 
 ### F-04 — Establish fictional ship, voyage, and passenger data
 
@@ -157,12 +166,14 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Decision gate:** Approve the F-06 contract amendment for the list API.
 - **References:** PRD 15; F-06 contract.
 
-### F-07 — Implement independent staff session controls
+### F-07 — Implement independent staff inactivity timers
 
 - [ ] **Task complete**
-- **Result:** Staff can view and revoke their own sessions. Authorized administrators can view and revoke other staff sessions.
-- **Acceptance checks:** Each session has an independent 30-minute inactivity timer. Background polling and downloads do not reset the timer. Administrator revocation requires a reason and creates an audit event. Revocation blocks later requests from the affected session.
-- **Decision gate:** Approve the list of qualifying foreground actions before implementation.
+- **Scope:** Developer approved this split and its documentation update on 6 November 2026. See the [approved scope review](reviews/F-07-scope.md).
+- **Result:** Each staff session expires after 30 minutes without a qualifying foreground action. An approved action restarts only that session's timer.
+- **Acceptance checks:** Test action renewal, expiry at exactly 30 minutes, and independent sessions. Background polling, background requests, and downloads do not restart the timer. An activity update cannot restore an expired or revoked session. Existing logout, account disabling, password reset, and authorization checks continue to work.
+- **Decision gate:** Approve the list of qualifying foreground actions and the staff-session feature contract before implementation.
+- **Deferred indefinitely:** Session viewing and individual revocation, including their APIs and screens, have no assigned implementation phase or date. They do not block later tasks, F-10 deployment, or C-03 acceptance. Their future requirements remain in PRD 15.8. Do not mark these functions complete.
 - **References:** PRD 15.8; TDD 6.2, 10.
 
 ### F-08 — Implement venue-scoped staff access
@@ -430,7 +441,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The complete Phase 1 MVP is available through the approved cloud design. The deployed application uses fictional data only.
-- **Dependencies:** C-01 and accepted functional tasks from M1 to M5.
+- **Dependencies:** C-01 and accepted in-scope functional tasks from M1 to M5. The F-07 inactivity timer remains required. Deferred session viewing and individual revocation are excluded.
 - **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each Cloudflare Pages frontend uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
 - **Decision gate:** Confirm the Cloudflare same-origin proxy and header-forwarding mechanism before deployment.
 - **References:** TDD 1.2, 6.3, 8.1, 10.
@@ -447,7 +458,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The developer can demonstrate the complete fictional passenger-services workflow and the applicable staff operations in the deployed system.
-- **Acceptance checks:** All Phase 1 tasks are accepted. End-to-end tests cover dining, ordinary activities, itinerary, notifications, payments, and dashboard. Security tests cover cross-group access, wrong-venue permissions, sessions, CSRF, and private data. Integration tests cover capacity races, uniqueness, migration constraints, retries, and failure recovery. CI passes. No Phase 2 or Phase 3 function is claimed as complete.
+- **Acceptance checks:** All in-scope Phase 1 tasks are accepted. Deferred session viewing and individual revocation are excluded. The F-07 inactivity timer remains required. End-to-end tests cover dining, ordinary activities, itinerary, notifications, payments, and dashboard. Security tests cover cross-group access, wrong-venue permissions, sessions, CSRF, and private data. Integration tests cover capacity races, uniqueness, migration constraints, retries, and failure recovery. CI passes. No Phase 2 or Phase 3 function is claimed as complete.
 - **References:** PRD 22.1, 22.4-22.5, 24; TDD 9-10.
 
 ---
@@ -486,7 +497,7 @@ The developer can accept Phase 1 when all these conditions are true:
 - [ ] My Itinerary, Saved Activities, Managed Reservations, and the operational dashboard show the correct data.
 - [ ] Automated tests verify valid behavior, invalid requests, concurrent operations, security boundaries, and important failure cases.
 - [ ] After local functional completion, the cloud deployment works with fictional data. Monitoring, backup, and tested restoration are available.
-- [ ] The developer has reviewed and approved every task and the complete MVP.
+- [ ] The developer has reviewed and approved every in-scope task and the complete MVP. The F-07 inactivity timer remains required. Deferred session viewing and individual revocation are excluded.
 - [ ] The team has not presented Phase 2 or Phase 3 functions as complete.
 
 **Phase 1 is a portfolio demonstration.** It is not approval to process real passenger identity data or to operate a real ship-local system.

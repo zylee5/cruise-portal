@@ -1124,13 +1124,20 @@ Only qualifying user actions reset the timer.
 
 Background polling and file downloads must not reset it.
 
-Staff can see and revoke their own sessions.
+**Session scope decision approved on 6 November 2026:**
 
-Authorized ship administrators can see and revoke other staff sessions.
+Independent 30-minute inactivity timers remain required in Phase 1.
+Qualifying user actions require approval in the staff-session feature contract before implementation.
+Logout, account disabling, and password reset retain their existing session-revocation behavior.
 
-An administrator must give a reason when they revoke another staff member's session.
+Session viewing and individual revocation are deferred indefinitely, with no assigned implementation phase or date.
+These functions do not block Phase 1 deployment or acceptance.
+The following requirements apply when the deferred functions are implemented:
 
-The system must audit these actions.
+- Staff can see and revoke their own sessions.
+- Authorized ship administrators can see and revoke other staff sessions.
+- An administrator must give a reason when they revoke another staff member's session.
+- The system must audit these actions.
 
 ## 15.9 Identity-Document Expiration
 
@@ -1705,6 +1712,9 @@ These functions include:
 - Essential role-based access control
 - Restaurant and activity venue assignments
 - Essential audit records
+
+Independent staff inactivity timers remain required.
+Staff session viewing and individual revocation are excluded from Phase 1 under Section 15.8.
 
 The team must then implement dining services first.
 
