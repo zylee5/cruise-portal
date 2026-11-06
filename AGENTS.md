@@ -55,18 +55,6 @@ Never bypass required checks or branch protections. Obtain renewed task-completi
 - Redact all secret-scan output. Use `--redact=100` for Gitleaks. Exclude ignored local secrets from scan inputs.
 - Keep scanner images pinned by digest and GitHub Actions pinned by commit.
 
-## UI/UX Design — Impeccable
-
-Proactively use the globally installed Impeccable skill for tasks involving meaningful frontend UI/UX work.
-
-- Read `PRODUCT.md` and `DESIGN.md` when available.
-- Use `shape` before implementing substantial new screens or interaction workflows.
-- Follow approved design decisions in `DESIGN.md`.
-- Use `critique`, `audit`, `harden`, and `polish` when relevant to improve implemented interfaces.
-- Document approved reusable design decisions in `DESIGN.md`.
-- Skip Impeccable for backend-only, infrastructure, database, and other non-UI tasks.
-- Keep design work within the active task scope and existing developer approval process.
-
 ## Technical Writing — ASD-STE100
 
 Proactively use the `asd-ste100` skill when writing or revising technical documentation, feature contracts, and agent-facing instructions.
