@@ -10,6 +10,7 @@ Task-completion approval remains separate.
 **Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) shell and visual-system amendment. The developer approved it and authorized implementation on 5 November 2026.
 **Amendment:** [UI-02](../IMPLEMENTATION_PLAN_Phase1.md#ui-02--improve-staff-account-wording-and-presentation) wording and presentation amendment. The developer approved it and authorized implementation on 5 November 2026.
 **Amendment:** [F-06.1](../IMPLEMENTATION_PLAN_Phase1.md#f-061--generate-temporary-passwords-and-make-account-actions-safer) generated temporary passwords and safer account actions. The developer approved it and authorized implementation on 6 November 2026.
+**Amendment:** [F-06.2](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) sign-in status, account record, disable reason, and identity timeline. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and "Signed in now" added to Decision 1.
 
 ## 1. Scope
 
@@ -221,6 +222,87 @@ The developer made these decisions on 6 November 2026. The developer approved th
 3. `403 ACCESS_DENIED` for own-account disable and reset, with both actions hidden. Accepted.
 4. F-06.1 adds the local reset command above. Accepted.
 5. The PRD receives the short record above. Accepted.
+
+### Approved F-06.2 decisions: sign-in status, account record, and identity timeline
+
+**Status: approved on 6 November 2026.** Sources: the [F-06.2 plan entry](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) and PRD 15.3, 15.8, 21.3.
+PRD 15.3, 15.8, and 21 do not define the items below. They add no rule that the PRD forbids. Each item marked **Decision** was a product choice for the developer. The developer made the choices listed at the end of this section.
+
+**Sign-in status (Decision 1)**
+
+The account detail shows one sign-in status. The server derives it when the detail is read. It uses the account state and the credential already stored. It uses no session data. Session lists and revocation stay in F-07.
+
+| Condition | `signInStatus` | Label |
+|---|---|---|
+| State is `DISABLED` | `BLOCKED` | Cannot sign in. The account is disabled. |
+| Credential is temporary and not expired | `PASSWORD_CHANGE_REQUIRED` | Can sign in only to change the password. |
+| Credential is temporary and expired | `TEMPORARY_PASSWORD_EXPIRED` | Cannot sign in. The temporary password expired. |
+| State is `ACTIVE` and credential is permanent | `CAN_SIGN_IN` | Can sign in. |
+
+- Test the order above. A disabled account is always `BLOCKED`.
+- An account in any other state, or without a credential, is also `BLOCKED`. For an `ARCHIVED` account the label reads `Cannot sign in. The account is archived.` (developer decision, 6 November 2026). F-06 still provides no archive action.
+- A temporary password is expired at its exact expiry time, as in the F-06 credential rules.
+- The detail also returns `temporaryPasswordExpiresAt` for every account with a temporary credential. The interface shows "Temporary password expires …" or "Temporary password expired …" with that time. This covers pending accounts as the plan requires. It also covers an active account after a password reset. For other accounts the value is null.
+- The interface shows the label as text. It does not use color alone.
+- **Signed in now** (developer addition, 6 November 2026): the detail also returns `signedInNow`, a boolean. It is true when the account has at least one stored staff session that has not reached its expiry time. A restricted password-change session counts. The interface shows `Signed in now` or `Not signed in now` as text beside the sign-in status.
+  - The server reads the `spring_session` rows of the account. It returns the boolean only. It returns no session identifier, count, address, or time. Session lists and revocation stay in F-07.
+  - The read does not change any session, including its inactivity timer. It uses the database clock. A session is expired at exactly its expiry time.
+  - A disabled account has no sessions, so the value is false.
+
+**Created by, created at, and last sign-in (Decision 2)**
+
+- Created at is `staff_account.created_at`.
+- Created by is the Staff ID of the actor in the successful `STAFF_ACCOUNT_CREATE` audit event for that account. If no such event exists (for example an account that F-05 loaded before F-06), the detail returns null. The interface shows `Not recorded`.
+- Last sign-in is the time of the newest `STAFF_LOGIN` audit event with outcome `SUCCESS` for that Staff ID. A sign-in with a temporary password counts. If none exists, the detail returns null. The interface shows `Never signed in`.
+- Staff & Access reads these events through the audit module API. It adds one query method to `AuditTrail`: the newest event for a given action, target ID, and outcome. It does not read the `audit_event` table directly. The read needs `staff.accounts.manage` only. It does not need `audit.read` and does not give the administrator that permission.
+- A new index on `audit_event(action, target_id, id DESC)` in V6 supports the query. No column is added to `staff_account` and the sign-in path writes no new data.
+- Option B (not recommended): add `created_by` and `last_signed_in_at` columns. This writes to the account on every sign-in and cannot backfill creators.
+
+**Disable reason and last status change (Decision 3)**
+
+- Disabling requires `reason`. The reason is 1–500 Unicode code points after a nonblank check. Reject control characters. Preserve the entered text. Reactivation takes no reason. The status API rejects `reason` in a reactivation request with `400 INVALID_REQUEST`.
+- Add the table `staff_status_change`, owned by Staff & Access (see Persistence below). The server writes one row for each successful disable or reactivation, in the same transaction as the state change, the revision increment, the session revocation, and the mutation receipt.
+- The detail returns `lastStatusChange` with `fromState`, `toState`, `reason` (null for reactivation), `changedBy` (Staff ID), and `changedAt`. It returns null if no row exists. The interface shows `No status change recorded`. No row is created for earlier changes.
+- The reason is stored as plain text. Only holders of `staff.accounts.manage` can read it, through the account detail. The server never puts it in audit events, mutation receipts, logs, error messages, or URLs. The disabled staff member never sees it. The dialog tells the administrator: Do not enter personal or medical details.
+- Option B: encrypt the reason with the identity key, as for the duplicate justification. This protects the text more but adds key and nonce handling for a short operational note.
+- The own-account check (`403 ACCESS_DENIED`) still comes before reason validation. A request that fails the check never reveals reason rules.
+- The mutation fingerprint includes `reason`. A retry with the same `mutationId` and the same reason returns the committed result. A different reason with the same `mutationId` returns `409 REQUEST_ID_REUSED`.
+
+**Identity timeline (Decision 4)**
+
+- Each history item gains `changes`, a list of `{field, before, after}` for each of the six identity fields whose value differs from the previous version. Compare exact accepted values, as for the unchanged-save rule. Keep the field order of the identity form.
+- Version 1 lists all six fields with `before` set to null. In later versions, a field appears only when its value differs. A change between a date and null for `expirationDate` counts as a change.
+- The existing `identity` snapshot stays in each item. The interface shows the timeline from `changes` and no longer shows a full snapshot for each version.
+- The server computes `changes` while it reads a page. It reads one extra older version for the last item of the page. Pages, cursors, limits, and the audit event `STAFF_IDENTITY_HISTORY_READ` do not change.
+- The interface shows the newest change first. Each entry shows `Changed by`, `Recorded at`, and a list of changed fields with the old and new value. Version 1 reads `Account created`. The interface masks old and new document numbers until the user shows them, as in UI-02. It keeps the `Verification justification` line where one exists.
+- Option B: show only the field names that changed, without values. This reduces exposure but hides what changed.
+
+**Persistence and interfaces**
+
+- Add Flyway migration `V6__staff_status_change_and_audit_lookup.sql`.
+- `staff_status_change`: `id uuid` UUIDv7 primary key, `staff_account_id uuid NOT NULL` (`NO ACTION` foreign key), `from_state text NOT NULL`, `to_state text NOT NULL`, `reason text`, `changed_by uuid NOT NULL` (`NO ACTION` foreign key), `changed_at timestamptz NOT NULL DEFAULT clock_timestamp()`. Use named constraints.
+  - Allow only `ACTIVE→DISABLED` and `PENDING_ACTIVATION→DISABLED` with a reason of 1–500 code points, and `DISABLED→ACTIVE` and `DISABLED→PENDING_ACTIVATION` with a null reason.
+  - Index `(staff_account_id, id DESC)`.
+  - Reject update, delete, and truncate with a trigger, as for identity history.
+- `GET /accounts/{staffId}` adds `signInStatus`, `signedInNow`, `temporaryPasswordExpiresAt`, `createdAt`, `createdBy`, `lastSignInAt`, and `lastStatusChange`. It still returns no password hash, digest, or session data.
+- `POST /accounts/{staffId}/status` adds `reason` for `DISABLED`. Invalid or missing reason returns `400 INVALID_REQUEST` with `fields: ["reason"]`.
+- `GET /accounts/{staffId}/identity-history` adds `changes` to each item.
+- The audit schema does not change. The existing `STAFF_ACCOUNT_STATUS_CHANGE` action covers disabling and reactivation.
+- The audit reads for the detail do not add a second audit event. `STAFF_ACCOUNT_READ` already records the detail read.
+- Add the new table and route fields to the API documentation checks.
+
+**Interface**
+
+- Detail view: add a group `Sign-in and activity` with sign-in status, temporary-password time, created by and at, last sign-in, and last status change with its reason. Keep `Account controls` as it is. Use the one date format from UI-02 and do not label times as ship time.
+- Disable dialog: add a required `Reason` field with a live character count (500 maximum), linked validation, and the personal-data text above. Initial focus stays on Cancel. Dismissal clears the reason. A pending request disables the field.
+- Reactivation and password dialogs do not change.
+
+**Decisions for the developer**
+
+1. Sign-in status: derived labels in the table above, plus the `signedInNow` indicator. Approved.
+2. Created by and last sign-in: read from audit events. Approved.
+3. Disable reason: plain text with permission-limited access, 500 code points, single line, no reason for reactivation. Approved.
+4. Timeline: changed fields with old and new values. Approved.
 
 ### Approved technical details
 
@@ -491,6 +573,21 @@ The implementation details above specify document fields, confirmations, and add
 - Return success and cookie changes only after commit. Return `503` if required audit or mutation persistence fails.
 
 ## 5. Acceptance Checks
+
+**F-06.2 checks:**
+
+- Sign-in status: each row of the status table, including a disabled account with an expired temporary password, one second before expiry, and exactly at expiry.
+- Signed in now: true with an unexpired session (permanent or restricted), false with none, false after disabling, false for an expired session, and false at exactly the expiry time. The response has no session data. The read does not change session expiry.
+- Pending accounts show the temporary-password expiry or expired time. Active accounts with a reset password show it. Accounts with a permanent credential show none.
+- Created by and at: a created account shows the creating administrator and time. An account without a creation event shows `Not recorded`.
+- Last sign-in: a successful permanent and a successful temporary sign-in each update it. Failed and restricted attempts do not. An account that never signed in shows `Never signed in`.
+- An administrator without `audit.read` can see these values. They gain no other audit access. A user without `staff.accounts.manage` gets `403 ACCESS_DENIED`.
+- Disable reason: missing, blank, over 500 code points, and control-character reasons return `400 INVALID_REQUEST` with `fields: ["reason"]`. A reason on reactivation returns `400`. Own-account disable still returns `403` first.
+- Last status change: disable and reactivation each add one `staff_status_change` row in the same transaction. A failure in the state change, revision, session revocation, receipt, or audit rolls back the row. A status row cannot be updated, deleted, or truncated.
+- The reason appears in no audit event, mutation receipt, log, error body, or URL. An identical retry returns the committed result. A retry with a different reason returns `409 REQUEST_ID_REUSED`.
+- Identity timeline: a first version, a single-field change, a multi-field change, a restoration of older values, a null-to-date and date-to-null expiration change, and a page boundary where the older version is on the next page. Unchanged saves add no entry.
+- The timeline masks document numbers until the user shows them, keeps the verification justification, and leaves history pagination and audit events unchanged.
+- Existing F-05, F-06, and F-06.1 regression checks pass. Test changes are limited to the disable dialog, the new detail group, and the timeline.
 
 Verify through Docker Compose, real PostgreSQL, and applicable browser tests:
 

@@ -152,7 +152,7 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 .form-feedback p { margin: 0; }
 .field-error { color: var(--distress-red); font-size: .875rem; font-weight: 600; margin: .4rem 0 0; }
 .notice { margin: 1.25rem 0 0; padding: .875rem 1rem; color: var(--bridge-navy); background: var(--hairline-mist); border-radius: var(--radius-md); font-weight: 600; }
-.identity-form, .identity-details, .access-review, .account-actions, .history-version, .table-scroll {
+.identity-form, .identity-details, .access-review, .account-activity, .account-actions, .history-version, .table-scroll {
   background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting);
 }
 .identity-form { max-width: 820px; padding: 24px 28px 28px; }
@@ -196,10 +196,10 @@ tbody tr:hover { background: var(--hover-mist); }
 .identity-details { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 2rem; margin: 0 0 1.25rem; padding: 24px 28px; }
 .identity-details dt, .history-meta dt { margin-bottom: .2rem; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
 .identity-details dd, .history-meta dd { margin: 0; overflow-wrap: anywhere; }
-.history-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2rem; margin: 1rem 0 1.5rem; }
-.access-review, .account-actions, .history-version { margin: 1.25rem 0; padding: 22px 28px 24px; }
+.history-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem 2rem; margin: 1rem 0 1.5rem; }
+.access-review, .account-activity, .account-actions, .history-version { margin: 1.25rem 0; padding: 22px 28px 24px; }
 .account-workspace h2 { font-size: 1.25rem; margin: 0 0 1rem; }
-.history-version .identity-details { margin: 0; padding: 0; background: none; border-radius: 0; box-shadow: none; }
+.account-activity .identity-details, .history-version .identity-details { margin: 0; padding: 0; background: none; border-radius: 0; box-shadow: none; }
 .account-workspace > .action-row { margin-bottom: 1.25rem; }
 .account-workspace > p > strong { font-size: 1rem; }
 
@@ -290,3 +290,8 @@ tbody tr:hover { background: var(--hover-mist); }
 .issued-password .issued-password-value { margin: 0 0 1.25rem; padding: .75rem .875rem; background: var(--sea-mist); border: 1px solid var(--tideline); border-radius: var(--radius-md); overflow-wrap: anywhere; }
 .issued-password code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; user-select: all; -webkit-user-select: all; }
 .issued-password .hint { margin: .75rem 0 0; }
+
+.status-reason { display: block; margin-top: .25rem; overflow-wrap: anywhere; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 1.25rem; border-left: 2px solid var(--channel-slate); }
+.timeline > li { position: relative; }
+.timeline > li::before { content: ""; position: absolute; left: calc(-1.25rem - 6px); top: 2.1rem; width: 10px; height: 10px; border-radius: 50%; background: var(--channel-slate); }

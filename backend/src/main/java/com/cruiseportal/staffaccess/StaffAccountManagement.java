@@ -84,15 +84,19 @@ class StaffAccountManagement {
                             + "JOIN staff_account a ON a.id=v.changed_by WHERE v.staff_account_id=? "
                             + "AND (?::uuid IS NULL OR v.id<?::uuid) ORDER BY v.id DESC LIMIT ?",
                             account.get("id"), query.before(), query.before(), query.limit() + 1);
-                    var items = versions.stream().limit(query.limit()).map(row -> {
+                    var items = new ArrayList<Map<String, Object>>();
+                    for (int index = 0; index < Math.min(versions.size(), query.limit()); index++) {
+                        var row = versions.get(index);
                         var item = new LinkedHashMap<String, Object>();
                         item.put("id", row.get("id"));
                         item.put("version", row.get("version"));
-                        item.put("identity", decrypt(row));
+                        JsonNode snapshot = decrypt(row);
+                        item.put("identity", snapshot);
+                        item.put("changes", changes(snapshot, index + 1 < versions.size() ? decrypt(versions.get(index + 1)) : null));
                         item.put("changedBy", row.get("changed_by_staff_id"));
                         item.put("changedAt", ((Timestamp) row.get("changed_at")).toInstant());
-                        return item;
-                    }).toList();
+                        items.add(item);
+                    }
                     var body = new LinkedHashMap<String, Object>();
                     body.put("items", items);
                     body.put("nextCursor", versions.size() > query.limit() ? versions.get(query.limit() - 1).get("id") : null);
@@ -103,6 +107,7 @@ class StaffAccountManagement {
                 body.put("identity", currentIdentity(account));
                 body.put("administrativePermissions", permissions((UUID) account.get("id")));
                 body.put("venueAssignments", List.of());
+                record(account, body);
                 event(action, actor, target, request, false);
                 return result(200, body);
             }
@@ -120,6 +125,7 @@ class StaffAccountManagement {
             String generated = null;
             Instant expiry = null;
             List<String> warnings = List.of();
+            String reason = null;
             int status = 200;
             boolean changed = true;
             if (target == null) {
@@ -165,6 +171,7 @@ class StaffAccountManagement {
                         String current = (String) account.get("state");
                         if (requested.equals("DISABLED")) {
                             require(!actor.accountId().equals(account.get("id")), 403, "ACCESS_DENIED");
+                            reason = reason(body);
                             require(current.equals("ACTIVE") || current.equals("PENDING_ACTIVATION"), 409, "INVALID_STATE_TRANSITION");
                             if (current.equals("ACTIVE") && permissions((UUID) account.get("id")).contains("staff.accounts.manage")) {
                                 require(jdbc.queryForObject("SELECT count(*) FROM staff_account a JOIN staff_admin_permission p ON p.staff_account_id=a.id "
@@ -173,10 +180,13 @@ class StaffAccountManagement {
                             }
                         } else {
                             String restored = account.get("activated_at") == null ? "PENDING_ACTIVATION" : "ACTIVE";
+                            require(!body.has("reason"), 400, "INVALID_REQUEST");
                             require(current.equals("DISABLED") && requested.equals(restored), 409, "INVALID_STATE_TRANSITION");
                             require(body.path("accessReviewed").isBoolean() && body.get("accessReviewed").asBoolean(), 400, "INVALID_REQUEST");
                         }
                         jdbc.update("UPDATE staff_account SET state=? WHERE id=?", requested, account.get("id"));
+                        jdbc.update("INSERT INTO staff_status_change(staff_account_id,from_state,to_state,reason,changed_by) VALUES (?,?,?,?,?)",
+                                account.get("id"), current, requested, reason, actor.accountId());
                         account.put("state", requested);
                     }
                     revoke((UUID) account.get("id"));
@@ -206,6 +216,63 @@ class StaffAccountManagement {
                 event(action, actor, target, request, true);
             }
             return StaffAccessService.error(rejected.status, rejected.code, request);
+        }
+    }
+    private static String reason(JsonNode body) {
+        String value = text(body, "reason");
+        int length = value.codePointCount(0, value.length());
+        if (length < 1 || length > 500 || value.isBlank() || value.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("reason");
+        }
+        return value;
+    }
+    private static List<Map<String, Object>> changes(JsonNode after, JsonNode before) {
+        var list = new ArrayList<Map<String, Object>>();
+        for (String field : StaffIdentityProtection.FIELDS) {
+            JsonNode next = after.path(field);
+            JsonNode previous = before == null ? null : before.path(field);
+            if (before != null && next.equals(previous)) {
+                continue;
+            }
+            var change = new LinkedHashMap<String, Object>();
+            change.put("field", field);
+            change.put("before", previous == null || previous.isNull() || previous.isMissingNode() ? null : previous.asString());
+            change.put("after", next.isNull() || next.isMissingNode() ? null : next.asString());
+            list.add(change);
+        }
+        return list;
+    }
+    /** Sign-in status and activity for the account detail. Reads no session data beyond a yes/no answer. */
+    private void record(Map<String, Object> account, Map<String, Object> body) {
+        UUID id = (UUID) account.get("id");
+        String staffId = (String) account.get("staff_id");
+        String state = (String) account.get("state");
+        var credentials = jdbc.queryForList("SELECT kind,expires_at,expires_at <= clock_timestamp() AS expired FROM staff_credential WHERE staff_account_id=?", id);
+        boolean temporary = !credentials.isEmpty() && credentials.getFirst().get("kind").equals("TEMPORARY");
+        boolean expired = temporary && Boolean.TRUE.equals(credentials.getFirst().get("expired"));
+        String signIn = !(state.equals("ACTIVE") || state.equals("PENDING_ACTIVATION")) || credentials.isEmpty() ? "BLOCKED"
+                : temporary ? (expired ? "TEMPORARY_PASSWORD_EXPIRED" : "PASSWORD_CHANGE_REQUIRED")
+                : state.equals("ACTIVE") ? "CAN_SIGN_IN" : "BLOCKED";
+        body.put("signInStatus", signIn);
+        body.put("signedInNow", jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE principal_name=? "
+                + "AND expiry_time > (extract(epoch FROM clock_timestamp())*1000)::bigint)", Boolean.class, id.toString()));
+        body.put("temporaryPasswordExpiresAt", temporary ? ((Timestamp) credentials.getFirst().get("expires_at")).toInstant() : null);
+        body.put("createdAt", ((Timestamp) account.get("created_at")).toInstant());
+        body.put("createdBy", audit.latest("STAFF_ACCOUNT_CREATE", staffId, "SUCCESS").map(event -> event.entry().actorStaffId()).orElse(null));
+        body.put("lastSignInAt", audit.latest("STAFF_LOGIN", staffId, "SUCCESS").map(event -> event.entry().occurredAt()).orElse(null));
+        var changes = jdbc.queryForList("SELECT s.from_state,s.to_state,s.reason,s.changed_at,a.staff_id AS changed_by FROM staff_status_change s "
+                + "JOIN staff_account a ON a.id=s.changed_by WHERE s.staff_account_id=? ORDER BY s.id DESC LIMIT 1", id);
+        if (changes.isEmpty()) {
+            body.put("lastStatusChange", null);
+        } else {
+            var row = changes.getFirst();
+            var change = new LinkedHashMap<String, Object>();
+            change.put("fromState", row.get("from_state"));
+            change.put("toState", row.get("to_state"));
+            change.put("reason", row.get("reason"));
+            change.put("changedBy", row.get("changed_by"));
+            change.put("changedAt", ((Timestamp) row.get("changed_at")).toInstant());
+            body.put("lastStatusChange", change);
         }
     }
     private record Query(UUID before, int limit) {}

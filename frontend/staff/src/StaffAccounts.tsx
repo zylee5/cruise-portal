@@ -15,13 +15,28 @@ function readRoute(): Route {
 }
 const permissionLabel = (permission: string) => ({ 'audit.read': 'View audit records', 'staff.accounts.manage': 'Manage staff accounts' }[permission] ?? 'Other administrative access');
 const documentLabel = (type: string) => type === 'PASSPORT' ? 'Passport' : type === 'NATIONAL_ID' ? 'National identity document' : 'Identity document';
-type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[] };
-type History = { id: string; version: number; identity: Identity & { duplicateJustification?: string }; changedBy: string; changedAt: string };
+type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string; changedAt: string };
+type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[];
+  signInStatus?: string; signedInNow?: boolean; temporaryPasswordExpiresAt?: string | null; createdAt?: string; createdBy?: string | null;
+  lastSignInAt?: string | null; lastStatusChange?: StatusChange | null };
+type IdentityChange = { field: string; before: string | null; after: string | null };
+type History = { id: string; version: number; identity: Identity & { duplicateJustification?: string }; changes: IdentityChange[]; changedBy: string; changedAt: string };
 type Country = { code: string; name: string };
 const emptyIdentity: Identity = { fullName: '', dateOfBirth: '', documentType: 'PASSPORT', issuingCountry: '', documentNumber: '', expirationDate: null };
 const stateLabel = (state: string) => ({ PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived' }[state] ?? state);
 function StatusChip({ state }: { state: string }) {
   return <span className={`status-chip status-${state.toLowerCase()}`}>{stateLabel(state)}</span>;
+}
+const fieldLabel = (field: string) => ({ fullName: 'Full name', dateOfBirth: 'Date of birth', documentType: 'Document type', issuingCountry: 'Issuing country',
+  documentNumber: 'Document number', expirationDate: 'Expiration date' }[field] ?? field);
+function signInLabel(account: Account) {
+  switch (account.signInStatus) {
+    case 'CAN_SIGN_IN': return 'Can sign in';
+    case 'PASSWORD_CHANGE_REQUIRED': return 'Can sign in only to change the password';
+    case 'TEMPORARY_PASSWORD_EXPIRED': return 'Cannot sign in. The temporary password expired.';
+    case 'BLOCKED': return account.state === 'ARCHIVED' ? 'Cannot sign in. The account is archived.' : 'Cannot sign in. The account is disabled.';
+    default: return 'Not available';
+  }
 }
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const timeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -86,6 +101,8 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const [justification, setJustification] = useState('');
   const [confirmation, setConfirmation] = useState<'disable' | 'reactivate' | 'recovery' | null>(null);
   const [reviewed, setReviewed] = useState(false);
+  const [reason, setReason] = useState('');
+  const [loadedAt, setLoadedAt] = useState(0);
   const [history, setHistory] = useState<History[]>([]);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const feedback = useRef<HTMLDivElement>(null);
@@ -126,6 +143,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       setSuccess('');
       setErrors({});
       setConfirmation(null);
+      setReason('');
       setIssued(null);
       setDuplicate(false);
       setVerified(false);
@@ -151,6 +169,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       setCountries(byName(page.countries));
       setShipDate(page.shipLocalDate);
       setAccount(selected);
+      setLoadedAt(Date.now());
       if (route.view === 'edit') setIdentity(identityDrafts.current.get(route.staffId ?? '') ?? selected?.identity ?? emptyIdentity);
       if (route.view === 'create') setIdentity(identityDrafts.current.get('create') ?? emptyIdentity);
       if (versions) {
@@ -174,6 +193,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     setSuccess('');
     setErrors({});
     setConfirmation(null);
+    setReason('');
     setIssued(null);
     setDuplicate(false);
     setVerified(false);
@@ -225,6 +245,11 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     if (pending || !account || !confirmation) return;
     const invalid: FieldErrors = {};
     if (confirmation === 'reactivate' && !reviewed) invalid.accessReviewed = 'Confirm that you reviewed this account\'s access.';
+    if (confirmation === 'disable') {
+      if (!reason.trim()) invalid.reason = 'Enter a reason for disabling this account.';
+      else if ([...reason].length > 500) invalid.reason = 'Use 500 characters or fewer.';
+      else if (/\p{Cc}/u.test(reason)) invalid.reason = 'Remove line breaks and other control characters.';
+    }
     setErrors(invalid);
     if (Object.keys(invalid).length) {
       setMessage('Check the highlighted fields.');
@@ -238,7 +263,8 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       const result = await mutate(`/accounts/${account.staffId}/${confirmation === 'recovery' ? 'recovery' : 'status'}`, 'POST', {
         expectedRevision: account.revision, confirmedStaffId: account.staffId,
         ...(confirmation === 'recovery' ? {} : {
-          state: confirmation === 'disable' ? 'DISABLED' : account.activated ? 'ACTIVE' : 'PENDING_ACTIVATION', accessReviewed: reviewed,
+          state: confirmation === 'disable' ? 'DISABLED' : account.activated ? 'ACTIVE' : 'PENDING_ACTIVATION',
+          ...(confirmation === 'disable' ? { reason } : { accessReviewed: reviewed }),
         }),
       });
       const action = confirmation;
@@ -261,6 +287,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   function openConfirmation(action: 'disable' | 'reactivate' | 'recovery') {
     setConfirmation(action);
     setReviewed(false);
+    setReason('');
     setIssued(null);
     setMessage('');
     setSuccess('');
@@ -270,6 +297,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     if (pending) return;
     setConfirmation(null);
     setReviewed(false);
+    setReason('');
     setMessage('');
     setErrors({});
   }
@@ -292,7 +320,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     return identity.expirationDate <= cutoff;
   }
   const formFields: FieldInfo = { ...identityFields,
-    accessReviewed: { id: 'access-reviewed', label: 'Access review' } };
+    accessReviewed: { id: 'access-reviewed', label: 'Access review' }, reason: { id: 'disable-reason', label: 'Reason' } };
   const countryLabel = (code: string) => countries.find(country => country.code === code)?.name ?? code;
   const name = account?.name;
   const heading = view === 'list' ? 'Staff accounts' : view === 'create' ? 'Create staff account'
@@ -304,6 +332,16 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const identityRows = (identity: Identity): [string, ReactNode][] => [['Full name', identity.fullName], ['Date of birth', formatDate(identity.dateOfBirth)],
     ['Document type', documentLabel(identity.documentType)], ['Issuing country', countryLabel(identity.issuingCountry)],
     ['Document number', <MaskedValue value={identity.documentNumber} label="document number" />], ['Expiration date', expiration(identity.expirationDate)]];
+  const changeValue = (field: string, value: string | null): ReactNode => {
+    if (field === 'expirationDate') return value === null ? 'Does not expire' : expiration(value);
+    if (value === null) return 'Not set';
+    if (field === 'dateOfBirth') return formatDate(value);
+    if (field === 'documentType') return documentLabel(value);
+    if (field === 'issuingCountry') return countryLabel(value);
+    if (field === 'documentNumber') return <MaskedValue value={value} label="document number" />;
+    return value;
+  };
+  const instant = (iso: string) => <time dateTime={iso}>{formatTime(iso)}</time>;
   function cancelIdentity() {
     identityDrafts.current.delete(view === 'create' ? 'create' : route.staffId ?? '');
     navigate(view === 'create' ? 'list' : 'detail');
@@ -373,6 +411,20 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
         : <p>Identity details are missing. Use Edit identity to add them.</p>}
       <div className="action-row"><button className="secondary compact" disabled={pending} onClick={() => { navigate('edit'); }}>Edit identity</button>
         <button className="secondary compact" disabled={loading || pending} onClick={() => void readHistory()}>View identity history</button></div>
+      <section className="account-activity" aria-labelledby="account-activity-title"><h2 id="account-activity-title">Sign-in and activity</h2>
+        <dl className="identity-details">
+          <div><dt>Sign-in status</dt><dd>{signInLabel(account)}</dd></div>
+          <div><dt>Current session</dt><dd>{account.signedInNow ? 'Signed in now' : 'Not signed in now'}</dd></div>
+          {account.temporaryPasswordExpiresAt && <div><dt>Temporary password</dt><dd>{account.signInStatus === 'TEMPORARY_PASSWORD_EXPIRED'
+            || (account.signInStatus === 'BLOCKED' && new Date(account.temporaryPasswordExpiresAt).getTime() <= loadedAt)
+            ? 'Expired ' : 'Expires '}{instant(account.temporaryPasswordExpiresAt)}</dd></div>}
+          <div><dt>Created</dt><dd>{account.createdAt ? instant(account.createdAt) : 'Not recorded'}</dd></div>
+          <div><dt>Created by</dt><dd>{account.createdBy ?? 'Not recorded'}</dd></div>
+          <div><dt>Last sign-in</dt><dd>{account.lastSignInAt ? instant(account.lastSignInAt) : 'Never signed in'}</dd></div>
+          <div><dt>Last status change</dt><dd>{account.lastStatusChange ? <>
+            {account.lastStatusChange.toState === 'DISABLED' ? 'Disabled' : 'Reactivated'} {instant(account.lastStatusChange.changedAt)} by {account.lastStatusChange.changedBy}
+            {account.lastStatusChange.reason && <span className="status-reason">Reason: {account.lastStatusChange.reason}</span>}</> : 'No status change recorded'}</dd></div>
+        </dl></section>
       <section className="access-review"><h2>Current access</h2>
         {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
           {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
@@ -392,6 +444,16 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
           <FormFeedback message={message} status={pending ? pendingLabel : undefined} errors={errors} fields={formFields} summaryRef={dialogFeedback} />
           <form noValidate onSubmit={event => { event.preventDefault(); void statusOrRecovery(); }}>
             <fieldset disabled={pending}>
+              {confirmation === 'disable' && <>
+                <label htmlFor="disable-reason">Reason</label>
+                <input id="disable-reason" {...fieldAttributes('reason', 'disable-reason', errors)} type="text" required autoComplete="off" maxLength={500} value={reason} onChange={event => {
+                  setReason(event.target.value);
+                  setErrors(previous => { const next = { ...previous }; delete next.reason; return next; });
+                  setMessage('');
+                }} />
+                <p className="hint" id="disable-reason-hint">Do not enter personal or medical details. {[...reason].length} of 500 characters.</p>
+                <FieldError field="reason" id="disable-reason" errors={errors} />
+              </>}
               {confirmation === 'reactivate' && <>
                 <h3>Current access</h3>
                 {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
@@ -416,11 +478,13 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     </>}
     {view === 'history' && !loading && account && <><p><strong>{account.staffId}</strong></p>
       {history.length === 0 && !loading && <p>History is not available.</p>}
-      {history.map(version => <section className="history-version" key={version.id}><h2>Version {version.version}</h2>
-        <dl className="history-meta"><div><dt>Changed by</dt><dd>{version.changedBy}</dd></div>
-          <div><dt>Recorded at</dt><dd><time dateTime={version.changedAt}>{formatTime(version.changedAt)}</time></dd></div></dl>
-        <dl className="identity-details">{identityRows(version.identity).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          {version.identity.duplicateJustification && <div><dt>Verification justification</dt><dd>{version.identity.duplicateJustification}</dd></div>}</dl></section>)}
+      {history.length > 0 && <ol className="timeline">{history.map(version => <li key={version.id}><section className="history-version"><h2>{version.version === 1 ? 'Account created' : 'Identity changed'}</h2>
+        <dl className="history-meta"><div><dt>Version</dt><dd>{version.version}</dd></div><div><dt>Changed by</dt><dd>{version.changedBy}</dd></div>
+          <div><dt>Recorded at</dt><dd>{instant(version.changedAt)}</dd></div></dl>
+        <dl className="identity-details">{version.changes.map(change => <div key={change.field}><dt>{fieldLabel(change.field)}</dt>
+          <dd>{version.version === 1 ? changeValue(change.field, change.after) : <><span className="sr-only">Changed from </span>{changeValue(change.field, change.before)}
+            <span aria-hidden="true"> → </span><span className="sr-only"> to </span>{changeValue(change.field, change.after)}</>}</dd></div>)}
+          {version.identity.duplicateJustification && <div><dt>Verification justification</dt><dd>{version.identity.duplicateJustification}</dd></div>}</dl></section></li>)}</ol>}
       {historyCursor && <button className="secondary compact" disabled={loading} onClick={() => void readHistory(historyCursor)}>Load more history</button>}
     </>}
   </section>;

@@ -60,7 +60,7 @@ class MigrationTests {
     @Test
     void migratesPostgres18OnceWithEmptyFoundationTables() throws Exception {
         var first = flyway("classpath:db/migration").migrate();
-        assertThat(first.migrationsExecuted).isEqualTo(5);
+        assertThat(first.migrationsExecuted).isEqualTo(6);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var version = statement.executeQuery("SHOW server_version_num");
             version.next();
@@ -75,7 +75,7 @@ class MigrationTests {
                     "voyage_voyage", "voyage_cabin", "passenger_booking_group", "passenger_passenger",
                     "passenger_cabin_assignment", "staff_account", "staff_credential", "staff_admin_permission",
                     "staff_login_guard", "staff_login_failure", "spring_session", "spring_session_attributes", "audit_event",
-                    "staff_identity_version", "staff_mutation_receipt");
+                    "staff_identity_version", "staff_mutation_receipt", "staff_status_change");
             for (String table : names) {
                 if (!table.equals("flyway_schema_history")) {
                     var count = statement.executeQuery("SELECT count(*) FROM " + table);
@@ -86,19 +86,19 @@ class MigrationTests {
         }
         var restarted = flyway("classpath:db/migration");
         assertThat(restarted.migrate().migrationsExecuted).isZero();
-        assertThat(restarted.info().applied()).hasSize(5);
+        assertThat(restarted.info().applied()).hasSize(6);
     }
 
     @Test
     void invalidSqlRollsBackAndDoesNotRecordCompletion() throws Exception {
         flyway("classpath:db/migration").migrate();
-        Files.writeString(migrations.resolve("V6__invalid.sql"),
+        Files.writeString(migrations.resolve("V7__invalid.sql"),
                 "CREATE TABLE must_rollback (id integer); SELECT missing_column FROM must_rollback;");
         var invalid = flyway("classpath:db/migration", "filesystem:" + migrations);
         assertThatThrownBy(invalid::migrate).isInstanceOf(FlywayException.class);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var result = statement.executeQuery("SELECT to_regclass('public.must_rollback'), "
-                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '6')");
+                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '7')");
             result.next();
             assertThat(result.getString(1)).isNull();
             assertThat(result.getInt(2)).isZero();
@@ -128,7 +128,7 @@ class MigrationTests {
             statement.execute("INSERT INTO staff_credential(staff_account_id,password_hash) SELECT id,'disposable-unusable-hash' FROM staff_account");
             statement.execute("INSERT INTO staff_admin_permission(staff_account_id,permission) SELECT id,'audit.read' FROM staff_account");
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(3);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var migrated = statement.executeQuery("SELECT a.staff_id,a.current_identity_id,a.activated_at=a.created_at,c.password_hash,c.kind,p.permission "
                     + "FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id JOIN staff_admin_permission p ON p.staff_account_id=a.id");
