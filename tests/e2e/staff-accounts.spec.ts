@@ -342,3 +342,112 @@ test('staff navigation opens as a keyboard-contained drawer on narrow screens', 
   await expect(menu).toBeHidden();
   await expect(link).toBeVisible();
 });
+
+test('administrator finds accounts by name or Staff ID and sees attention reasons', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reference = crypto.randomUUID();
+  const word = reference.slice(0, 8);
+  await page.goto('https://staff:8443');
+  await page.getByLabel('Staff ID', { exact: true }).fill('STAFF-000001');
+  await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Staff accounts', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByLabel('Full name', { exact: true }).fill(`Fictional Finder ${word}`);
+  await page.getByLabel('Date of birth').fill('1990-01-01');
+  await page.getByLabel('Issuing country').selectOption('MY');
+  await page.getByLabel('Document number', { exact: true }).fill(`FIND-${reference}`);
+  await page.getByLabel('Expiration date', { exact: true }).fill('2020-01-01');
+  const created = page.waitForResponse(response => response.url().endsWith('/accounts') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const { staffId } = await (await created).json();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Staff accounts' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Staff accounts');
+
+  // The search text travels in the request body, not the address. Matching ignores letter case.
+  const search = page.getByLabel('Search by name or Staff ID');
+  await search.fill(word.toUpperCase());
+  const sent = page.waitForRequest(request => request.url().endsWith('/accounts/search') && request.method() === 'POST');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const request = await sent;
+  expect(request.url()).not.toContain(word);
+  expect(request.postDataJSON()).toEqual({ q: word.toUpperCase() });
+  await expect(page.getByRole('link', { name: staffId, exact: true })).toBeVisible();
+  await expect(page.getByText('Showing 1 account.')).toBeVisible();
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: staffId, exact: true }) });
+  await expect(row).toContainText('Never signed in');
+  if ((page.viewportSize()?.width ?? 1280) < 640) {
+    // Cards have no hover, so the reasons show as text lines.
+    await expect(row.getByRole('listitem').filter({ hasText: 'Document expired' })).toBeVisible();
+    await expect(row.getByRole('img')).toHaveCount(0);
+  } else {
+    // The alert icon names the reasons, and the tooltip shows on hover and on keyboard focus.
+    const icon = row.getByRole('img', { name: 'Needs attention: Document expired' });
+    await expect(icon).toBeVisible();
+    await expect(icon.getByText('Document expired', { exact: true })).toBeHidden();
+    await icon.hover();
+    await expect(icon.getByText('Document expired', { exact: true })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(icon.getByText('Document expired', { exact: true })).toBeHidden();
+    await icon.focus();
+    await expect(icon.getByText('Document expired', { exact: true })).toBeVisible();
+    // The Status heading and its chips share the same left edge.
+    const header = await page.getByRole('columnheader', { name: 'Status', exact: true }).boundingBox();
+    const chip = await row.getByText('Pending activation', { exact: true }).boundingBox();
+    expect(Math.abs((chip?.x ?? 0) - ((header?.x ?? 0) + 12))).toBeLessThan(2);
+  }
+  await expect(page).not.toHaveURL(new RegExp(word));
+  await page.screenshot({ path: `test-results/staff-search-${test.info().project.name}.png`, fullPage: true });
+
+  // A Staff ID search, a status that does not match, and a status that does.
+  await search.fill(staffId.toLowerCase());
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByText('Showing 1 account.')).toBeVisible();
+  await page.getByLabel('Status').selectOption('DISABLED');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByText('No staff accounts match.')).toBeVisible();
+  await expect(page.getByRole('link', { name: staffId, exact: true })).toHaveCount(0);
+  await page.getByLabel('Status').selectOption('PENDING_ACTIVATION');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('link', { name: staffId, exact: true })).toBeVisible();
+
+  // Filters stay when the administrator opens an account and comes back.
+  await page.getByRole('link', { name: staffId, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Fictional Finder ${word}`);
+  await page.goBack();
+  await expect(page.getByLabel('Search by name or Staff ID')).toHaveValue(staffId.toLowerCase());
+  await expect(page.getByLabel('Status')).toHaveValue('PENDING_ACTIVATION');
+  await expect(page.getByRole('link', { name: staffId, exact: true })).toBeVisible();
+
+  // A slow search keeps the table where it is: the message appears in the toolbar and nothing moves.
+  const searchRoute = '**/api/v1/staff/accounts/search';
+  await page.route(searchRoute, async route => { await new Promise(done => setTimeout(done, 800)); await route.continue(); });
+  const tableBefore = await page.getByRole('table').boundingBox();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.locator('.result-caption')).toHaveText('Searching…');
+  await expect(page.getByText('Loading staff records…')).toHaveCount(0);
+  expect((await page.getByRole('table').boundingBox())?.y).toBe(tableBefore?.y);
+  await expect(page.locator('.result-caption')).toHaveText(/^Showing 1 account/);
+  await page.unroute(searchRoute);
+
+  // Clear returns to the full list, and long text is rejected without a request.
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByLabel('Search by name or Staff ID')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Search by name or Staff ID')).toBeFocused();
+  await expect(page.getByText('Search cleared. Showing all accounts.')).toBeVisible();
+  await search.fill('x'.repeat(101));
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Enter 100 characters or fewer');
+  await expect(search).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // A refresh while signed in never draws the sign-in form or its frame, even for a moment.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.getElementById('staff-id') || document.querySelector('.auth-frame')) (window as unknown as { sawSignIn?: boolean }).sawSignIn = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Staff accounts', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn)).toBeFalsy();
+});

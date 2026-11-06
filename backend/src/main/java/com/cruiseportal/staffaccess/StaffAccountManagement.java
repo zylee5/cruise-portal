@@ -6,6 +6,7 @@ import com.cruiseportal.staffaccess.api.StaffActor;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +54,9 @@ class StaffAccountManagement {
     }
     StaffAccessService.Result execute(String method, String path, StaffActor actor, Map<String, String> input, UUID request) {
         String[] pieces = path.split("/");
-        String target = pieces.length >= 3 ? pieces[2] : null;
-        String action = action(method, pieces);
+        boolean search = method.equals("POST") && path.equals("/accounts/search");
+        String target = !search && pieces.length >= 3 ? pieces[2] : null;
+        String action = search ? "STAFF_ACCOUNT_LIST_READ" : action(method, pieces);
         if (jdbc.queryForObject("SELECT count(*) FROM staff_admin_permission WHERE staff_account_id=? AND permission='staff.accounts.manage'",
                 Integer.class, actor.accountId()) == 0) {
             // A denied creation has no allocated Staff ID. Attribute it to the requesting account.
@@ -62,21 +64,13 @@ class StaffAccountManagement {
             return StaffAccessService.error(403, "ACCESS_DENIED", request);
         }
         try {
+            if (search || (method.equals("GET") && target == null)) {
+                var filter = search ? searchFilter(input.getOrDefault("_body", "{}")) : plainFilter(input);
+                var body = list(filter);
+                event(action, actor, null, request, false);
+                return result(200, body);
+            }
             if (method.equals("GET")) {
-                if (target == null) {
-                    var query = query(input);
-                    var rows = jdbc.queryForList("SELECT id,staff_id,state,revision,current_identity_id FROM staff_account "
-                            + "WHERE state<>'ARCHIVED' AND (?::uuid IS NULL OR id<?::uuid) ORDER BY id DESC LIMIT ?",
-                            query.before(), query.before(), query.limit() + 1);
-                    var items = rows.stream().limit(query.limit()).map(row -> summary(row)).toList();
-                    var body = new LinkedHashMap<String, Object>();
-                    body.put("items", items);
-                    body.put("nextCursor", rows.size() > query.limit() ? rows.get(query.limit() - 1).get("id") : null);
-                    body.put("countries", protection.countries());
-                    body.put("shipLocalDate", protection.today().toString());
-                    event(action, actor, null, request, false);
-                    return result(200, body);
-                }
                 var account = account(target);
                 if (pieces.length == 4) {
                     var query = query(input);
@@ -275,6 +269,119 @@ class StaffAccountManagement {
             body.put("lastStatusChange", change);
         }
     }
+    private record Filter(String text, String state, boolean attention, UUID before, int limit) {}
+    private static final java.util.Set<String> STATES = java.util.Set.of("PENDING_ACTIVATION", "ACTIVE", "DISABLED", "ARCHIVED");
+    private Filter plainFilter(Map<String, String> input) {
+        var query = query(input);
+        return new Filter(null, null, false, query.before(), query.limit());
+    }
+    /** Validates a search body. The exception names the field only, so the API filter never repeats a value. */
+    private Filter searchFilter(String json) {
+        JsonNode body = mapper.readTree(json);
+        String text = null;
+        if (body.has("q")) {
+            String value = body.get("q").isString() ? body.get("q").asString() : null;
+            if (value == null || value.codePoints().anyMatch(Character::isISOControl) || value.isBlank()) {
+                throw new IllegalArgumentException("q");
+            }
+            text = value.strip();
+            if (text.codePointCount(0, text.length()) > 100) {
+                throw new IllegalArgumentException("q");
+            }
+        }
+        String state = null;
+        if (body.has("state")) {
+            if (!body.get("state").isString() || !STATES.contains(body.get("state").asString())) {
+                throw new IllegalArgumentException("state");
+            }
+            state = body.get("state").asString();
+        }
+        if (body.has("attention") && !body.get("attention").isBoolean()) {
+            throw new IllegalArgumentException("attention");
+        }
+        UUID before = null;
+        if (body.has("before")) {
+            try {
+                before = UUID.fromString(text(body, "before"));
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("before");
+            }
+        }
+        int limit = 20;
+        if (body.has("limit")) {
+            if (!body.get("limit").isIntegralNumber() || body.get("limit").asLong() < 1 || body.get("limit").asLong() > 100) {
+                throw new IllegalArgumentException("limit");
+            }
+            limit = body.get("limit").asInt();
+        }
+        return new Filter(text == null ? null : protection.normalize(text, false), state,
+                body.path("attention").asBoolean(false), before, limit);
+    }
+    /**
+     * Lists accounts in descending UUID order. Names are encrypted, so the server decrypts each candidate and stops after
+     * one more match than the page needs. The cursor is the last returned account.
+     */
+    private Map<String, Object> list(Filter filter) {
+        LocalDate today = protection.today();
+        var matches = new ArrayList<Map<String, Object>>();
+        jdbc.query("""
+                SELECT a.id,a.staff_id,a.state,a.revision,a.activated_at,
+                       coalesce(c.kind='TEMPORARY' AND c.expires_at<=clock_timestamp(),false) AS temporary_expired,
+                       v.id AS version_id,v.nonce,v.ciphertext
+                FROM staff_account a
+                LEFT JOIN staff_credential c ON c.staff_account_id=a.id
+                LEFT JOIN staff_identity_version v ON v.id=a.current_identity_id
+                WHERE (?::text IS NULL AND a.state<>'ARCHIVED' OR a.state=?::text) AND (?::uuid IS NULL OR a.id<?::uuid)
+                ORDER BY a.id DESC
+                """, (org.springframework.jdbc.core.ResultSetExtractor<Object>) rows -> {
+            var rowMapper = new org.springframework.jdbc.core.ColumnMapRowMapper();
+            while (matches.size() <= filter.limit() && rows.next()) {
+                var row = rowMapper.mapRow(rows, 0);
+                JsonNode identity = row.get("version_id") == null ? null
+                        : protection.decrypt((UUID) row.get("id"), (UUID) row.get("version_id"), (byte[]) row.get("nonce"), (byte[]) row.get("ciphertext"));
+                var reasons = attention((String) row.get("state"), Boolean.TRUE.equals(row.get("temporary_expired")), identity, today);
+                boolean found = filter.text() == null || protection.normalize((String) row.get("staff_id"), false).contains(filter.text())
+                        || identity != null && protection.normalize(identity.path("fullName").asString(), false).contains(filter.text());
+                if (found && (!filter.attention() || !reasons.isEmpty())) {
+                    var item = summary(row, identity);
+                    item.put("attention", reasons);
+                    matches.add(item);
+                }
+            }
+            return null;
+        }, filter.state(), filter.state(), filter.before(), filter.before());
+        var body = new LinkedHashMap<String, Object>();
+        var items = matches.stream().limit(filter.limit()).toList();
+        for (var item : items) {
+            // Only the returned items need the lookup, so the cost is at most one read for each item on the page.
+            item.put("lastSignInAt", audit.latest("STAFF_LOGIN", (String) item.get("staffId"), "SUCCESS")
+                    .map(event -> event.entry().occurredAt()).orElse(null));
+        }
+        body.put("items", items);
+        body.put("nextCursor", matches.size() > filter.limit() ? matches.get(filter.limit() - 1).get("id") : null);
+        body.put("countries", protection.countries());
+        body.put("shipLocalDate", today.toString());
+        return body;
+    }
+    /** Attention reasons apply to pending and active accounts only. A null expiration date never counts. */
+    static List<String> attention(String state, boolean temporaryExpired, JsonNode identity, LocalDate today) {
+        var reasons = new ArrayList<String>();
+        if (!state.equals("ACTIVE") && !state.equals("PENDING_ACTIVATION")) {
+            return reasons;
+        }
+        if (temporaryExpired) {
+            reasons.add("TEMPORARY_PASSWORD_EXPIRED");
+        }
+        if (identity != null && identity.path("expirationDate").isString()) {
+            LocalDate expires = LocalDate.parse(identity.get("expirationDate").asString());
+            if (expires.isBefore(today)) {
+                reasons.add("DOCUMENT_EXPIRED");
+            } else if (!expires.isAfter(today.plusMonths(3))) {
+                reasons.add("DOCUMENT_EXPIRING");
+            }
+        }
+        return reasons;
+    }
     private record Query(UUID before, int limit) {}
     private Query query(Map<String, String> input) {
         int limit = Integer.parseInt(input.getOrDefault("limit", "20"));
@@ -323,8 +430,10 @@ class StaffAccountManagement {
         return identity == null ? null : identity.path("fullName").asString();
     }
     private Map<String, Object> summary(Map<String, Object> account) {
+        return summary(account, currentIdentity(account));
+    }
+    private Map<String, Object> summary(Map<String, Object> account, JsonNode identity) {
         var result = new LinkedHashMap<String, Object>();
-        JsonNode identity = currentIdentity(account);
         result.put("id", account.get("id"));
         result.put("staffId", account.get("staff_id"));
         result.put("name", identity == null ? "Identity incomplete" : identity.path("fullName").asString());

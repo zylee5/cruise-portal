@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { staffApi, StaffApiError } from './staffApi';
-import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, serverFieldErrors } from './FormValidation';
+import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, searchError, serverFieldErrors } from './FormValidation';
 import type { FieldErrors, FieldInfo, IdentityInput } from './FormValidation';
 import { AccountActionDialog } from './AccountActionDialog';
 
@@ -18,11 +18,62 @@ const documentLabel = (type: string) => type === 'PASSPORT' ? 'Passport' : type 
 type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string; changedAt: string };
 type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[];
   signInStatus?: string; signedInNow?: boolean; temporaryPasswordExpiresAt?: string | null; createdAt?: string; createdBy?: string | null;
-  lastSignInAt?: string | null; lastStatusChange?: StatusChange | null };
+  lastSignInAt?: string | null; lastStatusChange?: StatusChange | null; attention?: string[] };
+type Filters = { q: string; state: string };
+const noFilters: Filters = { q: '', state: '' };
+const isFiltered = (filters: Filters) => filters.q.trim() !== '' || filters.state !== '';
+const attentionLabel = (code: string) => ({ TEMPORARY_PASSWORD_EXPIRED: 'Temporary password expired', DOCUMENT_EXPIRED: 'Document expired',
+  DOCUMENT_EXPIRING: 'Document expires soon' }[code] ?? 'Needs attention');
+function describe(page: { items: unknown[]; nextCursor: string | null }, filters: Filters) {
+  if (!isFiltered(filters)) return '';
+  const count = page.items.length;
+  return count === 0 ? 'No staff accounts match.' : `Showing ${count} ${count === 1 ? 'account' : 'accounts'}${page.nextCursor ? '. More are available' : ''}.`;
+}
+/** The search text goes in the request body, never in the URL. */
+function fetchPage(filters: Filters, before?: string) {
+  if (!isFiltered(filters)) return staffApi(`/accounts${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+  const body: Record<string, unknown> = {};
+  if (filters.q.trim()) body.q = filters.q.trim();
+  if (filters.state) body.state = filters.state;
+  if (before) body.before = before;
+  return staffApi('/accounts/search', 'POST', body);
+}
 type IdentityChange = { field: string; before: string | null; after: string | null };
 type History = { id: string; version: number; identity: Identity & { duplicateJustification?: string }; changes: IdentityChange[]; changedBy: string; changedAt: string };
 type Country = { code: string; name: string };
 const emptyIdentity: Identity = { fullName: '', dateOfBirth: '', documentType: 'PASSPORT', issuingCountry: '', documentNumber: '', expirationDate: null };
+/** Show a busy message only after a short delay, and keep it for a minimum time, so quick requests cause no flash. */
+function useDelayed(value: string, delay = 250, hold = 400) {
+  const [shown, setShown] = useState('');
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (value) {
+      const timer = window.setTimeout(() => { startedAt.current = Date.now(); setShown(value); }, delay);
+      return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(() => setShown(''), Math.max(0, hold - (Date.now() - startedAt.current)));
+    return () => window.clearTimeout(timer);
+  }, [value, delay, hold]);
+  return shown;
+}
+/** Both labels share one grid cell, so the button keeps the width of the longer label while it is busy. */
+function BusyLabel({ busy, idle, working }: { busy: boolean; idle: string; working: string }) {
+  return <span className="busy-label">
+    <span aria-hidden={busy || undefined} data-hidden={busy}>{idle}</span>
+    <span aria-hidden={!busy || undefined} data-hidden={!busy}>{working}</span>
+  </span>;
+}
+function AttentionMark({ reasons }: { reasons: string[] }) {
+  if (reasons.length === 0) return null;
+  const labels = reasons.map(attentionLabel);
+  return <>
+    <span className="attention-icon" role="img" tabIndex={0} aria-label={`Needs attention: ${labels.join('; ')}`}>
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M10 2.5 18.5 17h-17z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M10 7.5v4.2M10 13.2v1.6" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" /></svg>
+      <span className="attention-tip" aria-hidden="true">{labels.map(label => <span key={label}>{label}</span>)}</span>
+    </span>
+    <ul className="attention-lines">{labels.map(label => <li key={label}>{label}</li>)}</ul>
+  </>;
+}
 const stateLabel = (state: string) => ({ PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived' }[state] ?? state);
 function StatusChip({ state }: { state: string }) {
   return <span className={`status-chip status-${state.toLowerCase()}`}>{stateLabel(state)}</span>;
@@ -89,11 +140,26 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const [account, setAccount] = useState<Account | null>(null);
   const [route, setRoute] = useState<Route>(readRoute);
   const [reload, setReload] = useState(0);
+  const [draft, setDraft] = useState<Filters>(noFilters);
+  const applied = useRef<Filters>(noFilters);
+  const [searched, setSearched] = useState(false);
+  const [resultNote, setResultNote] = useState('');
   const view = route.view;
   const [identity, setIdentity] = useState<Identity>(emptyIdentity);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [listBusy, setListBusy] = useState('');
+  // Keep the page-change data that is already known, so a page change fetches only what is missing.
+  const referenceReady = useRef(false);
+  const fresh = useRef<Account | null>(null);
+  // Only the newest list request may change the rows. An older answer is dropped.
+  const listSeq = useRef(0);
+  const itemsRef = useRef<Account[]>([]);
+  const [hint, setHint] = useState<{ staffId: string; name: string } | null>(null);
+  const busyShown = useDelayed(listBusy || (route.view === 'list' && loading && items.length > 0 ? 'Loading accounts…' : ''));
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyNote, setHistoryNote] = useState('');
   const [message, setMessage] = useState('');
   const [success, setSuccess] = useState('');
   const [duplicate, setDuplicate] = useState(false);
@@ -123,22 +189,57 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     focusFeedback();
   }, [onAuthenticationRequired, focusFeedback]);
 
-  const list = useCallback(async (before?: string) => {
+  const list = useCallback(async (before?: string, cleared = false) => {
+    const seq = ++listSeq.current;
     try {
-      const page = await staffApi(`/accounts${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+      const page = await fetchPage(applied.current, before);
+      if (seq !== listSeq.current) return;
       setItems(previous => before ? [...previous, ...page.items] : page.items);
       setCursor(page.nextCursor);
       setCountries(byName(page.countries));
       setShipDate(page.shipLocalDate);
+      if (!before) setResultNote(cleared ? 'Search cleared. Showing all accounts.' : describe(page, applied.current));
     } catch (error) { fail(error); }
-    finally { setLoading(false); }
+    finally { setListBusy(''); }
   }, [fail]);
+  function submitSearch(event: FormEvent) {
+    event.preventDefault();
+    if (listBusy) return;
+    const problem = searchError(draft.q);
+    if (problem) {
+      setErrors({ q: problem });
+      setMessage('');
+      focusFeedback();
+      return;
+    }
+    applied.current = { ...draft, q: draft.q.trim() };
+    setSearched(isFiltered(applied.current));
+    setDraft(applied.current);
+    setErrors({});
+    setMessage('');
+    setListBusy('Searching…');
+    void list();
+  }
+  function clearSearch() {
+    if (listBusy) return;
+    applied.current = noFilters;
+    setSearched(false);
+    setDraft(noFilters);
+    setErrors({});
+    setMessage('');
+    setListBusy('Loading accounts…');
+    void list(undefined, true);
+    // The Clear button leaves the row, so keep keyboard focus on the field.
+    document.getElementById('search-text')?.focus();
+  }
   useEffect(() => {
     function restoreRoute() {
       const next = readRoute();
+      const known = next.staffId ? itemsRef.current.find(item => item.staffId === next.staffId)?.name : undefined;
+      setHint(next.staffId && known ? { staffId: next.staffId, name: known } : null);
       setRoute(next);
       setAccount(null);
-      setLoading(true);
+      setLoading(next.view === 'list' || !referenceReady.current || Boolean(next.staffId));
       setMessage('');
       setSuccess('');
       setErrors({});
@@ -156,18 +257,29 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       window.removeEventListener('hashchange', restoreRoute);
     };
   }, []);
+  useEffect(() => { itemsRef.current = items; }, [items]);
   useEffect(() => {
     let active = true;
+    const known = fresh.current && fresh.current.staffId === route.staffId ? fresh.current : null;
+    fresh.current = null;
+    const wantList = route.view === 'list' || !referenceReady.current;
+    const seq = wantList ? ++listSeq.current : 0;
     void Promise.all([
-      staffApi('/accounts'),
-      route.staffId ? staffApi(`/accounts/${route.staffId}`) : Promise.resolve(null),
+      wantList ? fetchPage(applied.current) : Promise.resolve(null),
+      route.staffId ? (known ? Promise.resolve(known) : staffApi(`/accounts/${route.staffId}`)) : Promise.resolve(null),
       route.view === 'history' && route.staffId ? staffApi(`/accounts/${route.staffId}/identity-history`) : Promise.resolve(null),
     ]).then(([page, selected, versions]) => {
       if (!active) return;
-      setItems(page.items);
-      setCursor(page.nextCursor);
-      setCountries(byName(page.countries));
-      setShipDate(page.shipLocalDate);
+      if (page) {
+        referenceReady.current = true;
+        setCountries(byName(page.countries));
+        setShipDate(page.shipLocalDate);
+        if (seq === listSeq.current) {
+          setItems(page.items);
+          setCursor(page.nextCursor);
+          setResultNote(describe(page, applied.current));
+        }
+      }
       setAccount(selected);
       setLoadedAt(Date.now());
       if (route.view === 'edit') setIdentity(identityDrafts.current.get(route.staffId ?? '') ?? selected?.identity ?? emptyIdentity);
@@ -181,14 +293,18 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     return () => { active = false; };
   }, [route, reload, fail]);
 
-  function navigate(next: View, staffId = account?.staffId, replace = false) {
+  function navigate(next: View, staffId = account?.staffId, replace = false, known: Account | null = null) {
     const hash = next === 'list' ? '#/accounts' : next === 'create' ? '#/accounts/new'
       : `#/accounts/${staffId}${next === 'edit' ? '/edit' : next === 'history' ? '/history' : ''}`;
     if (hash !== window.location.hash) window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
-    setAccount(null);
-    setRoute({ view: next, staffId: next === 'list' || next === 'create' ? undefined : staffId });
+    const target = next === 'list' || next === 'create' ? undefined : staffId;
+    const knownName = known?.name ?? (account && account.staffId === target ? account.name : items.find(item => item.staffId === target)?.name);
+    setHint(target && knownName ? { staffId: target, name: knownName } : null);
+    fresh.current = known;
+    setAccount(known);
+    setRoute({ view: next, staffId: target });
     setReload(value => value + 1);
-    setLoading(true);
+    setLoading(next === 'list' || !referenceReady.current || (Boolean(target) && !known));
     setMessage('');
     setSuccess('');
     setErrors({});
@@ -198,10 +314,6 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     setDuplicate(false);
     setVerified(false);
     setJustification('');
-  }
-  async function detail(staffId: string, replace = false) {
-    navigate('detail', staffId, replace);
-    return true;
   }
   function changeIdentity(next: Identity) {
     setIdentity(next);
@@ -234,7 +346,10 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       const created = view === 'create';
       identityDrafts.current.delete(created ? 'create' : route.staffId ?? '');
       if (window.location.hash !== submittedHash) return;
-      await detail(result.staffId, true);
+      const savedAccount: Account = await staffApi(`/accounts/${result.staffId}`);
+      // The administrator may have left the page while the account loaded. Do not pull them back.
+      if (window.location.hash !== submittedHash) return;
+      navigate('detail', result.staffId, true, savedAccount);
       if (created) showIssued(result, identity.fullName, `Account ${result.staffId} created.`);
       else setSuccess(result.revision === account!.revision ? 'No identity changes to save.' : 'Identity details saved. The previous version remains in identity history.');
       mutation.current = null;
@@ -269,7 +384,9 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       });
       const action = confirmation;
       if (window.location.hash !== submittedHash) return;
-      await detail(account.staffId, true);
+      const changedAccount: Account = await staffApi(`/accounts/${account.staffId}`);
+      if (window.location.hash !== submittedHash) return;
+      navigate('detail', account.staffId, true, changedAccount);
       if (action === 'recovery') showIssued(result, account.name, 'All existing sessions ended.');
       else setSuccess(action === 'disable' ? 'Account disabled. All existing sessions ended.' : 'Account reactivated. The staff member must sign in again.');
       mutation.current = null;
@@ -304,13 +421,17 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   async function readHistory(before?: string) {
     if (!account) return;
     if (!before) { navigate('history'); return; }
-    setLoading(true);
+    if (historyBusy) return;
+    setHistoryBusy(true);
     try {
       const page = await staffApi(`/accounts/${account.staffId}/identity-history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
       setHistory(previous => before ? [...previous, ...page.items] : page.items);
       setHistoryCursor(page.nextCursor);
+      setHistoryNote(`${page.items.length} more ${page.items.length === 1 ? 'entry' : 'entries'} loaded.`);
+      const first = page.items[0];
+      if (first) window.setTimeout(() => document.getElementById(`history-${first.id}`)?.focus(), 0);
     } catch (error) { fail(error); }
-    finally { setLoading(false); }
+    finally { setHistoryBusy(false); }
   }
   function passportWarning() {
     if (identity.documentType !== 'PASSPORT' || !identity.expirationDate || !shipDate) return false;
@@ -320,9 +441,10 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     return identity.expirationDate <= cutoff;
   }
   const formFields: FieldInfo = { ...identityFields,
-    accessReviewed: { id: 'access-reviewed', label: 'Access review' }, reason: { id: 'disable-reason', label: 'Reason' } };
+    accessReviewed: { id: 'access-reviewed', label: 'Access review' }, reason: { id: 'disable-reason', label: 'Reason' },
+    q: { id: 'search-text', label: 'Search by name or Staff ID' } };
   const countryLabel = (code: string) => countries.find(country => country.code === code)?.name ?? code;
-  const name = account?.name;
+  const name = account?.name ?? (hint && hint.staffId === route.staffId ? hint.name : undefined);
   const heading = view === 'list' ? 'Staff accounts' : view === 'create' ? 'Create staff account'
     : view === 'edit' ? (name ? `Edit identity: ${name}` : 'Edit identity')
       : view === 'history' ? (name ? `Identity history: ${name}` : 'Identity history') : name ?? 'Account details';
@@ -353,7 +475,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
   const pendingLabel = confirmation === 'disable' ? 'Disabling account…' : confirmation === 'reactivate' ? 'Reactivating account…'
     : account?.state === 'PENDING_ACTIVATION' ? 'Replacing temporary password…' : 'Resetting password…';
-  return <section aria-busy={loading || (pending && !confirmation)} className="account-workspace">
+  return <section aria-busy={loading || Boolean(listBusy) || (pending && !confirmation)} className="account-workspace">
     {view !== 'list' && <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
       <li><a href="#/accounts">Staff accounts</a></li>
       {view === 'create' ? <li><span aria-current="page">Create staff account</span></li> : <>
@@ -363,20 +485,41 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     </ol></nav>}
     <div className="section-heading">
       <div className="task-heading"><h1 ref={title} tabIndex={-1}>{heading}</h1></div>
-      {view === 'list' && <button className="compact" disabled={pending || loading} onClick={() => { navigate('create'); }}>Create account</button>}
+      {view === 'list' && <button className="compact" disabled={pending} onClick={() => { navigate('create'); }}>Create account</button>}
     </div>
-    {!confirmation && <FormFeedback message={message} status={success || (pending ? 'Saving…' : undefined)} errors={errors} fields={formFields} summaryRef={feedback} />}
-    {loading && <p role="status">Loading staff records…</p>}
+    {!confirmation && <FormFeedback message={message} status={success || undefined} errors={errors} fields={formFields} summaryRef={feedback} />}
+    <p role="status" className="sr-only">{pending && !confirmation ? 'Saving…' : ''}</p>
+    {loading && <p role="status" className="sr-only">Loading staff records…</p>}
+    {loading && view !== 'list' && <div className="skeleton" aria-hidden="true"><span /><span /><span /><span /><span /></div>}
     {view === 'list' && <>
-      {items.length === 0 ? !loading && <p>No staff accounts to display. Create an account to begin.</p> : <div className="table-scroll">
+      <section className="account-list-card" aria-label="Staff account list">
+      <div className="list-toolbar">
+      <form className="account-search" role="search" aria-label="Find staff accounts" noValidate onSubmit={submitSearch}>
+        <div className="search-field"><label htmlFor="search-text">Search by name or Staff ID</label>
+          <input id="search-text" type="search" autoComplete="off" {...fieldAttributes('q', 'search-text', errors)} value={draft.q}
+            onChange={event => setDraft({ ...draft, q: event.target.value })} /><FieldError field="q" id="search-text" errors={errors} /></div>
+        <div className="search-status"><label htmlFor="status-filter">Status</label>
+          <select id="status-filter" value={draft.state} onChange={event => setDraft({ ...draft, state: event.target.value })}>
+            <option value="">All statuses</option><option value="PENDING_ACTIVATION">Pending activation</option><option value="ACTIVE">Active</option>
+            <option value="DISABLED">Disabled</option><option value="ARCHIVED">Archived</option></select></div>
+        <div className="action-row search-actions">
+          <button type="submit" className="compact">Search</button>
+          {(isFiltered(draft) || searched) && <button type="button" className="secondary compact" onClick={clearSearch}>Clear</button>}</div>
+      </form>
+      <p role="status" className="result-caption">{busyShown || resultNote}</p>
+      </div>
+      {items.length === 0 ? loading || listBusy ? <div className="skeleton list-skeleton" aria-hidden="true"><span /><span /><span /></div> : !searched && <p className="list-empty">No staff accounts to display. Create an account to begin.</p> : <div className={`table-scroll${busyShown ? ' is-busy' : ''}`} aria-busy={busyShown ? true : undefined}>
         <table role="table" className="account-table"><caption className="sr-only">Staff accounts</caption>
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Staff ID</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Status</th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Staff ID</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Last sign-in</th><th role="columnheader" scope="col" className="status-column">Status</th></tr></thead>
           <tbody role="rowgroup">{items.map(item => <tr role="row" key={item.staffId}>
             <th role="rowheader" scope="row"><a className="row-link" href={`#/accounts/${item.staffId}`}>{item.staffId}</a></th>
-            <td role="cell">{item.name}</td><td role="cell"><StatusChip state={item.state} /></td></tr>)}</tbody></table>
+            <td role="cell"><span className="name-text">{item.name}</span><AttentionMark reasons={item.attention ?? []} /></td>
+            <td role="cell"><span className="card-label">Last sign-in: </span>{item.lastSignInAt ? <time dateTime={item.lastSignInAt}>{formatTime(item.lastSignInAt)}</time> : 'Never signed in'}</td>
+            <td role="cell"><StatusChip state={item.state} /></td></tr>)}</tbody></table>
       </div>}
-      {cursor && <button className="secondary compact" disabled={loading} onClick={() => { setLoading(true); void list(cursor); }}>Load more accounts</button>}
-      {message && <button className="secondary compact" onClick={() => { setLoading(true); void list(); }}>Refresh accounts</button>}
+      </section>
+      {cursor && <button className="secondary compact" disabled={Boolean(listBusy)} onClick={() => { setListBusy('Loading more…'); void list(cursor); }}><BusyLabel busy={listBusy === 'Loading more…'} idle="Load more accounts" working="Loading more…" /></button>}
+      {message && <button className="secondary compact" disabled={Boolean(listBusy)} onClick={() => { setListBusy('Refreshing…'); void list(); }}>Refresh accounts</button>}
     </>}
     {(view === 'create' || view === 'edit') && !loading && <form noValidate className="identity-form" onSubmit={event => { event.preventDefault(); void saveIdentity(); }}>
       <fieldset disabled={pending}><legend>Identity details</legend>
@@ -400,7 +543,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
         <label htmlFor="duplicate-reason">Verification justification</label><textarea id="duplicate-reason" {...fieldAttributes('duplicateJustification', 'duplicate-reason', errors)} required maxLength={1000} value={justification} onChange={event => setJustification(event.target.value)} /><FieldError field="duplicateJustification" id="duplicate-reason" errors={errors} />
       </fieldset>}
       <div className="action-row form-actions">
-        <button className="compact" disabled={pending}>{pending ? 'Saving…' : view === 'create' ? 'Create account' : 'Save identity'}</button>
+        <button className="compact" disabled={pending}><BusyLabel busy={pending} idle={view === 'create' ? 'Create account' : 'Save identity'} working="Saving…" /></button>
         <button type="button" className="secondary compact" disabled={pending} onClick={cancelIdentity}>Cancel</button>
       </div>
     </form>}
@@ -478,14 +621,15 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     </>}
     {view === 'history' && !loading && account && <><p><strong>{account.staffId}</strong></p>
       {history.length === 0 && !loading && <p>History is not available.</p>}
-      {history.length > 0 && <ol className="timeline">{history.map(version => <li key={version.id}><section className="history-version"><h2>{version.version === 1 ? 'Account created' : 'Identity changed'}</h2>
+      {history.length > 0 && <ol className="timeline">{history.map(version => <li key={version.id}><section className="history-version" id={`history-${version.id}`} tabIndex={-1}><h2>{version.version === 1 ? 'Account created' : 'Identity changed'}</h2>
         <dl className="history-meta"><div><dt>Version</dt><dd>{version.version}</dd></div><div><dt>Changed by</dt><dd>{version.changedBy}</dd></div>
           <div><dt>Recorded at</dt><dd>{instant(version.changedAt)}</dd></div></dl>
         <dl className="identity-details">{version.changes.map(change => <div key={change.field}><dt>{fieldLabel(change.field)}</dt>
           <dd>{version.version === 1 ? changeValue(change.field, change.after) : <><span className="sr-only">Changed from </span>{changeValue(change.field, change.before)}
             <span aria-hidden="true"> → </span><span className="sr-only"> to </span>{changeValue(change.field, change.after)}</>}</dd></div>)}
           {version.identity.duplicateJustification && <div><dt>Verification justification</dt><dd>{version.identity.duplicateJustification}</dd></div>}</dl></section></li>)}</ol>}
-      {historyCursor && <button className="secondary compact" disabled={loading} onClick={() => void readHistory(historyCursor)}>Load more history</button>}
+      {historyCursor && <button className="secondary compact" disabled={historyBusy} onClick={() => void readHistory(historyCursor)}><BusyLabel busy={historyBusy} idle="Load more history" working="Loading more…" /></button>}
+      <p role="status" className="sr-only">{historyNote}</p>
     </>}
   </section>;
 }

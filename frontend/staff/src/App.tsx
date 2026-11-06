@@ -16,6 +16,8 @@ export function App() {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [success, setSuccess] = useState('');
   const [pending, setPending] = useState(false);
+  // Until the session check answers, do not draw the sign-in form: a signed-in administrator would see it flash.
+  const [checking, setChecking] = useState(true);
   const [message, setMessage] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -60,7 +62,7 @@ export function App() {
       }
     }).catch(() => {
       if (active) setMessage('The service is unavailable. Try again later.');
-    }).finally(() => window.clearTimeout(timeout));
+    }).finally(() => { window.clearTimeout(timeout); if (active) setChecking(false); });
     return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
   }, []);
 
@@ -129,6 +131,8 @@ export function App() {
       </main>
     </StaffShell>;
   }
+  // While the session check runs, draw no sign-in page at all: not the form, and not its frame.
+  if (checking) return <div className="session-check"><p role="status" className="sr-only">Checking your session…</p></div>;
   return <AuthFrame session={actor ? { staffId: actor, signingOut: pending, onSignOut: () => void submit(true) } : undefined}>
     <h1 aria-live="polite" ref={heading} tabIndex={-1}>{actor ? 'Change password' : 'Staff portal'}</h1>
     {actor ? <PasswordChange onComplete={() => {

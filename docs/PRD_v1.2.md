@@ -1155,6 +1155,12 @@ It must not prevent future scheduled warnings.
 
 The system must audit each acknowledgment.
 
+**On-demand attention marks approved on 6 November 2026:**
+
+The staff-account list marks each pending or active account that has an expired temporary password, or a document that has expired or expires within three calendar months of the ship-local date. The mark shows the reason. Authorized administrators see the marks when they open the list.
+These marks are not a scheduled warning. It does not send a notification, store an acknowledgment, or block access.
+Scheduled warnings and acknowledgments remain outside Phase 1 account management.
+
 ---
 
 # 16. ROLE-BASED ACCESS CONTROL
