@@ -103,7 +103,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                     result = StaffAccessService.invalidRequest(id, "identity." + field);
                 } else if (field.equals("password")) {
                     result = StaffAccessService.invalidRequest(id, passwordChange ? "newPassword" : "temporaryPassword");
-                } else if (java.util.Set.of("temporaryPassword", "duplicateJustification", "mutationId", "confirmedStaffId", "state").contains(field)) {
+                } else if (java.util.Set.of("temporaryPassword", "duplicateJustification", "mutationId", "confirmedStaffId", "state", "reason").contains(field)) {
                     result = StaffAccessService.invalidRequest(id, field);
                 }
             }

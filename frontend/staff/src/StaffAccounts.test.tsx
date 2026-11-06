@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StaffAccounts } from './StaffAccounts';
 import { PasswordChange } from './PasswordChange';
@@ -81,7 +81,8 @@ it('translates country, document, and permission identifiers consistently', asyn
     documentNumber: 'FICTIONAL-42', expirationDate: '2030-01-01' };
   const account = { ...page.items[0], identity, administrativePermissions: ['audit.read', 'staff.accounts.manage'] };
   vi.spyOn(api, 'staffApi').mockImplementation(async path => path.endsWith('identity-history')
-    ? { items: [{ id: 'test-version', version: 1, identity, changedBy: 'STAFF-000001', changedAt: '2026-11-04T00:00:00Z' }], nextCursor: null }
+    ? { items: [{ id: 'test-version', version: 1, identity, changedBy: 'STAFF-000001', changedAt: '2026-11-04T00:00:00Z',
+      changes: Object.entries(identity).map(([field, after]) => ({ field, before: null, after })) }], nextCursor: null }
     : path === '/accounts' ? page : account);
   render(<StaffAccounts onAuthenticationRequired={vi.fn()} />);
   await screen.findByText('Fictional Administrator');
@@ -91,7 +92,7 @@ it('translates country, document, and permission identifiers consistently', asyn
   expect(screen.getByText('Malaysia')).toBeInTheDocument();
   expect(screen.getByText('Passport')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'View identity history' }));
-  await screen.findByRole('heading', { name: 'Version 1' });
+  await screen.findByRole('heading', { name: 'Account created' });
   expect(screen.getByText('Malaysia')).toBeInTheDocument();
   expect(screen.getByText('Passport')).toBeInTheDocument();
   expect(screen.queryByText('PASSPORT')).not.toBeInTheDocument();
@@ -267,4 +268,112 @@ it('hides disable and reset on the signed-in administrator\'s own account', asyn
   render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
   await screen.findByText('You cannot disable or reset your own account.');
   expect(screen.queryByRole('button', { name: /disable account|reset password|replace temporary password/i })).not.toBeInTheDocument();
+});
+
+const activity = (overrides: Record<string, unknown> = {}) => account({ staffId: 'STAFF-000002', signInStatus: 'CAN_SIGN_IN', signedInNow: false,
+  temporaryPasswordExpiresAt: null, createdAt: '2026-11-01T08:30:00Z', createdBy: 'STAFF-000001', lastSignInAt: '2026-11-05T09:15:00Z',
+  lastStatusChange: null, ...overrides });
+
+it('shows sign-in status, session, creator, last sign-in, and the last status change with its reason', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  const detail = activity({ state: 'DISABLED', signInStatus: 'BLOCKED', signedInNow: false,
+    lastStatusChange: { fromState: 'ACTIVE', toState: 'DISABLED', reason: 'Fictional leave of absence', changedBy: 'STAFF-000001', changedAt: '2026-11-06T10:00:00Z' } });
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : detail);
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  const group = (await screen.findByRole('heading', { name: 'Sign-in and activity' })).closest('section')!;
+  expect(group).toHaveTextContent('Sign-in statusCannot sign in. The account is disabled.');
+  expect(group).toHaveTextContent('Current sessionNot signed in now');
+  expect(group).toHaveTextContent('Created by' + 'STAFF-000001');
+  expect(group).toHaveTextContent('Last sign-in');
+  expect(group).toHaveTextContent('Disabled');
+  expect(group).toHaveTextContent('Reason: Fictional leave of absence');
+  expect(group).not.toHaveTextContent('Temporary password');
+});
+
+it('shows temporary password expiry, a signed-in account, and missing values in plain words', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  const detail = activity({ state: 'PENDING_ACTIVATION', signInStatus: 'TEMPORARY_PASSWORD_EXPIRED', signedInNow: true,
+    temporaryPasswordExpiresAt: '2026-11-02T08:30:00Z', createdBy: null, lastSignInAt: null });
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : detail);
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  const group = (await screen.findByRole('heading', { name: 'Sign-in and activity' })).closest('section')!;
+  expect(group).toHaveTextContent('Cannot sign in. The temporary password expired.');
+  expect(group).toHaveTextContent('Signed in now');
+  expect(group).toHaveTextContent('Temporary passwordExpired 2 Nov 2026');
+  expect(group).toHaveTextContent('Created byNot recorded');
+  expect(group).toHaveTextContent('Last sign-inNever signed in');
+  expect(group).toHaveTextContent('No status change recorded');
+});
+
+it('shows when a temporary password will expire for a pending account', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  const detail = activity({ state: 'PENDING_ACTIVATION', signInStatus: 'PASSWORD_CHANGE_REQUIRED', temporaryPasswordExpiresAt: '2099-11-02T08:30:00Z' });
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : detail);
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  const group = (await screen.findByRole('heading', { name: 'Sign-in and activity' })).closest('section')!;
+  expect(group).toHaveTextContent('Can sign in only to change the password');
+  expect(group).toHaveTextContent('Temporary passwordExpires 2 Nov 2099');
+});
+
+it('requires a reason to disable, sends it once valid, and clears it on cancel', async () => {
+  const request = vi.spyOn(api, 'staffApi').mockImplementation(async (path, method) => path === '/accounts' ? page
+    : method === 'POST' ? { staffId: 'STAFF-000002', state: 'DISABLED', revision: 4, expiresAt: null } : activity());
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Disable account' }));
+  const dialog = await screen.findByRole('dialog');
+  const submit = () => fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Disable account')!);
+  expect(screen.getByLabelText('Reason')).toBeRequired();
+  expect(dialog).toHaveTextContent('Do not enter personal or medical details.');
+  expect(dialog).toHaveTextContent('0 of 500 characters');
+  submit();
+  expect(await screen.findByLabelText('Reason')).toHaveAttribute('aria-invalid', 'true');
+  expect(request.mock.calls.every(call => call[1] !== 'POST')).toBe(true);
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '   ' } });
+  submit();
+  expect(screen.getByLabelText('Reason')).toHaveAttribute('aria-invalid', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Disable account' }));
+  expect(await screen.findByLabelText('Reason')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Fictional leave of absence' } });
+  expect(screen.getByRole('dialog')).toHaveTextContent('26 of 500 characters');
+  fireEvent.click(Array.from(screen.getByRole('dialog').querySelectorAll('button')).find(button => button.textContent === 'Disable account')!);
+  await screen.findByText('Account disabled. All existing sessions ended.');
+  const post = request.mock.calls.find(call => call[1] === 'POST');
+  expect(post?.[2]).toMatchObject({ state: 'DISABLED', reason: 'Fictional leave of absence', confirmedStaffId: 'STAFF-000002' });
+});
+
+it('does not ask for a reason when reactivating', async () => {
+  mockAccount({ state: 'DISABLED' });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reactivate account' }));
+  await screen.findByRole('dialog');
+  expect(screen.queryByLabelText('Reason')).not.toBeInTheDocument();
+});
+
+it('shows the identity timeline as changed fields with old and new values and keeps document numbers masked', async () => {
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002/history');
+  const identity = { fullName: 'Fictional Crew Renamed', dateOfBirth: '1990-01-01', documentType: 'NATIONAL_ID', issuingCountry: 'MY',
+    documentNumber: 'NEWNUMBER-9876', expirationDate: null };
+  const first = { id: 'v1', version: 1, identity: { ...identity, fullName: 'Fictional Crew', documentNumber: 'OLDNUMBER-1234', documentType: 'PASSPORT', expirationDate: '2030-01-01' },
+    changedBy: 'STAFF-000001', changedAt: '2026-11-01T08:30:00Z', changes: [
+      { field: 'fullName', before: null, after: 'Fictional Crew' }, { field: 'documentNumber', before: null, after: 'OLDNUMBER-1234' }] };
+  const second = { id: 'v2', version: 2, identity, changedBy: 'STAFF-000003', changedAt: '2026-11-03T08:30:00Z', changes: [
+    { field: 'fullName', before: 'Fictional Crew', after: 'Fictional Crew Renamed' }, { field: 'documentNumber', before: 'OLDNUMBER-1234', after: 'NEWNUMBER-9876' },
+    { field: 'expirationDate', before: '2030-01-01', after: null }] };
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : path.endsWith('identity-history') ? { items: [second, first], nextCursor: null } : account({ staffId: 'STAFF-000002' }));
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  const headings = await screen.findAllByRole('heading', { level: 2 });
+  expect(headings.map(heading => heading.textContent)).toEqual(['Identity changed', 'Account created']);
+  const changed = headings[0].closest('section')!;
+  expect(changed).toHaveTextContent('Changed from Fictional Crew → to Fictional Crew Renamed');
+  expect(changed).toHaveTextContent('Changed by' + 'STAFF-000003');
+  expect(changed).toHaveTextContent('Expiration dateChanged from 1 Jan 2030 → to Does not expire');
+  expect(changed).not.toHaveTextContent('Date of birth');
+  expect(changed).not.toHaveTextContent('Issuing country');
+  expect(document.body).not.toHaveTextContent('OLDNUMBER-1234');
+  expect(document.body).not.toHaveTextContent('NEWNUMBER-9876');
+  fireEvent.click(within(changed).getAllByRole('button', { name: 'Show document number' })[0]);
+  expect(document.body).toHaveTextContent('OLDNUMBER-1234');
 });

@@ -54,12 +54,19 @@ test('administrator creates an account and staff activate it before recovery and
   await page.screenshot({ path: `test-results/staff-issued-password-${test.info().project.name}.png`, fullPage: true });
   await expect(page.getByText('Pending activation', { exact: true })).toBeVisible();
   expect(await page.getByRole('button', { name: /archive|delete/i }).count()).toBe(0);
+  const createdActivity = page.getByRole('region', { name: 'Sign-in and activity' });
+  await expect(createdActivity).toContainText('Can sign in only to change the password');
+  await expect(createdActivity).toContainText('Not signed in now');
+  await expect(createdActivity).toContainText('Never signed in');
+  await expect(createdActivity).toContainText('No status change recorded');
+  await expect(createdActivity).toContainText('STAFF-000001');
   await page.getByRole('button', { name: 'Edit identity', exact: true }).click();
   await expect(page.getByText(temporaryPassword)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save identity', exact: true }).click();
   await expect(page.getByText('No identity changes to save.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'View identity history', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Version \d+$/ })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Account created', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Identity changed', exact: true })).toHaveCount(0);
   await backToAccount(page);
 
   await page.getByRole('button', { name: 'Replace temporary password', exact: true }).click();
@@ -111,11 +118,12 @@ test('administrator creates an account and staff activate it before recovery and
     await page.getByRole('button', { name: 'Save identity', exact: true }).click();
     await expect(page.getByText('Identity details saved.')).toBeVisible();
     await page.getByRole('button', { name: 'View identity history', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Version 2', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Identity changed', exact: true })).toBeVisible();
     await expect(page.getByText(`TEST-${reference}`, { exact: true })).toHaveCount(0);
     const show = page.getByRole('button', { name: 'Show document number' });
     while (await show.count() > 0) await show.first().click();
-    await expect(page.getByText(`TEST-${reference}`, { exact: true })).toBeVisible();
+    // The first version and the old value of the second version both show the original number.
+    await expect(page.getByText(`TEST-${reference}`, { exact: true })).toHaveCount(2);
     await backToAccount(page);
     await page.getByRole('button', { name: 'Reset password', exact: true }).click();
     const recovery = page.getByRole('dialog', { name: 'Reset password?', exact: true });
@@ -133,7 +141,14 @@ test('administrator creates an account and staff activate it before recovery and
     await expect(disabling.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
     await page.screenshot({ path: `test-results/dialog-disable-${test.info().project.name}.png` });
     await disabling.getByRole('button', { name: 'Disable account', exact: true }).click();
+    await expect(disabling.getByLabel('Reason')).toHaveAttribute('aria-invalid', 'true');
+    await disabling.getByLabel('Reason').fill('Fictional leave of absence');
+    await disabling.getByRole('button', { name: 'Disable account', exact: true }).click();
     await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
+    const activity = page.getByRole('region', { name: 'Sign-in and activity' });
+    await expect(activity).toContainText('Cannot sign in. The account is disabled.');
+    await expect(activity).toContainText('Not signed in now');
+    await expect(activity).toContainText('Reason: Fictional leave of absence');
     await expect(page.getByRole('button', { name: /Reset password|Replace temporary password|Issue temporary password/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Reactivate account', exact: true }).click();
     const reactivation = page.getByRole('dialog', { name: 'Reactivate account?', exact: true });
@@ -208,8 +223,8 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await page.screenshot({ path: `test-results/staff-admin-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole('button', { name: 'View identity history', exact: true }).click();
   await expect(page.getByText(/Protected identity versions for|Previous versions cannot be changed|Recorded by/)).toHaveCount(0);
-  await expect(page.locator('.history-meta dt')).toHaveText(['Changed by', 'Recorded at']);
-  await expect(page.locator('.history-meta dd').first()).toHaveText('STAFF-000001');
+  await expect(page.locator('.history-meta dt')).toHaveText(['Version', 'Changed by', 'Recorded at']);
+  await expect(page.locator('.history-meta dd').nth(1)).toHaveText('STAFF-000001');
   await expect(page.locator('.history-meta time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
   await page.screenshot({ path: `test-results/staff-history-${test.info().project.name}.png`, fullPage: true });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history: Fictional Administrator');
@@ -239,7 +254,7 @@ test('account dialogs contain focus, errors, and pending actions and clean up on
   await page.keyboard.press('Tab');
   await expect(disable.getByRole('button', { name: 'Disable account', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(disable.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(disable.getByLabel('Reason')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(disable.getByRole('button', { name: 'Disable account', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Edit identity' }).evaluate(element => (element as HTMLButtonElement).focus());

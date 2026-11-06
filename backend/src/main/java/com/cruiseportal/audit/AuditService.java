@@ -22,6 +22,15 @@ class AuditService implements AuditTrail {
                 """, UUID.class, Timestamp.from(e.occurredAt()), e.actorAccountId(), e.actorStaffId(),
                 e.action(), e.targetType(), e.targetId(), e.outcome(), e.requestId(), e.reasonCode());
     }
+    public java.util.Optional<AuditEvent> latest(String action, String targetId, String outcome) {
+        return jdbc.query("""
+                SELECT * FROM audit_event WHERE action=? AND target_id=? AND outcome=? ORDER BY id DESC LIMIT 1
+                """, (rs, n) -> new AuditEvent(rs.getObject("id", UUID.class), new AuditEventDetails(
+                rs.getTimestamp("occurred_at").toInstant(), rs.getObject("actor_account_id", UUID.class),
+                rs.getString("actor_staff_id"), rs.getString("action"), rs.getString("target_type"),
+                rs.getString("target_id"), rs.getString("outcome"), rs.getObject("request_id", UUID.class),
+                rs.getString("reason_code"))), action, targetId, outcome).stream().findFirst();
+    }
     public AuditPage read(AuditQuery q) {
         var items = jdbc.query("""
                 SELECT * FROM audit_event WHERE (?::uuid IS NULL OR id < ?::uuid)

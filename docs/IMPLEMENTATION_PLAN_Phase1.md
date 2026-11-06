@@ -145,7 +145,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-06.2 — Show account sign-in status and identity change history
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 6 November 2026. See [review record](reviews/F-06.2.md).
 - **Result:** The account detail shows sign-in status, created by and at, last sign-in, and last status change. Disabling requires a reason. Pending accounts show when the temporary password expired. Identity history shows the changed fields as a timeline.
 - **Decision gate:** Approve the F-06 contract amendment, including any migration and audit reads.
 - **References:** PRD 15.3, 15.8, 21; F-06 contract.

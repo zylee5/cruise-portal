@@ -21,6 +21,7 @@ const advice: FieldErrors = {
   documentNumber: 'Enter a document number of 64 characters or fewer.', expirationDate: 'Enter a valid expiration date.',
   temporaryPassword: 'Choose a temporary password of 15 characters or more.',
   newPassword: 'Choose a different password of 15 characters or more.',
+  reason: 'Enter a reason of 500 characters or fewer, without line breaks.',
   confirmPassword: 'Enter the same value as your new password.', duplicateJustification: 'Explain how you verified that this is a different person.',
 };
 
