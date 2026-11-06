@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.7
+**Document version:** 1.8
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -22,7 +22,7 @@ Follow these rules:
 1. Do one task at a time. Start the next task only after the developer approves the current task.
 2. Prefer a small, complete user workflow. Include the necessary frontend, backend, database, security, and tests in the same task. A foundation task can be technical when an end-to-end user workflow is not practical.
 3. Make each task reviewable. Codex must give the developer a short result summary, test results, and manual test steps when applicable.
-4. **Automated testing:** Codex must write and maintain appropriate automated tests as part of each implementation task. Tests must cover applicable successful behavior, invalid inputs, authorization rules, edge cases, and important failure conditions. Codex must run the relevant tests and report the results before it requests developer approval. Existing tests must continue to pass.
+4. **Automated testing:** Codex must write and maintain appropriate automated tests as part of each implementation task. Tests must cover applicable successful behavior, invalid inputs, authorization rules, edge cases, and important failure conditions. Run relevant local checks before requesting developer approval. Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Full PR CI must pass before merging. Existing tests must continue to pass.
 5. Use an approved feature contract before a task that needs final SQL, API, permission, state, or retry rules. Do not treat an example in the TDD as an approved final contract.
 6. Do not invent a missing business rule. Stop the affected task until the required decision is approved in the correct document. Continue with independent tasks when possible.
 7. Keep the application in a working state after each accepted task. Do not weaken existing checks to make a task pass.
@@ -31,7 +31,7 @@ Follow these rules:
 
 **Task notation:** Each task has a checkbox, an expected result, acceptance checks, and document references. A task lists a dependency or a decision gate only when it is useful. The task order gives the normal dependency order.
 
-**Common checks:** For each applicable task, verify the approved module boundaries, authorization, database consistency, error responses, and regression behavior in the Docker-based local environment. Use real PostgreSQL integration tests when database behavior is important. Use browser end-to-end tests when a user workflow is important. Keep test credentials and seed data out of production.
+**Common checks:** For each applicable task, check the approved module boundaries, authorization, database consistency, error responses, and regression behavior. Run checks in Docker locally or through required PR CI. Use real PostgreSQL integration tests when database behavior is important. Use browser end-to-end tests when a user workflow is important. Keep test credentials and seed data out of production.
 
 **Phase boundary:** Phase 1 can use simulated cruise-card scans and fictional passengers who already completed boarding. Fictional passengers use individual, already-activated PINs and represent completed first-login credential setup. Temporary-PIN issue and mandatory first-login PIN change belong to Phase 2. The system must still check passenger eligibility and onboard state. Do not implement real pre-check-in, identity OCR, physical card issue, gangway confirmation, cloud-to-ship synchronization, supervised children's activities, or the Phase 3 retention and restricted-export functions in this plan. Keep the approved later-phase architecture constraints.
 
@@ -77,9 +77,18 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-03.md).
 - **Result:** GitHub Actions checks the backend, both frontends, database migrations, and module boundaries.
 - **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. The `Code quality`, `Build and verify`, and `Security` checks must pass. Lint checks cover both frontends, browser tests, backend Java, workflow files, and shell scripts. Security checks redact secrets and reject every vulnerability severity, including findings without available fixes. Scanner errors must fail. Retain test, lint, browser-failure, and redacted security reports for 14 days. Report collection and cleanup must preserve failures. Use immutable scanner and action references. CI does not deploy the application to the cloud or require production secrets.
-- **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Developer-approved CI policy revision, 3 November 2026: run GitHub CI only on pushes to `main` after merges and on manual dispatch. Do not require GitHub CI checks before merging. Keep required local verification and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Confirm the merge before starting the next authorized task.
+- **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Developer-approved CI policy revision, 6 November 2026: run full CI on pull requests targeting `main`, pushes to `main`, and manual dispatch. Require successful `Code quality`, `Build and verify`, and `Security` checks from GitHub Actions before merging. Require an up-to-date branch and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Enable squash auto-merge and provide the PR link. Do not poll or wait for checks or merge completion unless the developer requests it. The developer will report CI errors. CI or merge completion is not a gate for the next authorized task.
 - **Initial rollout:** After task approval, publish the workflow and establish successful GitHub runs. Activate the reviewed merge rules before enabling auto-merge. See the [F-03 rollout](reviews/F-03.md#initial-github-rollout) for settings and verification steps.
 - **References:** TDD 2.2, 8.1, 9.
+
+### F-03.1 — Require PR CI and reduce routine local verification
+
+- [x] **Task complete** — Developer approved on 6 November 2026. See [review record](reviews/F-03.1.md).
+- **Result:** Full PR CI blocks failing merges. Routine local verification runs backend, database, and frontend component tests. Browser, proxy, fixture, and security checks run in required PR CI. Run affected checks locally when their tooling or configuration changes. Dependency changes require local security checks. Small changes can use required PR CI instead of local tests.
+- **Scope:** Developer authorized this policy and tooling update on 6 November 2026.
+- **Acceptance checks:** Both verification modes pass. Local mode builds only test images and runs backend, database, and frontend component tests. It does not start application or proxy services. Full mode retains runtime builds, browser, proxy, fixture, failure, and report-retention checks. Invalid options fail before setup. PR, `main` push, and manual triggers run full CI. The active ruleset requires all three checks before auto-merge.
+- **Rollout:** After task approval, publish the PR. Check the configured job names and GitHub Actions source. Update the existing ruleset with the reviewed payload before enabling auto-merge. Preserve existing protections. Check the saved ruleset. Enable squash auto-merge and provide the PR link without waiting for checks or merge completion.
+- **References:** [CI workflow](../.github/workflows/ci.yml), [ruleset payload](../.github/main-ruleset.json), [verification policy](../AGENTS.md#verification).
 
 ### F-04 — Establish fictional ship, voyage, and passenger data
 

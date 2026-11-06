@@ -141,12 +141,13 @@ Run the applicable commands from the repository root, sequentially. Do not run c
 | Command | Purpose |
 |---|---|
 | `bash tests/ci/quality.sh` | Lint and lint-rejection checks |
-| `bash tests/ci/verify.sh` | Application, database, browser, and failure-probe verification |
+| `bash tests/ci/verify.sh --local` | Backend, database, and frontend component tests |
+| `bash tests/ci/verify.sh` | Full verification, including runtime builds, browser, proxy, fixtures, and CI failure probes |
 | `bash tests/ci/security-checks.sh` | Security-policy, scanner-error, and redaction tests |
 | `bash tests/ci/security.sh` | Secret and dependency scans |
 
 Verification uses disposable databases and fictional credentials, separate from `.env` and the application database volume.
-The build checks use the `cruise-portal-ci` and `cruise-portal-ci-proxy` projects without published application ports.
+Verification uses `cruise-portal-ci`. Full verification also uses `cruise-portal-ci-proxy`. Neither project publishes application ports.
 
 ### Results
 
@@ -156,10 +157,10 @@ GitHub retains available reports for 14 days. Interrupted runners can prevent re
 
 ### GitHub workflow
 
-The [workflow](.github/workflows/ci.yml) runs quality, build, and security jobs after pushes to `main` and on manual dispatch.
-Task-branch pushes and pull-request events do not trigger it. CI does not deploy the application or require production credentials.
+The [workflow](.github/workflows/ci.yml) runs quality, build, and security jobs on pull requests targeting `main`, pushes to `main`, and manual dispatch.
+CI does not deploy the application or require production credentials.
 
-See [AGENTS.md](AGENTS.md#task-branches-and-automatic-merging) for task approval and merge rules.
+See [AGENTS.md](AGENTS.md) for verification and merge policy.
 See [F-03 lint-tooling constraints](docs/reviews/F-03.md#lint-tooling-constraints) for parser compatibility and the security override.
 The scripts under `tests/ci/` define check implementation details.
 

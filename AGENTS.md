@@ -37,19 +37,21 @@ Contract approval authorizes implementation only. Follow this sequence:
 2. Present the Task Completion Report.
 3. Obtain explicit task-completion approval in chat. This authorizes commit, push, pull request, and squash merge without separate merge approval.
 4. Update the approved report and plan status. Commit, push, and open a pull request.
-5. Squash-merge the pull request. Use auto-merge when available, after task-completion approval.
-6. Check that the pull request merged.
-7. Provide a GitHub Actions link and end the turn. Do not start another task in that turn, even if already authorized.
+5. Enable squash auto-merge when available. Required PR checks must pass before GitHub merges the pull request.
+6. Provide the PR link and an available GitHub Actions link. End the turn. Do not start another task in that turn, even if already authorized.
 
-GitHub CI runs after merges into `main` and on manual dispatch. Do not require GitHub CI checks before merging.
-Do not poll or wait for CI results unless the developer explicitly requests it.
-CI completion is not a gate for the next authorized task.
+GitHub CI runs on pull requests targeting `main`, after merges into `main`, and on manual dispatch.
+Do not poll or wait for PR checks, merge completion, or post-merge CI unless the developer requests it.
+The developer will report CI errors. CI or merge completion is not a gate for the next authorized task.
 
 Never bypass required checks or branch protections. Obtain renewed task-completion approval for substantive corrections after approval.
 
 ## Verification
 
-- Run applicable [local checks](README.md#run-checks-locally). Do not run concurrent copies.
+- Run relevant [local checks](README.md#run-checks-locally). Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Do not run concurrent copies.
+- Use `verify.sh --local` for backend, database, and frontend component tests. Required PR CI runs full verification.
+- Run full `verify.sh` locally when browser tests, proxy checks, fixture loaders, their configuration, or verification tooling changes.
+- Run both security scripts locally when dependencies, security tooling, or security configuration change. Required PR CI runs both scripts for every PR.
 - Reject every vulnerability severity, including findings without fixes. Missing reports, incomplete coverage, and scanner errors must fail.
 - Scan all npm lockfiles, including development dependencies, and runtime JAR libraries. Keep coverage checks current.
 - Redact all secret-scan output. Use `--redact=100` for Gitleaks. Exclude ignored local secrets from scan inputs.
@@ -77,7 +79,7 @@ Use this format:
 
 1. **Summary:** Describe the implemented functionality and observable result.
 2. **Changes Made:** Summarize important changes and the main affected modules or files.
-3. **Automated Verification:** List executed commands, outcomes, and available test counts. Distinguish passed, failed, and skipped checks. Identify applicable tests that could not run and explain why. Claim success only with execution evidence. Identify the exact tests executed, link to their source files, and briefly describe the behavior checked. Identify important test variations when applicable.
+3. **Automated Verification:** List executed commands, outcomes, and available test counts. Identify failed or blocked checks. Claim success only with execution evidence. Identify the exact tests executed, link to their source files, and briefly describe the behavior checked. Identify important test variations when applicable.
 4. **Manual Verification:** Give prerequisites, test data, review steps, and useful expected results. Use the Docker-based local environment when applicable. Omit this section when not applicable.
 5. **Issues / Review Notes:** Identify incomplete work, failed checks, untested behavior, important risks, and deviations from approved requirements. State `None` when there are no known issues.
 
