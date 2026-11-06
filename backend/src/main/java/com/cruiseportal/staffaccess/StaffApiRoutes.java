@@ -15,6 +15,7 @@ final class StaffApiRoutes {
             new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions"),
             new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission"),
             new Route("POST", "/accounts", "Create a pending staff account"),
+            new Route("POST", "/accounts/search", "Search and filter staff accounts without placing names in URLs"),
             new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access"),
             new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history"),
             new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version"),
@@ -73,6 +74,15 @@ final class StaffApiRoutes {
         if (route.path().equals("/auth/login")) {
             return Map.of("type", "object", "required", List.of("staffId", "password"), "properties",
                     Map.of("staffId", Map.of("type", "string"), "password", Map.of("type", "string", "format", "password")));
+        }
+        if (route.path().equals("/accounts/search")) {
+            return Map.of("type", "object", "properties", Map.of(
+                    "q", Map.of("type", "string", "minLength", 1, "maxLength", 100,
+                            "description", "Part of a full name or Staff ID, without regard to letter case."),
+                    "state", Map.of("type", "string", "enum", List.of("PENDING_ACTIVATION", "ACTIVE", "DISABLED", "ARCHIVED")),
+                    "attention", Map.of("type", "boolean"),
+                    "before", Map.of("type", "string", "format", "uuid"),
+                    "limit", Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 20)));
         }
         if (route.path().equals("/auth/password")) {
             for (String field : List.of("temporaryPassword", "newPassword", "confirmPassword")) {

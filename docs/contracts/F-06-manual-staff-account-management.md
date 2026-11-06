@@ -12,6 +12,8 @@ Task-completion approval remains separate.
 **Amendment:** [F-06.1](../IMPLEMENTATION_PLAN_Phase1.md#f-061--generate-temporary-passwords-and-make-account-actions-safer) generated temporary passwords and safer account actions. The developer approved it and authorized implementation on 6 November 2026.
 **Amendment:** [F-06.2](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) sign-in status, account record, disable reason, and identity timeline. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and "Signed in now" added to Decision 1.
 
+**Amendment:** [F-06.3](../IMPLEMENTATION_PLAN_Phase1.md#f-063--find-staff-accounts) search, status filter, and attention marks. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and an `ARCHIVED` status filter added to Decision 3.
+
 ## 1. Scope
 
 Provide manual account creation, protected identity maintenance, account status changes, and temporary-password recovery.
@@ -304,6 +306,112 @@ The account detail shows one sign-in status. The server derives it when the deta
 3. Disable reason: plain text with permission-limited access, 500 code points, single line, no reason for reactivation. Approved.
 4. Timeline: changed fields with old and new values. Approved.
 
+### F-06.3 decisions: find staff accounts
+
+**Status: approved on 6 November 2026.** Sources: the [F-06.3 plan entry](../IMPLEMENTATION_PLAN_Phase1.md#f-063--find-staff-accounts), PRD 15.2, 15.3, 15.4, 15.9, and the F-06.2 sign-in status rules.
+PRD 15 does not define search, filters, or attention marks. The items below add no rule that the PRD forbids. Each item marked **Decision** is a product or technical choice for the developer. The developer chose the recommended option for each decision, and added the archived filter to Decision 3. The rest of this section applies these choices.
+
+**Boundaries**
+
+- The attention marks are on-demand. They show in the list, with no separate view. They send no notification, runs no schedule, and stores no acknowledgment. PRD 15.9 scheduled warnings and acknowledgments stay outside F-06.
+- Document expiration still never blocks activation and never disables access.
+- No schema change and no migration. No new stored personal data.
+- The list never returns document numbers, dates of birth, or document expiration dates.
+
+**Search (Decision 1)**
+
+- `q` is one search text of 1–100 Unicode code points after trimming surrounding whitespace. Reject blank text and control characters.
+- An account matches when the normalized `q` is contained in the normalized full name, or in the Staff ID.
+- Normalize the name and `q` as for duplicate matching: Unicode case folding, surrounding whitespace removed, and whitespace runs collapsed to one space. Preserve accents and punctuation. `jose` does not match `José`.
+- Compare the Staff ID without regard to letter case. Use no other Staff ID normalization.
+- A request with `q` and `state` or `attention` returns only accounts that match all of them.
+
+**Search mechanism (Decision 2)**
+
+- The server reads the current identity of each candidate account, decrypts it, and filters in memory. It scans in descending account UUID order and stops after `limit + 1` matches. Pages and the `before` cursor do not change.
+- This stores no new personal data. The cost grows with the number of accounts. One ship's crew is small enough for Phase 1.
+
+**Status filter (Decision 3)**
+
+- `state` is one of `PENDING_ACTIVATION`, `ACTIVE`, `DISABLED`, or `ARCHIVED`. If absent, the three live states are included and archived accounts are excluded, as now (PRD 15.4).
+- `state=ARCHIVED` returns only archived accounts. The developer approved this explicit filter on 6 November 2026 for future use. It is not an ordinary active list. F-06 still has no archive action, so the result is usually empty until a later task adds one.
+- An archived account has no attention reasons. `state=ARCHIVED` with `attention: true` returns an empty page.
+- Any other `state` value returns `400 INVALID_REQUEST` with `fields: ["state"]`.
+
+**Attention marks (Decision 4)**
+
+**Wording change, 6 November 2026:** the developer approved the name "attention marks" in place of "Attention view". The interface has no control that lists only these accounts. The server field `attention` stays for a later control. The plan result and PRD 15.9 use the new wording.
+
+`attention: true` returns accounts with at least one attention reason. Each reason has a code:
+
+| Code | Condition |
+|---|---|
+| `TEMPORARY_PASSWORD_EXPIRED` | State is `PENDING_ACTIVATION` or `ACTIVE`, the credential is temporary, and it is expired at the database clock time. This is the F-06.2 sign-in status `TEMPORARY_PASSWORD_EXPIRED`. |
+| `DOCUMENT_EXPIRED` | State is `PENDING_ACTIVATION` or `ACTIVE`. The current document expiration date is before the ship-local date. |
+| `DOCUMENT_EXPIRING` | State is `PENDING_ACTIVATION` or `ACTIVE`. The current document expiration date is on or after the ship-local date and on or before the ship-local date plus three calendar months. |
+
+- Calculate the three-calendar-month date as for the creation warning: use the last day of the target month if the original day does not exist. One rule then applies to both warnings.
+- A document with a null expiration date (a non-expiring national ID) never has a document reason.
+- A disabled account has none of these reasons. It cannot sign in, and reactivation has its own review. The account detail still shows the document expiration.
+- Each list item gains `attention`, a list of reason codes. It is empty when none applies. This applies to every list request, so the interface can show the reasons beside each account.
+- **Review correction 3, 6 November 2026:** each list item also gains `lastSignInAt`. It is the time of the latest `STAFF_LOGIN` audit event with outcome `SUCCESS` for the account (permanent or temporary password), or `null` when the account never signed in. A failed or restricted attempt does not count. The list reads this value for the returned items only (at most `limit` items), with the same lookup as the account detail, and adds no audit event. The list item has no `createdAt` and no sign-in status. The list response still holds no document number, date of birth, or expiration date.
+
+**Transport (Decision 5)**
+
+- Add `POST /api/v1/staff/accounts/search` for filtered lists. The body is `{q?, state?, attention?, before?, limit?}`. `GET /accounts` stays as it is and takes no filter.
+- Reason: a name in a query string can appear in server, proxy, and load-balancer access logs. The contract keeps identity details out of URLs.
+- The request needs CSRF, as for every `POST`. It needs no `mutationId` and creates no receipt, because it changes nothing. Authorization, `Cache-Control: no-store`, the 8 KiB body limit, and the error envelope are as for F-06.
+- The response has the same shape as `GET /accounts`.
+- Audit each request as `STAFF_ACCOUNT_LIST_READ`, target `STAFF_ACCOUNTS`, null target ID. The audit event never contains `q`, a filter, or a result. The audit schema does not change.
+
+**Errors**
+
+- Authorize before validation. Return `403 ACCESS_DENIED` and a denied audit event to a user without `staff.accounts.manage`, as now.
+- Invalid `q`, `state`, `attention`, `before`, or `limit` returns `400 INVALID_REQUEST` with `fields` set to the field names. The response never contains the submitted value.
+- An empty result is `200` with `items: []` and `nextCursor: null`.
+
+**Interface**
+
+- Above the list, add a form with a text field labelled `Search by name or Staff ID`, a `Status` select (`All statuses`, `Pending activation`, `Active`, `Disabled`, `Archived`). Add a `Search` button and a `Clear` button. The form spans the full width of the list.
+- **Review correction, 6 November 2026:** the developer removed the `Attention` toggle from the form. The server keeps the `attention` request field. The list keeps the reason chips. No interface control sets `attention` now.
+- The search runs when the administrator submits the form. It does not run on each key press. This sends one request, and one audit event, for each search.
+- The select applies on submit with the search text. Do not put `q` in the hash route. Keep the filter values in component memory, so Back from an account restores them. Do not store them in browser storage.
+- **Review correction 3, 6 November 2026 (replaces the layout rules above for the reasons, the columns, and the search form):**
+  - The search form is one row that spans the width of the list: the text field takes the free width, then the `Status` select, `Search`, and `Clear`. The row wraps below 900 px and stacks below 640 px.
+  - The table has four columns: `Staff ID`, `Name`, `Last sign-in`, `Status`. The `Status` column is left-aligned and wide enough for `Pending activation`. `Last sign-in` shows the date and time in the UI-02 format, or `Never signed in`.
+  - An account with attention reasons shows a red triangle alert icon after the name. The icon is decorative (`aria-hidden`). It has the role `img` and can take keyboard focus. Its accessible name is `Needs attention: ` followed by the reasons. It also has a tooltip that shows each reason on its own line on hover and on keyboard focus. The tooltip never holds the only copy of the reasons: the accessible name has them too.
+  - Below 640 px, the card shows the Staff ID and the state chip, the name, the reasons as red text lines with the triangle, and a `Last sign-in: …` line. The cards show the reasons as text because touch devices have no hover.
+  - **Review correction 5, 6 November 2026 (replaces the caption rule above):** the search form, the result message, and the table share one card with the UI-01 radius and shadow. The form and the message form a toolbar at the top of the card. A hairline divider separates the toolbar from the table. There is no gap between two cards. The result message (live region, `role="status"`) sits under the form row inside the toolbar. It has no height and no margin when it is empty. When a search has no match, the card shows the toolbar and the message only. Below 640 px, the form stacks inside the same card and the rows stay as cards.
+  - **Review correction 6, 6 November 2026:** the `Clear` button shows only when the field holds text, the `Status` select has a value, or a search is active. It has no disabled resting state. It is enabled while it shows, except during a request. After `Clear`, focus moves to the search field, because the button leaves the row.
+  - **Review correction 7, 6 November 2026:** the toolbar has two layouts, set by the width of the card, not of the window. When the card is narrower than 700 px, the field has the first row, and `Status`, `Search`, and `Clear` share the second row. Otherwise all four sit on one row. This stops the buttons from wrapping alone with a gap above them.
+  - **Review correction 8, 6 November 2026 (busy states cause no layout shift):**
+    - A list request (search, `Clear`, `Load more accounts`, `Refresh accounts`) does not show the page-level `Loading staff records…` line and does not hide the list. The toolbar message shows `Searching…`, `Loading accounts…`, `Loading more…`, or `Refreshing…`. It shows only if the request takes more than 250 ms, and then for at least 400 ms. The old rows stay and show at reduced opacity, with `aria-busy` on the table. `Search`, `Clear`, and `Create account` stay enabled. A second request cannot start while one runs. The page-level line remains for the first load and for opening an account, an edit form, or the history.
+    - `Load more history` keeps the history list on screen. The button shows `Loading more…`. After the load, a hidden live region says how many entries loaded, and focus moves to the first new entry.
+    - The form shows no `Saving…` status box. The button label, the disabled fieldset, and `aria-busy` show the busy state. A hidden live region says `Saving…`. Error and success messages stay as they are.
+    - A button that changes its label while busy (`Create account`, `Save identity`, `Load more accounts`, `Load more history`) keeps the width of the longer label, so nothing beside it moves.
+  - **Review correction 9, 6 November 2026 (page changes cause no glitch):**
+    - Opening an account, `Edit identity`, `View identity history`, or `Create account`, and going back or forward, show the right heading from the first frame. The interface takes the name from the row or the page that the administrator just used, so the heading does not change while the data loads. Until the data arrives, the page shows grey placeholder blocks in the shape of the content, and a hidden live region says `Loading staff records…`.
+    - These actions fetch only the data that is missing. They fetch the account again each time, so an edit never starts from stale data. They fetch the list only when the administrator returns to it, or when the page opens directly on an address and no country list or ship date is known yet. `Create account` makes no request when the country list and ship date are known.
+    - Returning to the list, and the first load, draw the toolbar and the card at once. The list shows placeholder rows when it has no rows yet. The empty message `No staff accounts to display. Create an account to begin.` shows only when no list request is running. If it has rows, they stay at reduced opacity and the toolbar message follows the rules above. `Create account`, `Search`, and `Clear` do not turn faded during the load.
+    - After a save (`Create account`, `Save identity`, `Disable`, `Reactivate`, `Issue recovery password`), the interface fetches the account while the form or dialog stays on screen with its busy state. It then changes to the account page once, with the success message. A failed fetch shows the error on the form.
+    - On a page load, while the session check runs, the page draws no sign-in page at all: not the form, and not its frame (the brand panel, the illustration, and the card). It shows a blank page in the page background, with a hidden live region that says `Checking your session…`. If the check fails or takes more than 8 seconds, the sign-in page shows with the existing message. A signed-in administrator never sees the sign-in page flash.
+- Show these states: loading, empty (`No staff accounts match.`), validation error linked to the field, denied, and service failure. Announce the result in a live region (for example `Showing 3 accounts` and `No staff accounts match`). Move no focus on a successful search.
+- A cleared form returns to the unfiltered list. `Load more` keeps the active filters.
+- Keep the layout from UI-01 and UI-02, including cards below 640 px. Add no dashboard content.
+
+**PRD record (Decision 6)**
+
+Add a short record to PRD 15.9 that states the on-demand attention marks and their three-calendar-month window. Use the "approved on" format of the other records. Do not change other PRD text.
+
+**Decisions for the developer**
+
+1. Matching: substring of the normalized name or the Staff ID, accents kept. Approved.
+2. Mechanism: decrypt and filter on the server, with no new stored data. Approved.
+3. Status filter: the three live states, plus an explicit `ARCHIVED` filter for future use. Approved. Archived accounts stay out of the default list.
+4. Attention: expired temporary password, and a document that is expired or expires within three calendar months, for pending and active accounts. Approved.
+5. Transport: `POST /accounts/search`, with the name kept out of URLs. Approved.
+6. PRD 15.9 receives the short record above. Approved.
+
 ### Approved technical details
 
 - Add `staff.accounts.manage` as a separate PostgreSQL administrative permission. It does not grant `audit.read` or venue access.
@@ -573,6 +681,22 @@ The implementation details above specify document fields, confirmations, and add
 - Return success and cookie changes only after commit. Return `503` if required audit or mutation persistence fails.
 
 ## 5. Acceptance Checks
+
+**F-06.3 checks:**
+
+- Search: a match on the full name, on part of the name, and on the Staff ID. Letter case, surrounding spaces, and repeated spaces do not matter. An accent does not match its plain letter. A search with no match returns an empty page.
+- Search text that is blank, has more than 100 code points, or has a control character returns `400 INVALID_REQUEST` with `fields: ["q"]`. The body never repeats the value.
+- Status filter: each of the four states returns only its accounts. An unknown value returns `400` with `fields: ["state"]`. Archived accounts appear only for `state=ARCHIVED`, never in the default list, and have no attention reasons.
+- Attention: an expired temporary password for a pending account and for an active account after a reset. No match for an unexpired temporary password, a permanent credential, or a disabled account. The boundary one second before and exactly at the expiry time.
+- Attention: a document that expired yesterday, one that expires on the ship-local date, one on the last day of the window, and one the day after. A month-end window (for example, 30 November plus three months). A national ID with a null expiration date. A disabled account with an expired document.
+- A request with `q`, `state`, and `attention` returns only accounts that match all of them.
+- Pagination: matches span more than one page. `nextCursor` and `before` give every match once, in descending UUID order, with no page that holds a skipped match. A filtered page that has exactly `limit` matches has `nextCursor: null`.
+- Every list item has `attention`. A user without `staff.accounts.manage`, a restricted session, and a request without CSRF are rejected. Authorization comes before validation.
+- Audit: each search adds one `STAFF_ACCOUNT_LIST_READ` event. No event, receipt, log, error body, or URL contains `q`, a name, or an expiration date. A denied search adds a denied event.
+- The list response contains no document number, date of birth, or expiration date. The search changes no account, session, or revision.
+- Last sign-in: a permanent-password sign-in and a temporary-password sign-in each set `lastSignInAt` on the list item. A failed attempt, a restricted attempt, and a never-used account give `null`. The list adds no audit event. The list item has no `createdAt` and no sign-in status.
+- Interface: submit-only search, `Clear`, filters kept after Back (the interface has no `Attention` toggle), `Load more` with filters, the alert icon with accessible name and tooltip (text lines on cards), the four columns, `Never signed in`, the caption, the empty state, the live-region announcement, keyboard operation, and cards below 640 px.
+- API documentation checks include `POST /accounts/search`. Existing F-05, F-06, F-06.1, and F-06.2 regression checks pass. Test changes are limited to the list view and the new route.
 
 **F-06.2 checks:**
 

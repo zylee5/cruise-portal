@@ -7,7 +7,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('capitalizes the actual Staff ID while preserving password case and supports visibility', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
   render(<App />);
-  const id = screen.getByLabelText('Staff ID');
+  const id = await screen.findByLabelText('Staff ID');
   fireEvent.change(id, { target: { value: 'staff-000001' } });
   expect(id).toHaveValue('STAFF-000001');
   const password = screen.getByLabelText('Password');
@@ -25,7 +25,7 @@ it('signs in with CSRF and signs out using fresh CSRF state', async () => {
     .mockResolvedValueOnce({ ok: true });
   vi.stubGlobal('fetch', fetch);
   render(<App />);
-  fireEvent.change(screen.getByLabelText('Staff ID'), { target: { value: 'staff-000001' } });
+  fireEvent.change(await screen.findByLabelText('Staff ID'), { target: { value: 'staff-000001' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'MixedCase' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByRole('button', { name: 'Sign out' });
@@ -48,7 +48,7 @@ it.each([
     .mockResolvedValueOnce({ ok: false, status, json: async () => ({ code, message }) })
     .mockResolvedValueOnce({ ok: false, status: 401 }));
   render(<App />);
-  fireEvent.change(screen.getByLabelText('Staff ID'), { target: { value: staffId } });
+  fireEvent.change(await screen.findByLabelText('Staff ID'), { target: { value: staffId } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in failed. Check your Staff ID and password.');
@@ -67,7 +67,7 @@ it.each([
     .mockResolvedValueOnce({ ok: false, status, json: async () => ({ code, message }) })
     .mockResolvedValueOnce({ ok: false, status: 401 }));
   render(<App />);
-  fireEvent.change(screen.getByLabelText('Staff ID'), { target: { value: 'STAFF-000001' } });
+  fireEvent.change(await screen.findByLabelText('Staff ID'), { target: { value: 'STAFF-000001' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
@@ -133,4 +133,26 @@ it('opens the navigation drawer, closes it with Escape, and returns focus to the
   expect(menu).toHaveAttribute('aria-expanded', 'false');
   await waitFor(() => expect(menu).toHaveFocus());
   expect(document.querySelector('.shell-body')).not.toHaveAttribute('inert');
+});
+
+it('does not draw the sign-in form while the session check runs, then shows the portal for a signed-in user', async () => {
+  let answer!: (value: unknown) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answer = resolve; })));
+  render(<App />);
+  expect(screen.queryByLabelText('Staff ID')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+  // The frame of the sign-in page (brand panel and card) must not show either.
+  expect(document.querySelector('.auth-frame')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Staff portal' })).not.toBeInTheDocument();
+  expect(screen.getByText('Checking your session…')).toBeInTheDocument();
+  answer({ ok: true, status: 200, json: async () => ({ staffId: 'STAFF-000001', fullName: 'Fictional Administrator', passwordChangeRequired: false, administrativePermissions: [] }) });
+  await screen.findByRole('button', { name: 'Menu' });
+  expect(screen.queryByLabelText('Staff ID')).not.toBeInTheDocument();
+});
+
+it('shows the sign-in form once the session check says nobody is signed in', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
+  render(<App />);
+  expect(await screen.findByLabelText('Staff ID')).toBeInTheDocument();
+  expect(screen.queryByText('Checking your session…')).not.toBeInTheDocument();
 });

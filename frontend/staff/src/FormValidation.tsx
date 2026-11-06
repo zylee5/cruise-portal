@@ -22,6 +22,7 @@ const advice: FieldErrors = {
   temporaryPassword: 'Choose a temporary password of 15 characters or more.',
   newPassword: 'Choose a different password of 15 characters or more.',
   reason: 'Enter a reason of 500 characters or fewer, without line breaks.',
+  q: 'Enter 100 characters or fewer, without line breaks.',
   confirmPassword: 'Enter the same value as your new password.', duplicateJustification: 'Explain how you verified that this is a different person.',
 };
 
@@ -34,6 +35,10 @@ export function serverFieldErrors(error: unknown): FieldErrors {
   }
   if (error.code === 'DUPLICATE_IDENTITY') errors.documentNumber = 'This document is already associated with a staff identity. Check its type, country, and number.';
   return errors;
+}
+
+export function searchError(value: string): string | undefined {
+  return [...value.trim()].length > 100 || /\p{Cc}/u.test(value) ? advice.q : undefined;
 }
 
 export function passwordError(value: string): string | undefined {

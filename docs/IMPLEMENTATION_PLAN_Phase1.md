@@ -161,8 +161,8 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-06.3 — Find staff accounts
 
-- [ ] **Task complete**
-- **Result:** Administrators can search accounts by name or Staff ID, filter by status, and open an Attention view of expired temporary passwords and expiring documents.
+- [x] **Task complete**
+- **Result:** Administrators can search accounts by name or Staff ID, filter by status, and see which accounts have an expired temporary password or an expired or expiring document.
 - **Decision gate:** Approve the F-06 contract amendment for the list API.
 - **References:** PRD 15; F-06 contract.
 
