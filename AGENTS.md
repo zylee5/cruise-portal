@@ -40,8 +40,8 @@ Contract approval authorizes implementation only. Follow this sequence:
 5. Enable squash auto-merge when available. Required PR checks must pass before GitHub merges the pull request.
 6. Provide the PR link and an available GitHub Actions link. End the turn. Do not start another task in that turn, even if already authorized.
 
-GitHub CI runs on pull requests targeting `main`, after merges into `main`, and on manual dispatch.
-Do not poll or wait for PR checks, merge completion, or post-merge CI unless the developer requests it.
+GitHub CI runs on pull requests targeting `main` and on manual dispatch.
+Do not poll or wait for PR checks or merge completion unless the developer requests it.
 The developer will report CI errors. CI or merge completion is not a gate for the next authorized task.
 
 Never bypass required checks or branch protections. Obtain renewed task-completion approval for substantive corrections after approval.
