@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { staffApi, StaffApiError } from './staffApi';
 import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, passwordError, serverFieldErrors } from './FormValidation';
 import type { FieldErrors, FieldInfo, IdentityInput } from './FormValidation';
@@ -21,6 +22,23 @@ const emptyIdentity: Identity = { fullName: '', dateOfBirth: '', documentType: '
 const stateLabel = (state: string) => ({ PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived' }[state] ?? state);
 function StatusChip({ state }: { state: string }) {
   return <span className={`status-chip status-${state.toLowerCase()}`}>{stateLabel(state)}</span>;
+}
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const timeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const formatDate = (iso: string) => {
+  const [year, month, day] = iso.split('-').map(Number);
+  return dateFormat.format(new Date(Date.UTC(year, month - 1, day)));
+};
+const formatTime = (iso: string) => timeFormat.format(new Date(iso));
+const byName = (countries: Country[]) => [...countries].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+function MaskedValue({ value, label }: { value: string; label: string }) {
+  const [shown, setShown] = useState(false);
+  const characters = Array.from(value);
+  return <span className="masked-value">
+    {shown ? <span>{value}</span> : <span><span aria-hidden="true">•••• </span>{characters.length > 4
+      ? <><span className="sr-only">Hidden, ending in </span>{characters.slice(-4).join('')}</> : <span className="sr-only">Hidden</span>}</span>}
+    <button type="button" className="text-button" aria-label={`${shown ? 'Hide' : 'Show'} ${label}`} onClick={() => setShown(value => !value)}>{shown ? 'Hide' : 'Show'}</button>
+  </span>;
 }
 
 export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRequired: () => void }) {
@@ -69,7 +87,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       const page = await staffApi(`/accounts${before ? `?before=${encodeURIComponent(before)}` : ''}`);
       setItems(previous => before ? [...previous, ...page.items] : page.items);
       setCursor(page.nextCursor);
-      setCountries(page.countries);
+      setCountries(byName(page.countries));
       setShipDate(page.shipLocalDate);
     } catch (error) { fail(error); }
     finally { setLoading(false); }
@@ -106,7 +124,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       if (!active) return;
       setItems(page.items);
       setCursor(page.nextCursor);
-      setCountries(page.countries);
+      setCountries(byName(page.countries));
       setShipDate(page.shipLocalDate);
       setAccount(selected);
       if (route.view === 'edit') setIdentity(identityDrafts.current.get(route.staffId ?? '') ?? selected?.identity ?? emptyIdentity);
@@ -190,7 +208,7 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       const issue = passwordError(password);
       if (issue) invalid.temporaryPassword = issue;
     }
-    if (confirmation === 'reactivate' && !reviewed) invalid.accessReviewed = 'Confirm that you reviewed the permissions and assignments.';
+    if (confirmation === 'reactivate' && !reviewed) invalid.accessReviewed = 'Confirm that you reviewed this account\'s access.';
     setErrors(invalid);
     if (Object.keys(invalid).length) {
       setMessage('Check the highlighted fields.');
@@ -211,9 +229,9 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       const action = confirmation;
       if (window.location.hash !== submittedHash) return;
       await detail(account.staffId, true);
-      setSuccess(action === 'recovery' ? `Temporary password issued. Expires ${new Date(result.expiresAt).toLocaleString()}. All existing sessions ended.`
+      setSuccess(action === 'recovery' ? `Temporary password issued. Expires ${formatTime(result.expiresAt)}. All existing sessions ended.`
         : action === 'disable' ? 'Account disabled. All existing sessions ended.'
-          : result.expiresAt ? `Account reactivated with a temporary password. Expires ${new Date(result.expiresAt).toLocaleString()}. The staff member must set a permanent password at next sign-in.`
+          : result.expiresAt ? `Account reactivated with a temporary password. Expires ${formatTime(result.expiresAt)}. The staff member must set a permanent password at next sign-in.`
             : 'Account reactivated. The staff member must sign in again.');
       mutation.current = null;
     } catch (error) { fail(error); }
@@ -258,27 +276,47 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
   const formFields: FieldInfo = { ...identityFields, temporaryPassword: { id: confirmation === 'recovery' || confirmation === 'reactivate' ? 'recovery-password' : 'initial-password', label: 'Temporary password' },
     accessReviewed: { id: 'access-reviewed', label: 'Access review' } };
   const countryLabel = (code: string) => countries.find(country => country.code === code)?.name ?? code;
-  const heading = view === 'list' ? 'Staff accounts' : view === 'create' ? 'Create staff account' : view === 'edit' ? 'Edit identity'
-    : view === 'history' ? 'Identity history' : account?.name ?? 'Account details';
+  const name = account?.name;
+  const heading = view === 'list' ? 'Staff accounts' : view === 'create' ? 'Create staff account'
+    : view === 'edit' ? (name ? `Edit identity: ${name}` : 'Edit identity')
+      : view === 'history' ? (name ? `Identity history: ${name}` : 'Identity history') : name ?? 'Account details';
+  const expired = (date: string | null) => Boolean(date && shipDate && date < shipDate);
+  const expiration = (date: string | null): ReactNode => date
+    ? <>{formatDate(date)}{expired(date) && <> <span className="status-chip status-expired">Expired</span></>}</> : 'Does not expire';
+  const identityRows = (identity: Identity): [string, ReactNode][] => [['Full name', identity.fullName], ['Date of birth', formatDate(identity.dateOfBirth)],
+    ['Document type', documentLabel(identity.documentType)], ['Issuing country', countryLabel(identity.issuingCountry)],
+    ['Document number', <MaskedValue value={identity.documentNumber} label="document number" />], ['Expiration date', expiration(identity.expirationDate)]];
+  function cancelIdentity() {
+    identityDrafts.current.delete(view === 'create' ? 'create' : route.staffId ?? '');
+    navigate(view === 'create' ? 'list' : 'detail');
+  }
 
   const recoveryLabel = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
-  const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
+  const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password?' : 'Reset password?';
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
   const pendingLabel = confirmation === 'disable' ? 'Disabling account…' : confirmation === 'reactivate' ? 'Reactivating account…'
     : account?.state === 'PENDING_ACTIVATION' ? 'Replacing temporary password…' : 'Resetting password…';
   return <section aria-busy={loading || (pending && !confirmation)} className="account-workspace">
+    {view !== 'list' && <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
+      <li><a href="#/accounts">Staff accounts</a></li>
+      {view === 'create' ? <li><span aria-current="page">Create staff account</span></li> : <>
+        <li>{view === 'detail' ? <span aria-current="page">{name ?? route.staffId}</span> : <a href={`#/accounts/${route.staffId}`}>{name ?? route.staffId}</a>}</li>
+        {view !== 'detail' && <li><span aria-current="page">{view === 'edit' ? 'Edit identity' : 'Identity history'}</span></li>}
+      </>}
+    </ol></nav>}
     <div className="section-heading">
       <div className="task-heading"><h1 ref={title} tabIndex={-1}>{heading}</h1></div>
-      {view === 'list' ? <button className="compact" disabled={pending || loading} onClick={() => { navigate('create'); }}>Create account</button>
-        : <button className="secondary compact" disabled={pending} onClick={() => { navigate('list'); }}>Back to staff accounts</button>}
+      {view === 'list' && <button className="compact" disabled={pending || loading} onClick={() => { navigate('create'); }}>Create account</button>}
     </div>
     {!confirmation && <FormFeedback message={message} status={success || (pending ? 'Saving…' : undefined)} errors={errors} fields={formFields} summaryRef={feedback} />}
     {loading && <p role="status">Loading staff records…</p>}
     {view === 'list' && <>
-      {items.length === 0 && !loading ? <p>No staff accounts to display. Create an account to begin.</p> : <div className="table-scroll">
-        <table><caption className="sr-only">Staff accounts</caption><thead><tr><th scope="col">Staff ID</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Account</th></tr></thead>
-          <tbody>{items.map(item => <tr key={item.staffId}><th scope="row">{item.staffId}</th><td>{item.name}</td><td><StatusChip state={item.state} /></td>
-            <td><button className="secondary compact" disabled={loading} onClick={() => void detail(item.staffId)} aria-label={`View details for ${item.staffId}`}>View details</button></td></tr>)}</tbody></table>
+      {items.length === 0 ? !loading && <p>No staff accounts to display. Create an account to begin.</p> : <div className="table-scroll">
+        <table role="table" className="account-table"><caption className="sr-only">Staff accounts</caption>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Staff ID</th><th role="columnheader" scope="col">Name</th><th role="columnheader" scope="col">Status</th></tr></thead>
+          <tbody role="rowgroup">{items.map(item => <tr role="row" key={item.staffId}>
+            <th role="rowheader" scope="row"><a className="row-link" href={`#/accounts/${item.staffId}`}>{item.staffId}</a></th>
+            <td role="cell">{item.name}</td><td role="cell"><StatusChip state={item.state} /></td></tr>)}</tbody></table>
       </div>}
       {cursor && <button className="secondary compact" disabled={loading} onClick={() => { setLoading(true); void list(cursor); }}>Load more accounts</button>}
       {message && <button className="secondary compact" onClick={() => { setLoading(true); void list(); }}>Refresh accounts</button>}
@@ -293,26 +331,28 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
           <div><label htmlFor="document-number">Document number</label><input id="document-number" {...fieldAttributes('documentNumber', 'document-number', errors)} required autoComplete="off" maxLength={128} value={identity.documentNumber} onChange={event => changeIdentity({ ...identity, documentNumber: event.target.value })} /><FieldError field="documentNumber" id="document-number" errors={errors} /></div>
           <div><label htmlFor="expiration-date">Expiration date {identity.documentType === 'NATIONAL_ID' && '(if applicable)'}</label><input id="expiration-date" {...fieldAttributes('expirationDate', 'expiration-date', errors)} type="date" required={identity.documentType === 'PASSPORT'} value={identity.expirationDate ?? ''} onChange={event => changeIdentity({ ...identity, expirationDate: event.target.value || null })} /><FieldError field="expirationDate" id="expiration-date" errors={errors} /></div>
         </div>
-        {passportWarning() && <p className="notice" role="status">This passport is expired or expires within three months. You can still create or update this account.</p>}
+        {passportWarning() && identity.expirationDate && <p className="notice" role="status">{expired(identity.expirationDate)
+          ? `This passport expired on ${formatDate(identity.expirationDate)}.` : `This passport expires on ${formatDate(identity.expirationDate)}, within three months.`} You can still save this account.</p>}
       </fieldset>
       {view === 'create' && <fieldset disabled={pending}><legend>Initial access</legend>
         <p>The account stays pending until the staff member changes this temporary password. It expires after 24 hours.</p>
         <label htmlFor="initial-password">Temporary password</label><input id="initial-password" {...fieldAttributes('temporaryPassword', 'initial-password', errors, 'initial-password-rules')} required type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /><FieldError field="temporaryPassword" id="initial-password" errors={errors} />
-        <p id="initial-password-rules" className="hint">Use at least 15 characters. Share it securely with the staff member.</p>
+        <p id="initial-password-rules" className="hint">15 characters or more. Share it securely with the staff member.</p>
       </fieldset>}
       {duplicate && <fieldset disabled={pending}><legend>Possible duplicate</legend>
         <p>The name and date of birth match an existing identity. Verify that this is a different person before proceeding.</p>
         <label className="check-label"><input id="identity-verified" {...fieldAttributes('identityVerified', 'identity-verified', errors)} type="checkbox" required checked={verified} onChange={event => setVerified(event.target.checked)} />I verified this is a different person.</label><FieldError field="identityVerified" id="identity-verified" errors={errors} />
         <label htmlFor="duplicate-reason">Verification justification</label><textarea id="duplicate-reason" {...fieldAttributes('duplicateJustification', 'duplicate-reason', errors)} required maxLength={1000} value={justification} onChange={event => setJustification(event.target.value)} /><FieldError field="duplicateJustification" id="duplicate-reason" errors={errors} />
       </fieldset>}
-      <button className="compact" disabled={pending}>{pending ? 'Saving…' : view === 'create' ? 'Create account' : 'Save identity'}</button>
+      <div className="action-row form-actions">
+        <button className="compact" disabled={pending}>{pending ? 'Saving…' : view === 'create' ? 'Create account' : 'Save identity'}</button>
+        <button type="button" className="secondary compact" disabled={pending} onClick={cancelIdentity}>Cancel</button>
+      </div>
     </form>}
     {view === 'detail' && !loading && account && <>
       <div className="account-meta"><strong>{account.staffId}</strong><StatusChip state={account.state} /></div>
-      {account.identity ? <dl className="identity-details">{Object.entries({ 'Full name': account.identity.fullName, 'Date of birth': account.identity.dateOfBirth,
-        'Document type': documentLabel(account.identity.documentType), 'Issuing country': countryLabel(account.identity.issuingCountry),
-        'Document number': account.identity.documentNumber, 'Expiration date': account.identity.expirationDate ?? 'Does not expire' }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        : <p>Identity details are incomplete. Complete the local demo setup or add the identity details.</p>}
+      {account.identity ? <dl className="identity-details">{identityRows(account.identity).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        : <p>Identity details are missing. Use Edit identity to add them.</p>}
       <div className="action-row"><button className="secondary compact" disabled={pending} onClick={() => { navigate('edit'); }}>Edit identity</button>
         <button className="secondary compact" disabled={loading || pending} onClick={() => void readHistory()}>View identity history</button></div>
       <section className="access-review"><h2>Current access</h2>
@@ -325,8 +365,8 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
         {confirmation && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
           <p className="dialog-account"><strong>{account.name}</strong><span>{account.staffId}</span></p>
           <p id="account-action-description">{confirmation === 'reactivate'
-            ? 'Review access before reactivation. Permissions stay unchanged. The staff member must sign in again.'
-            : confirmation === 'disable' ? 'Access will be blocked and all active sessions for this account will end.'
+            ? 'Permissions don\'t change. Review them below, then reactivate.'
+            : confirmation === 'disable' ? `${account.name} will be signed out everywhere and can't sign in. You can reactivate the account later.`
               : account.state === 'PENDING_ACTIVATION'
                 ? 'Replace a lost or expired onboarding password. The previous temporary password will stop working and all existing sessions will end. The account remains pending activation until the staff member sets a permanent password.'
                 : 'This replaces the current password and ends all existing sessions. The staff member must use the temporary password and set a permanent password at next sign-in.'}</p>
@@ -343,15 +383,15 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
                   setReviewed(event.target.checked);
                   setErrors(previous => { const next = { ...previous }; delete next.accessReviewed; return next; });
                   setMessage('');
-                }} />I reviewed the permissions and assignments.</label>
+                }} />I reviewed this account's access.</label>
                 <FieldError field="accessReviewed" id="access-reviewed" errors={errors} />
                 <label className="check-label"><input type="checkbox" checked={resetPassword} onChange={event => {
                   setResetPassword(event.target.checked); setPassword(''); setErrors({}); setMessage('');
-                }} />Require a password reset</label>
+                }} />Also issue a new temporary password</label>
               </>}
               {(confirmation === 'recovery' || (confirmation === 'reactivate' && resetPassword)) && <><label htmlFor="recovery-password">Temporary password</label>
                 <input id="recovery-password" data-initial-focus={confirmation === 'recovery' ? '' : undefined} {...fieldAttributes('temporaryPassword', 'recovery-password', errors, 'recovery-password-rules')} required type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-                <FieldError field="temporaryPassword" id="recovery-password" errors={errors} /><p id="recovery-password-rules" className="hint">At least 15 characters. Expires after 24 hours.{confirmation === 'reactivate' && ' The staff member must set a permanent password at next sign-in.'}</p></>}
+                <FieldError field="temporaryPassword" id="recovery-password" errors={errors} /><p id="recovery-password-rules" className="hint">15 characters or more. Expires after 24 hours.{confirmation === 'reactivate' && ' The staff member must set a permanent password at next sign-in.'}</p></>}
             </fieldset>
             <div className="action-row dialog-actions">
               <button type="button" className="secondary compact" data-initial-focus={confirmation === 'disable' ? '' : undefined} disabled={pending} onClick={closeConfirmation}>Cancel</button>
@@ -362,14 +402,13 @@ export function StaffAccounts({ onAuthenticationRequired }: { onAuthenticationRe
       </section>
     </>}
     {view === 'history' && !loading && account && <><p><strong>{account.staffId}</strong></p>
-      {history.length === 0 && !loading && <p>No identity versions recorded.</p>}
+      {history.length === 0 && !loading && <p>History is not available.</p>}
       {history.map(version => <section className="history-version" key={version.id}><h2>Version {version.version}</h2>
         <dl className="history-meta"><div><dt>Changed by</dt><dd>{version.changedBy}</dd></div>
-          <div><dt>Recorded at</dt><dd><time dateTime={version.changedAt}>{new Date(version.changedAt).toLocaleString()}</time></dd></div></dl>
-        <dl className="identity-details"><div><dt>Full name</dt><dd>{version.identity.fullName}</dd></div><div><dt>Date of birth</dt><dd>{version.identity.dateOfBirth}</dd></div><div><dt>Document type</dt><dd>{documentLabel(version.identity.documentType)}</dd></div><div><dt>Issuing country</dt><dd>{countryLabel(version.identity.issuingCountry)}</dd></div><div><dt>Document number</dt><dd>{version.identity.documentNumber}</dd></div><div><dt>Expiration date</dt><dd>{version.identity.expirationDate ?? 'Does not expire'}</dd></div>
+          <div><dt>Recorded at</dt><dd><time dateTime={version.changedAt}>{formatTime(version.changedAt)}</time></dd></div></dl>
+        <dl className="identity-details">{identityRows(version.identity).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           {version.identity.duplicateJustification && <div><dt>Verification justification</dt><dd>{version.identity.duplicateJustification}</dd></div>}</dl></section>)}
       {historyCursor && <button className="secondary compact" disabled={loading} onClick={() => void readHistory(historyCursor)}>Load more history</button>}
-      <button className="secondary compact" onClick={() => navigate('detail')}>Back to account details</button>
     </>}
   </section>;
 }

@@ -11,6 +11,7 @@ export function PasswordChange({ onComplete }: { onComplete: () => void }) {
   const [temporaryPassword, setTemporary] = useState('');
   const [newPassword, setNew] = useState('');
   const [confirmPassword, setConfirm] = useState('');
+  const [visible, setVisible] = useState(false);
 
   function clearPasswords() {
     setTemporary('');
@@ -56,20 +57,22 @@ export function PasswordChange({ onComplete }: { onComplete: () => void }) {
     <FormFeedback message={message} status={pending ? 'Changing password…' : undefined} errors={errors} fields={passwordFields} summaryRef={feedback} />
     <p>Set your permanent password to continue. You will then sign in again.</p>
     <label htmlFor="temporary-password">Temporary password</label>
-    <input id="temporary-password" type="password" autoComplete="current-password" required value={temporaryPassword}
+    <input id="temporary-password" type={visible ? 'text' : 'password'} autoComplete="current-password" required value={temporaryPassword}
       {...fieldAttributes('temporaryPassword', 'temporary-password', errors)}
       onChange={event => setTemporary(event.target.value)} />
     <FieldError field="temporaryPassword" id="temporary-password" errors={errors} />
     <label htmlFor="new-password">New password</label>
-    <input id="new-password" type="password" autoComplete="new-password" required value={newPassword}
+    <input id="new-password" type={visible ? 'text' : 'password'} autoComplete="new-password" required value={newPassword}
       {...fieldAttributes('newPassword', 'new-password', errors, 'password-rules')} onChange={event => setNew(event.target.value)} />
     <FieldError field="newPassword" id="new-password" errors={errors} />
     <p id="password-rules" className="hint">Use at least 15 characters. Spaces are allowed. Choose a password different from your temporary password.</p>
     <label htmlFor="confirm-password">Confirm new password</label>
-    <input id="confirm-password" type="password" autoComplete="new-password" required value={confirmPassword}
+    <input id="confirm-password" type={visible ? 'text' : 'password'} autoComplete="new-password" required value={confirmPassword}
       {...fieldAttributes('confirmPassword', 'confirm-password', errors)}
       onChange={event => setConfirm(event.target.value)} />
     <FieldError field="confirmPassword" id="confirm-password" errors={errors} />
+    <button type="button" className="secondary compact show-passwords" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
+      {visible ? 'Hide passwords' : 'Show passwords'}</button>
     <button disabled={pending}>{pending ? 'Changing password…' : 'Change password'}</button>
   </form>;
 }

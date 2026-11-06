@@ -16,11 +16,11 @@ export const passwordFields: FieldInfo = {
   newPassword: { id: 'new-password', label: 'New password' }, confirmPassword: { id: 'confirm-password', label: 'Confirm new password' },
 };
 const advice: FieldErrors = {
-  fullName: 'Enter a full name with no more than 200 characters.', dateOfBirth: 'Enter a valid date of birth that is not in the future.',
+  fullName: 'Enter a full name of 200 characters or fewer.', dateOfBirth: 'Enter a date of birth that is not in the future.',
   documentType: 'Select a supported document type.', issuingCountry: 'Select the issuing country.',
-  documentNumber: 'Enter a document number with no more than 64 characters.', expirationDate: 'Enter a valid expiration date.',
-  temporaryPassword: 'Choose a temporary password with at least 15 characters.',
-  newPassword: 'Choose a different password with at least 15 characters.',
+  documentNumber: 'Enter a document number of 64 characters or fewer.', expirationDate: 'Enter a valid expiration date.',
+  temporaryPassword: 'Choose a temporary password of 15 characters or more.',
+  newPassword: 'Choose a different password of 15 characters or more.',
   confirmPassword: 'Enter the same value as your new password.', duplicateJustification: 'Explain how you verified that this is a different person.',
 };
 
@@ -36,18 +36,23 @@ export function serverFieldErrors(error: unknown): FieldErrors {
 }
 
 export function passwordError(value: string): string | undefined {
-  if ([...value].length < 15) return 'Use at least 15 characters.';
+  const length = [...value].length;
+  if (length === 0) return 'Use 15 or more characters.';
+  if (length < 15) return `This password has ${length} ${length === 1 ? 'character' : 'characters'}. Use 15 or more.`;
   if (new TextEncoder().encode(value).length > 256) return 'This password is too long. Try a shorter one.';
   return undefined;
 }
 
 export function identityErrors(identity: IdentityInput, today: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!identity.fullName.trim() || [...identity.fullName].length > 200) errors.fullName = advice.fullName;
-  if (!identity.dateOfBirth || identity.dateOfBirth > today) errors.dateOfBirth = advice.dateOfBirth;
+  if (!identity.fullName.trim()) errors.fullName = 'Enter the full name.';
+  else if ([...identity.fullName].length > 200) errors.fullName = 'Use 200 characters or fewer.';
+  if (!identity.dateOfBirth) errors.dateOfBirth = 'Enter the date of birth.';
+  else if (identity.dateOfBirth > today) errors.dateOfBirth = 'The date of birth cannot be in the future.';
   if (!identity.issuingCountry) errors.issuingCountry = advice.issuingCountry;
-  if (!identity.documentNumber.replace(/[\s-]/gu, '') || [...identity.documentNumber].length > 64) errors.documentNumber = advice.documentNumber;
-  if (identity.documentType === 'PASSPORT' && !identity.expirationDate) errors.expirationDate = advice.expirationDate;
+  if (!identity.documentNumber.replace(/[\s-]/gu, '')) errors.documentNumber = 'Enter the document number.';
+  else if ([...identity.documentNumber].length > 64) errors.documentNumber = 'Use 64 characters or fewer.';
+  if (identity.documentType === 'PASSPORT' && !identity.expirationDate) errors.expirationDate = 'Enter the passport expiration date.';
   return errors;
 }
 

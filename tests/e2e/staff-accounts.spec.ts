@@ -8,6 +8,9 @@ async function openNavigation(page: Page) {
     await expect(menu).toHaveAttribute('aria-expanded', 'true');
   }
 }
+async function backToAccount(page: Page) {
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').nth(1).click();
+}
 async function closeNavigation(page: Page) {
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
   if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'true') {
@@ -31,7 +34,7 @@ test('administrator creates an account and staff activate it before recovery and
   await page.getByLabel('Issuing country').selectOption('MY');
   await page.getByLabel('Document number', { exact: true }).fill(`TEST-${reference}`);
   await page.getByLabel('Expiration date', { exact: true }).fill('2020-01-01');
-  await expect(page.getByText('This passport is expired or expires within three months.')).toBeVisible();
+  await expect(page.getByText('This passport expired on 1 Jan 2020. You can still save this account.')).toBeVisible();
   await page.getByLabel('Temporary password', { exact: true }).fill('Fictional onboarding phrase 29');
   await page.screenshot({ path: `test-results/staff-create-${test.info().project.name}.png`, fullPage: true });
   const created = page.waitForResponse(response => response.url().endsWith('/accounts') && response.request().method() === 'POST');
@@ -46,11 +49,11 @@ test('administrator creates an account and staff activate it before recovery and
   await expect(page.getByText('No identity changes to save.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'View identity history', exact: true }).click();
   await expect(page.getByRole('heading', { name: /^Version \d+$/ })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Back to account details', exact: true }).click();
+  await backToAccount(page);
 
   await page.getByRole('button', { name: 'Replace temporary password', exact: true }).click();
-  const onboarding = page.getByRole('dialog', { name: 'Replace temporary password', exact: true });
-  await expect(onboarding.locator('#recovery-password-rules')).toHaveText('At least 15 characters. Expires after 24 hours.');
+  const onboarding = page.getByRole('dialog', { name: 'Replace temporary password?', exact: true });
+  await expect(onboarding.locator('#recovery-password-rules')).toHaveText('15 characters or more. Expires after 24 hours.');
   await expect(onboarding.getByText(/Replace a lost or expired onboarding password/)).toBeVisible();
   await expect(onboarding.getByLabel('Temporary password')).toBeFocused();
   await page.screenshot({ path: `test-results/dialog-onboarding-${test.info().project.name}.png` });
@@ -75,7 +78,7 @@ test('administrator creates an account and staff activate it before recovery and
     await expect(staff.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     await staff.getByLabel('Password', { exact: true }).fill('Fictional permanent phrase 68');
     await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(staff.getByText('You are signed in.', { exact: true })).toBeVisible();
+    await expect(staff.getByText('You are signed in.', { exact: false })).toBeVisible();
     await expect(staff.getByRole('heading', { name: 'Staff portal', exact: true })).toBeVisible();
     await openNavigation(staff);
     await expect(staff.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
@@ -97,11 +100,14 @@ test('administrator creates an account and staff activate it before recovery and
     await expect(page.getByText('Identity details saved.')).toBeVisible();
     await page.getByRole('button', { name: 'View identity history', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Version 2', exact: true })).toBeVisible();
+    await expect(page.getByText(`TEST-${reference}`, { exact: true })).toHaveCount(0);
+    const show = page.getByRole('button', { name: 'Show document number' });
+    while (await show.count() > 0) await show.first().click();
     await expect(page.getByText(`TEST-${reference}`, { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to account details', exact: true }).click();
+    await backToAccount(page);
     await page.getByRole('button', { name: 'Reset password', exact: true }).click();
-    const recovery = page.getByRole('dialog', { name: 'Reset password', exact: true });
-    await expect(recovery.locator('#recovery-password-rules')).toHaveText('At least 15 characters. Expires after 24 hours.');
+    const recovery = page.getByRole('dialog', { name: 'Reset password?', exact: true });
+    await expect(recovery.locator('#recovery-password-rules')).toHaveText('15 characters or more. Expires after 24 hours.');
     await expect(recovery.getByLabel('Temporary password')).toBeFocused();
     await page.screenshot({ path: `test-results/dialog-recovery-${test.info().project.name}.png` });
     await recovery.getByLabel('Temporary password').fill('Fictional recovery phrase 57');
@@ -124,22 +130,22 @@ test('administrator creates an account and staff activate it before recovery and
     await expect(reactivation.getByText('No administrative permissions')).toBeVisible();
     await reactivation.getByRole('button', { name: 'Reactivate account', exact: true }).click();
     await expect(reactivation.getByRole('alert')).toContainText('Access review');
-    await reactivation.getByLabel('I reviewed the permissions and assignments.').check();
+    await reactivation.getByLabel('I reviewed this account\'s access.').check();
     await expect(reactivation.getByRole('alert')).toHaveCount(0);
-    await expect(reactivation.getByLabel('Temporary password')).toHaveCount(0);
+    await expect(reactivation.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: `test-results/dialog-reactivate-${test.info().project.name}.png` });
-    await reactivation.getByLabel('Require a password reset').check();
-    await reactivation.getByLabel('Temporary password').fill('short');
+    await reactivation.getByLabel('Also issue a new temporary password').check();
+    await reactivation.getByLabel('Temporary password', { exact: true }).fill('short');
     await reactivation.getByRole('button', { name: 'Reactivate account', exact: true }).click();
-    await expect(reactivation.getByRole('alert')).toContainText('Use at least 15 characters.');
+    await expect(reactivation.getByRole('alert')).toContainText('This password has 5 characters. Use 15 or more.');
     await reactivation.getByRole('link', { name: /^Temporary password:/ }).click();
-    await expect(reactivation.getByLabel('Temporary password')).toBeFocused();
-    await reactivation.getByLabel('Require a password reset').uncheck();
-    await expect(reactivation.getByLabel('Temporary password')).toHaveCount(0);
+    await expect(reactivation.getByLabel('Temporary password', { exact: true })).toBeFocused();
+    await reactivation.getByLabel('Also issue a new temporary password').uncheck();
+    await expect(reactivation.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
     await expect(reactivation.getByRole('alert')).toHaveCount(0);
-    await reactivation.getByLabel('Require a password reset').check();
-    await expect(reactivation.getByLabel('Temporary password')).toHaveValue('');
-    await reactivation.getByLabel('Temporary password').fill('Fictional reactivation recovery phrase 75');
+    await reactivation.getByLabel('Also issue a new temporary password').check();
+    await expect(reactivation.getByLabel('Temporary password', { exact: true })).toHaveValue('');
+    await reactivation.getByLabel('Temporary password', { exact: true }).fill('Fictional reactivation recovery phrase 75');
     await page.screenshot({ path: `test-results/dialog-reactivate-reset-${test.info().project.name}.png` });
     await reactivation.getByRole('button', { name: 'Reactivate account', exact: true }).click();
     await expect(page.getByText('Account reactivated with a temporary password.', { exact: false })).toBeVisible();
@@ -156,6 +162,7 @@ test('administrator creates an account and staff activate it before recovery and
 });
 
 test('task heading, linked errors, readable access, and browser navigation stay consistent', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('https://staff:8443');
   await page.getByLabel('Staff ID', { exact: true }).fill('STAFF-000001');
   await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
@@ -169,6 +176,7 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Staff accounts' })).toHaveAttribute('aria-current', 'page');
   await closeNavigation(page);
+  await expect(page.getByRole('link', { name: 'STAFF-000001', exact: true })).toBeVisible();
   await page.screenshot({ path: `test-results/staff-list-${test.info().project.name}.png`, fullPage: true });
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await page.getByLabel('Full name', { exact: true }).waitFor();
@@ -186,8 +194,8 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await page.goForward();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create staff account');
   await expect(page.getByLabel('Full name', { exact: true })).toHaveValue('Fictional draft retained in memory');
-  await page.getByRole('button', { name: 'Back to staff accounts', exact: true }).click();
-  await page.getByRole('button', { name: 'View details for STAFF-000001' }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Staff accounts' }).click();
+  await page.getByRole('link', { name: 'STAFF-000001', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Administrative permissions' }).getByRole('listitem')).toHaveText(['View audit records', 'Manage staff accounts']);
   await expect(page.getByRole('heading', { name: 'Current access', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account controls', exact: true })).toBeVisible();
@@ -200,15 +208,15 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await expect(page.locator('.history-meta dd').first()).toHaveText('STAFF-000001');
   await expect(page.locator('.history-meta time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
   await page.screenshot({ path: `test-results/staff-history-${test.info().project.name}.png`, fullPage: true });
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history: Fictional Administrator');
   await expect(page.getByText('Passport', { exact: true })).toBeVisible();
   await expect(page.getByText('Malaysia', { exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fictional Administrator');
   await page.goForward();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history: Fictional Administrator');
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Identity history: Fictional Administrator');
   await expect(page.getByText('Passport', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -218,7 +226,7 @@ test('account dialogs contain focus, errors, and pending actions and clean up on
   await page.getByLabel('Staff ID', { exact: true }).fill('STAFF-000001');
   await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'View details for STAFF-000002' }).click();
+  await page.getByRole('link', { name: 'STAFF-000002', exact: true }).click();
   const disableTrigger = page.getByRole('button', { name: 'Disable account', exact: true });
   await disableTrigger.click();
   const disable = page.getByRole('dialog', { name: 'Disable account?', exact: true });
@@ -238,12 +246,12 @@ test('account dialogs contain focus, errors, and pending actions and clean up on
 
   const recoveryTrigger = page.getByRole('button', { name: 'Reset password', exact: true });
   await recoveryTrigger.click();
-  const recovery = page.getByRole('dialog', { name: 'Reset password', exact: true });
+  const recovery = page.getByRole('dialog', { name: 'Reset password?', exact: true });
   const password = recovery.getByLabel('Temporary password');
   await expect(password).toBeFocused();
   await password.fill('short');
   await recovery.getByRole('button', { name: 'Reset password', exact: true }).click();
-  await expect(recovery.getByRole('alert')).toContainText('Use at least 15 characters.');
+  await expect(recovery.getByRole('alert')).toContainText('This password has 5 characters. Use 15 or more.');
   await expect(recovery.getByRole('alert')).toBeFocused();
   await recovery.getByRole('link', { name: /^Temporary password:/ }).click();
   await expect(password).toBeFocused();
@@ -300,11 +308,14 @@ test('staff navigation opens as a keyboard-contained drawer on narrow screens', 
   await menu.click();
   const link = sidebar.getByRole('link', { name: 'Staff accounts' });
   const signOut = sidebar.getByRole('button', { name: 'Sign out', exact: true });
+  const close = sidebar.getByRole('button', { name: 'Close menu' });
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(link).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(link).toBeFocused();
+  await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(signOut).toBeFocused();
   await page.screenshot({ path: `test-results/staff-drawer-${test.info().project.name}.png` });
@@ -312,7 +323,13 @@ test('staff navigation opens as a keyboard-contained drawer on narrow screens', 
   await expect(menu).toBeFocused();
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(link).toBeHidden();
+  await menu.click();
+  await close.click();
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole('link', { name: 'STAFF-000001', exact: true })).toBeVisible();
+  await page.screenshot({ path: `test-results/staff-list-cards-${test.info().project.name}.png`, fullPage: true });
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(menu).toBeHidden();
   await expect(link).toBeVisible();

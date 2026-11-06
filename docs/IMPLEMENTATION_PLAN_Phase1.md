@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.5
+**Document version:** 1.6
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -120,6 +120,42 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Acceptance checks:** Existing F-05 and F-06 tests pass. Test changes are limited to sentence-case heading text, the new Sign out location, and opening the drawer at narrow widths. The application bundles all fonts locally. Status and error states do not use color alone. The drawer is keyboard-operable, contains focus while open, closes with Escape, and returns focus to the menu button. The npm dependency scan passes.
 - **Decision gate:** Approve the UI-01 amendments to the F-05 and F-06 contracts.
 - **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-06 contract](contracts/F-06-manual-staff-account-management.md); PRD 15.
+
+### UI-02 — Improve staff account wording and presentation
+
+- [x] **Task complete** — Developer approved on 6 November 2026. See [review record](reviews/UI-02.md).
+- **Result:** The F-06 screens give clearer messages and easier navigation. Account rules, APIs, and data do not change.
+- **Scope:** Developer-approved scope, 5 November 2026, from the UI-01 critique:
+  - Apply the approved copy changes. Split empty-field and too-long validation messages. Give the passport warning its actual case and date.
+  - Use one date format. Do not label times as ship time until the ship-local timezone decision is approved.
+  - Make the Staff ID the link to each account. Remove the repeated View details column. Below 640 px, show each account as a card.
+  - Add a breadcrumb, the staff name in Edit and History headings, Cancel on identity forms, and one back route to the account.
+  - Sort issuing countries by name. Show an Expired chip for expired documents. Mask document numbers, with a control to show them.
+  - Align the error summary with the form. Reduce the sidebar illustration on short screens. Add a Close button to the drawer. Add a show control to the password-change fields. Correct undersized text and targets.
+  - Change the backend messages for `INVALID_REQUEST`, `REVISION_CONFLICT`, and `REQUEST_ID_REUSED`. Status codes and error codes do not change.
+- **Acceptance checks:** Existing F-05 and F-06 behavior passes. Tests change only where approved wording, headings, controls, or navigation change. Masked values never appear in the page until the user shows them.
+- **References:** DESIGN.md; [F-06 contract](contracts/F-06-manual-staff-account-management.md); [UI-01 critique](reviews/UI-01.md).
+
+### F-06.1 — Generate temporary passwords and make account actions safer
+
+- [ ] **Task complete**
+- **Result:** The system generates each temporary password and shows it one time with a copy action. Administrators cannot disable or reset their own account. Reactivation and temporary-password issue become separate steps.
+- **Decision gate:** Approve the F-06 contract amendment. Check PRD 15.5 and 15.7 before drafting.
+- **References:** PRD 15.3, 15.5, 15.7; F-06 contract.
+
+### F-06.2 — Show account sign-in status and identity change history
+
+- [ ] **Task complete**
+- **Result:** The account detail shows sign-in status, created by and at, last sign-in, and last status change. Disabling requires a reason. Pending accounts show when the temporary password expired. Identity history shows the changed fields as a timeline.
+- **Decision gate:** Approve the F-06 contract amendment, including any migration and audit reads.
+- **References:** PRD 15.3, 15.8, 21; F-06 contract.
+
+### F-06.3 — Find staff accounts
+
+- [ ] **Task complete**
+- **Result:** Administrators can search accounts by name or Staff ID, filter by status, and open an Attention view of expired temporary passwords and expiring documents.
+- **Decision gate:** Approve the F-06 contract amendment for the list API.
+- **References:** PRD 15; F-06 contract.
 
 ### F-07 — Implement independent staff session controls
 

@@ -137,7 +137,7 @@ Errors contain `{code, message, requestId}`:
 
 | Status / code | Message |
 |---|---|
-| `400 INVALID_REQUEST` | Check the supplied information. |
+| `400 INVALID_REQUEST` | Some details aren't valid. Check the highlighted fields. (UI-02 wording, approved 5 November 2026) |
 | `401 INVALID_CREDENTIALS` | Sign-in failed. Check your Staff ID and password. |
 | `401 AUTHENTICATION_REQUIRED` | Sign in to continue. |
 | `403 ACCESS_DENIED` | You do not have access to this operation. |

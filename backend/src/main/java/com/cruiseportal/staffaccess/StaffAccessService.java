@@ -67,7 +67,7 @@ class StaffAccessService implements StaffAccess {
     }
     static Result error(int status, String code, UUID request) {
         String message = switch (code) {
-            case "INVALID_REQUEST" -> "Check the supplied information.";
+            case "INVALID_REQUEST" -> "Some details aren't valid. Check the highlighted fields.";
             case "INVALID_CREDENTIALS" -> "Sign-in failed. Check your Staff ID and password.";
             case "AUTHENTICATION_REQUIRED" -> "Sign in to continue.";
             case "ACCESS_DENIED" -> "You do not have access to this operation.";
@@ -76,11 +76,11 @@ class StaffAccessService implements StaffAccess {
             case "REQUEST_TOO_LARGE" -> "The request is too large.";
             case "LOGIN_RESTRICTED" -> "Sign-in is temporarily restricted. Try again later.";
             case "ACCOUNT_NOT_FOUND" -> "The staff account was not found.";
-            case "REVISION_CONFLICT" -> "The account changed. Refresh its details and try again.";
+            case "REVISION_CONFLICT" -> "Someone else changed this account. Reload the page to see the latest details.";
             case "DUPLICATE_IDENTITY" -> "This document matches an existing staff identity.";
             case "DUPLICATE_REVIEW_REQUIRED" -> "Verify that this is a different person and provide a justification.";
             case "INVALID_STATE_TRANSITION" -> "This account status change is not permitted.";
-            case "REQUEST_ID_REUSED" -> "Submit this changed request with a new request identifier.";
+            case "REQUEST_ID_REUSED" -> "This change was already submitted. Reload the account and try again.";
             case "PASSWORD_CHANGE_REQUIRED" -> "Change your temporary password to continue.";
             case "LAST_ACCOUNT_ADMINISTRATOR" -> "Keep at least one active account administrator.";
             default -> "The service is unavailable. Try again later.";
