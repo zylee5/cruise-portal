@@ -400,15 +400,22 @@ test('administrator finds accounts by name or Staff ID and sees attention reason
   await page.screenshot({ path: `test-results/staff-search-${test.info().project.name}.png`, fullPage: true });
 
   // A Staff ID search, a status that does not match, and a status that does.
+  // The page ignores Search while a search runs, so wait for each search to finish before the next one.
+  const searchAndWait = async () => {
+    const answered = page.waitForResponse(response => response.url().endsWith('/accounts/search') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await answered;
+    await expect(page.locator('section.account-workspace')).toHaveAttribute('aria-busy', 'false');
+  };
   await search.fill(staffId.toLowerCase());
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await searchAndWait();
   await expect(page.getByText('Showing 1 account.')).toBeVisible();
   await page.getByLabel('Status').selectOption('DISABLED');
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await searchAndWait();
   await expect(page.getByText('No staff accounts match.')).toBeVisible();
   await expect(page.getByRole('link', { name: staffId, exact: true })).toHaveCount(0);
   await page.getByLabel('Status').selectOption('PENDING_ACTIVATION');
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await searchAndWait();
   await expect(page.getByRole('link', { name: staffId, exact: true })).toBeVisible();
 
   // Filters stay when the administrator opens an account and comes back.
