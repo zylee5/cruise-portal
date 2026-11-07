@@ -13,6 +13,18 @@ Cruise Portal provides passenger services and selected crew operations for one s
 
 Identify the current **approved** document versions and **active phase** from document status and developer instructions; do not assume the highest version or phase number is authoritative. Ask if the applicable source is unclear. Read relevant sections as needed rather than duplicating them here.
 
+## Agent Responsibilities
+
+- Codex handles backend work only. It may read frontend code to inform backend design.
+  Codex must not create, modify, or delete frontend files or browser tests.
+- Claude Code handles frontend and application integration. Assign large backend changes to Codex by default.
+- Normal order: Claude frontend → Codex backend → Claude integration.
+  Claude may handle small backend adjustments during frontend or integration work.
+- Keep one task, branch, and report. Only one agent writes at a time.
+  Each agent records its changes and verification results under its name in the shared report.
+- Keep existing approval gates. Add no handoff documents or stage approvals.
+- Claude handles final verification, reporting, and delivery for combined tasks.
+
 ## Essential Guardrails
 
 - Do not invent missing business rules or treat examples or unfinished contracts as approved decisions.
