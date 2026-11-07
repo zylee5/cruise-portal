@@ -65,6 +65,7 @@ public class StaffFixtureLoader {
                     }
                     System.out.println((n==0 ? "Audit reader: " : "Ordinary staff: ") + created.getString(2));
                 }
+                loadVenues(db);
                 db.commit();
             } catch (Exception error) {
                 db.rollback();
@@ -72,6 +73,19 @@ public class StaffFixtureLoader {
             }
         }
     }
+    private static void loadVenues(java.sql.Connection db) throws java.sql.SQLException {
+        try (var statement = db.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO restaurant(name) VALUES ('Fictional Coral Dining'),('Fictional Harbor Grill')
+                    ON CONFLICT (name) DO NOTHING
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO activity_venue(name) VALUES ('Fictional Deck Studio'),('Fictional Ocean Lounge')
+                    ON CONFLICT (name) DO NOTHING
+                    """);
+        }
+    }
+
     private static void resetPassword(String staffId) throws Exception {
         try (var db = DriverManager.getConnection(System.getenv("SPRING_DATASOURCE_URL"),
                 System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
@@ -115,6 +129,7 @@ public class StaffFixtureLoader {
                         throw new IllegalArgumentException("Both demo accounts must exist");
                     }
                 }
+                loadVenues(db);
                 db.commit();
                 System.out.println("Completed local demo identities and designated administrator setup.");
             } catch (Exception failure) {

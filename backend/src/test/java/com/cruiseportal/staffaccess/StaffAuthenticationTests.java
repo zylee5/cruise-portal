@@ -328,7 +328,10 @@ class StaffAuthenticationTests {
     void allStaffRoutesHaveTheApprovedActivityClassification() {
         var renews = Set.of("POST /auth/password", "GET /accounts", "POST /accounts", "POST /accounts/search",
                 "GET /accounts/{staffId}", "GET /accounts/{staffId}/identity-history", "PUT /accounts/{staffId}/identity",
-                "POST /accounts/{staffId}/status", "POST /accounts/{staffId}/recovery", "GET /audit/events");
+                "POST /accounts/{staffId}/status", "POST /accounts/{staffId}/recovery", "GET /audit/events",
+                "GET /roles", "POST /roles", "POST /roles/{roleId}/preview", "PUT /roles/{roleId}", "POST /roles/{roleId}/delete",
+                "GET /accounts/{staffId}/assignments", "PUT /accounts/{staffId}/assignments", "PUT /accounts/{staffId}/assignments/{venueType}/{venueId}",
+                "GET /dining/restaurants", "GET /activity/venues");
         var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
         for (var route : StaffApiRoutes.ROUTES) {
             String name = route.method() + " " + route.path();

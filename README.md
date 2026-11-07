@@ -79,17 +79,20 @@ bash tests/local/load-staff-data.sh
 ```
 
 The loader privately prompts for two passwords you supply and prints the generated Staff IDs.
-It creates a designated account administrator/audit reader and an ordinary staff account with fictional identity details.
+It creates a designated administrator and an ordinary staff account with fictional identities.
+The administrator can read audit events and manage accounts, roles, and venue assignments.
+The loader also adds two fictional restaurants and two fictional activity venues.
 It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
 Use a printed Staff ID and its supplied password to sign in.
 
-For existing F-05 demo accounts, build the current `staff-loader` and run this explicit update with their original Staff IDs:
+For existing demo accounts, build the current `staff-loader` and run this explicit update with their original Staff IDs:
 
 ```sh
 bash tests/local/complete-staff-data.sh AUDIT_READER_STAFF_ID ORDINARY_STAFF_ID
 ```
 
-The command adds missing fictional identities and grants account management only to the selected audit reader.
+The command adds missing fictional identities and demo venues.
+It grants account, role, and venue assignment management to the selected audit reader.
 It preserves Staff IDs, credentials, existing permissions, and history. Repeating it does not replace completed identities.
 It does not run at application startup or through production migrations.
 

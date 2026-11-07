@@ -28,8 +28,11 @@ export function AuthFrame({ session, children }: {
 
 const focusable = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 
-export function StaffShell({ staffId, name, canManageAccounts, signingOut, onSignOut, children }: {
-  staffId: string; name: string | null; canManageAccounts: boolean; signingOut: boolean; onSignOut: () => void; children: ReactNode;
+export type StaffSection = 'accounts' | 'roles';
+
+export function StaffShell({ staffId, name, roleLabel, sections, active, signingOut, onSignOut, children }: {
+  staffId: string; name: string | null; roleLabel: string | null; sections: StaffSection[]; active: StaffSection | null;
+  signingOut: boolean; onSignOut: () => void; children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
@@ -79,12 +82,16 @@ export function StaffShell({ staffId, name, canManageAccounts, signingOut, onSig
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>Close</button>
       </div>
-      {canManageAccounts && <nav className="sidebar-nav" aria-label="Administration">
+      {sections.length > 0 && <nav className="sidebar-nav" aria-label="Administration">
         <p className="sidebar-group" aria-hidden="true">Administration</p>
-        <a className="nav-item" href="#/accounts" aria-current="page" onClick={() => { if (open) closeDrawer(); }}>
+        {sections.includes('accounts') && <a className="nav-item" href="#/accounts" aria-current={active === 'accounts' ? 'page' : undefined} onClick={() => { if (open) closeDrawer(); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
             <circle cx="9" cy="8" r="3.5" /><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a3.5 3.5 0 010 6" />
-          </svg>Staff accounts</a>
+          </svg>Staff accounts</a>}
+        {sections.includes('roles') && <a className="nav-item" href="#/roles" aria-current={active === 'roles' ? 'page' : undefined} onClick={() => { if (open) closeDrawer(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" />
+          </svg>Roles</a>}
       </nav>}
       <div className="sidebar-foot">
         <button type="button" className="sign-out" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
@@ -98,11 +105,13 @@ export function StaffShell({ staffId, name, canManageAccounts, signingOut, onSig
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>Menu</button>
-        <div className="user-area">
+        <div className="user-area" title={roleLabel ? `Staff ID: ${staffId}` : undefined}>
           {monogram && <span className="avatar" aria-hidden="true">{monogram}</span>}
           <span className="user-text">
             {name && <span className="user-name">{name}</span>}
-            <span className="user-id"><span className="sr-only">Staff ID: </span>{staffId}</span>
+            {roleLabel
+              ? <span className="user-id"><span className="sr-only">Role: </span>{roleLabel}<span className="sr-only">. Staff ID: {staffId}</span></span>
+              : <span className="user-id"><span className="sr-only">Staff ID: </span>{staffId}</span>}
           </span>
         </div>
       </header>

@@ -753,3 +753,159 @@ it('never says there are no accounts while a request for the list is still runni
   await screen.findByText('Fictional Administrator');
   expect(screen.queryByText(/No staff accounts to display/)).not.toBeInTheDocument();
 });
+
+it('shows venue roles in the reactivation review and a read-only list without assignment permission', async () => {
+  mockAccount({ state: 'DISABLED', assignments: [{ venueType: 'RESTAURANT', venueId: 'r-1', roleId: 'role-host', roleName: 'Restaurant host' }] });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  const section = await screen.findByRole('region', { name: 'Venue access' });
+  expect(within(section).getByText('Restaurant host')).toBeInTheDocument();
+  expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  expect(screen.queryByText('No venue assignments configured.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByRole('table', { name: 'Venue access' })).toHaveTextContent('Restaurant host');
+});
+
+it('reads the account again after a revision conflict on the account page, so the review shows current access', async () => {
+  let reads = 0;
+  vi.spyOn(api, 'staffApi').mockImplementation(async (path: string, method?: string) => {
+    if (method === 'POST') throw new api.StaffApiError('REVISION_CONFLICT', 'This account changed. Review it again.', 409);
+    if (path === '/accounts/STAFF-000002') {
+      reads += 1;
+      return { ...detailAccount, state: 'DISABLED', revision: reads, assignments: reads === 1 ? []
+        : [{ venueType: 'RESTAURANT', venueId: 'r-1', roleId: 'role-host', roleName: 'Restaurant host' }] };
+    }
+    return page;
+  });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Reactivate account' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('No venue roles.')).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByLabelText("I reviewed this account's access."));
+  fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Reactivate account')!);
+  expect(await within(dialog).findByText('This account changed. Review it again.')).toBeInTheDocument();
+  await waitFor(() => expect(reads).toBe(2));
+  expect(await within(dialog).findByRole('table', { name: 'Venue access' })).toHaveTextContent('Restaurant host');
+});
+
+// Decision 12: optional venue access during account creation.
+const venueRoles = { items: [
+  { id: 'role-host', venueType: 'RESTAURANT', name: 'Restaurant host', permissions: ['dining.reservations.access'], revision: 1, assignedStaffCount: 0, assignedVenueCount: 0 },
+  { id: 'role-coordinator', venueType: 'ACTIVITY_VENUE', name: 'Activity coordinator', permissions: ['activity.sessions.manage'], revision: 1, assignedStaffCount: 0, assignedVenueCount: 0 },
+] };
+const created = { staffId: 'STAFF-000002', state: 'PENDING_ACTIVATION', revision: 0, expiresAt: '2026-11-07T10:00:00Z', warnings: [], temporaryPassword: shownValue };
+function serveCreation(onWrite: (path: string, method: string, body: unknown) => unknown, roleList: () => unknown = () => venueRoles) {
+  return vi.spyOn(api, 'staffApi').mockImplementation(async (path: string, method = 'GET', body?: unknown) => {
+    if (method !== 'GET') {
+      const result = onWrite(path, method, body);
+      if (result instanceof Error) throw result;
+      return result;
+    }
+    if (path === '/roles') return roleList();
+    if (path === '/dining/restaurants') return { items: [{ id: 'r-1', name: 'Aurora Dining Room' }] };
+    if (path === '/activity/venues') return { items: [{ id: 'a-1', name: 'Lido Deck Pool' }] };
+    if (path === '/accounts/STAFF-000002/assignments') return { items: [], assignmentRevision: 0 };
+    if (path === '/accounts/STAFF-000002') return { ...detailAccount, state: 'PENDING_ACTIVATION' };
+    return page;
+  });
+}
+async function fillCreateForm(canManageAssignments = true) {
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" canManageAssignments={canManageAssignments} />);
+  await screen.findByText('Fictional Administrator');
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  await screen.findByLabelText('Full name');
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Fictional Crew' } });
+  fireEvent.change(screen.getByLabelText('Date of birth'), { target: { value: '1990-01-01' } });
+  fireEvent.change(screen.getByLabelText('Issuing country'), { target: { value: 'MY' } });
+  fireEvent.change(screen.getByLabelText('Document number'), { target: { value: 'FICTIONAL-42' } });
+  fireEvent.change(screen.getByLabelText('Expiration date'), { target: { value: '2030-01-01' } });
+}
+async function chooseRoles(choices: Record<string, string>) {
+  const toggle = screen.getByRole('button', { name: /Venue access \(optional\)/ });
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+  for (const [venue, role] of Object.entries(choices)) {
+    const select = await screen.findByLabelText(venue);
+    await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1));
+    fireEvent.change(select, { target: { value: role } });
+  }
+}
+
+it('shows no venue access section to an administrator who cannot manage assignments', async () => {
+  serveCreation(() => undefined);
+  await fillCreateForm(false);
+  expect(screen.queryByRole('button', { name: /Venue access \(optional\)/ })).not.toBeInTheDocument();
+});
+
+it('keeps the venue access section closed, counts the chosen venues, and saves them in one request after creation', async () => {
+  const request = serveCreation((path, method) => method === 'POST' ? created
+    : { items: [{ venueType: 'RESTAURANT', venueId: 'r-1', roleId: 'role-host', roleName: 'Restaurant host' }], assignmentRevision: 1 });
+  await fillCreateForm();
+  const toggle = screen.getByRole('button', { name: /Venue access \(optional\)/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(toggle).toHaveTextContent('No roles selected');
+  expect(screen.queryByLabelText('Aurora Dining Room')).not.toBeVisible();
+  await chooseRoles({ 'Aurora Dining Room': 'role-host' });
+  expect(screen.getByText(/You can also set venue access later on the staff member's account page/)).toBeInTheDocument();
+  expect(toggle).toHaveTextContent('1 venue selected');
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(await screen.findByText('Account STAFF-000002 created. Venue access set at 1 venue.')).toBeInTheDocument();
+  expect(screen.getByText(shownValue)).toBeInTheDocument();
+  expect(screen.queryByText('Next: set venue access')).not.toBeInTheDocument();
+  const writes = request.mock.calls.filter(call => call[1] && call[1] !== 'GET');
+  expect(writes.map(call => [call[0], call[1]])).toEqual([['/accounts', 'POST'], ['/accounts/STAFF-000002/assignments', 'PUT']]);
+  expect(writes[1][2]).toEqual({ expectedAssignmentRevision: 0, mutationId: expect.any(String),
+    assignments: [{ venueType: 'RESTAURANT', venueId: 'r-1', roleId: 'role-host' }] });
+});
+
+it('without chosen roles, sends no assignment request and shows the prompt only right after creation', async () => {
+  const request = serveCreation(() => created);
+  await fillCreateForm();
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(await screen.findByText('Account STAFF-000002 created.')).toBeInTheDocument();
+  expect(screen.getByText('Next: set venue access')).toBeInTheDocument();
+  expect(screen.getByText('This staff member has no venue roles yet.')).toBeInTheDocument();
+  expect(request.mock.calls.some(call => call[1] === 'PUT')).toBe(false);
+  const button = screen.getByRole('button', { name: 'Set venue access' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  expect(await screen.findByRole('dialog', { name: 'Edit venue access' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  window.location.hash = '#/accounts';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  window.location.hash = '#/accounts/STAFF-000002';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  await screen.findByRole('button', { name: 'Edit venue access' });
+  expect(screen.queryByText('Next: set venue access')).not.toBeInTheDocument();
+});
+
+it('after a failed creation, sends no assignment request and keeps the role choices', async () => {
+  const request = serveCreation(() => new Error('The service is unavailable. Try again later.'));
+  await fillCreateForm();
+  await chooseRoles({ 'Aurora Dining Room': 'role-host' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The service is unavailable.');
+  expect(request.mock.calls.filter(call => call[1] && call[1] !== 'GET').map(call => call[1])).toEqual(['POST']);
+  expect(screen.getByRole('button', { name: /Venue access \(optional\)/ })).toHaveTextContent('1 venue selected');
+  expect(screen.getByLabelText('Aurora Dining Room')).toHaveValue('role-host');
+});
+
+it('when the roles are not saved, says so, shows the prompt, and opens the editor with the valid choices kept', async () => {
+  let rolesRead = 0;
+  serveCreation((path, method) => method === 'POST' ? created : new api.StaffApiError('ROLE_NOT_FOUND', 'A selected role no longer exists.', 404),
+    () => { rolesRead += 1; return rolesRead === 1 ? venueRoles : { items: [venueRoles.items[1]] }; });
+  await fillCreateForm();
+  await chooseRoles({ 'Aurora Dining Room': 'role-host', 'Lido Deck Pool': 'role-coordinator' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(await screen.findByText('Account STAFF-000002 created.')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Venue access was not saved. A selected role no longer exists.');
+  expect(screen.getByText('Check the roles and save again.')).toBeInTheDocument();
+  const button = screen.getByRole('button', { name: 'Set venue access' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog', { name: 'Edit venue access' });
+  expect(within(dialog).getByLabelText('Lido Deck Pool')).toHaveValue('role-coordinator');
+  expect(within(dialog).getByLabelText('Aurora Dining Room')).toHaveValue('');
+  expect(within(dialog).getByText('1 change')).toBeInTheDocument();
+});
