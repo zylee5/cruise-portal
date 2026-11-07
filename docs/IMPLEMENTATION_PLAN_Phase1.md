@@ -176,7 +176,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-07 — Implement independent staff inactivity timers
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 7 November 2026. See [review record](reviews/F-07.md).
 - **Scope:** Developer approved this split and its documentation update on 6 November 2026. See the [approved scope review](reviews/F-07-scope.md).
 - **Result:** Each staff session expires after 30 minutes without a qualifying foreground action. An approved action restarts only that session's timer.
 - **Acceptance checks:** Test action renewal, expiry at exactly 30 minutes, and independent sessions. Background polling, background requests, and downloads do not restart the timer. An activity update cannot restore an expired or revoked session. Existing logout, account disabling, password reset, and authorization checks continue to work.

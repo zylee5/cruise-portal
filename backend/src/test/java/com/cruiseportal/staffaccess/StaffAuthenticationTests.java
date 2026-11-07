@@ -2,7 +2,9 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,6 +117,8 @@ class StaffAuthenticationTests {
         assertThat(call("POST", "/auth/logout", signed.cookie(), token(anonymous), Map.of()).status()).isEqualTo(403);
         assertThat(call("POST", "/auth/logout", signed.cookie(), token(fresh), Map.of()).status()).isEqualTo(204);
         assertThat(call("GET", "/auth/session", signed.cookie(), null, Map.of()).status()).isEqualTo(401);
+        assertThat(call("POST", "/accounts/search", signed.cookie(), token(fresh), Map.of()).status()).isEqualTo(401);
+        assertThat(sessionCount(signed.cookie())).isZero();
         assertThat(call("GET", "/auth/session", other.cookie(), null, Map.of()).status()).isEqualTo(200);
     }
     @Test
@@ -201,16 +205,21 @@ class StaffAuthenticationTests {
             assertThat(result.status()).isEqualTo(n == 5 ? 429 : 401);
         }
         var until = jdbc.queryForObject("SELECT restricted_until FROM staff_login_guard WHERE login_key=?", java.sql.Timestamp.class,id);
-        assertThat(login(id).status()).isEqualTo(429);
+        String timerSql = "SELECT last_access_time,expiry_time FROM spring_session WHERE session_id=?";
+        var timer = jdbc.queryForMap(timerSql, anonymous.cookie());
+        assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous), Map.of("staffId", id, "password", PASSWORD)).status())
+                .isEqualTo(429);
+        assertThat(jdbc.queryForMap(timerSql, anonymous.cookie())).isEqualTo(timer);
         assertThat(jdbc.queryForObject("SELECT restricted_until FROM staff_login_guard WHERE login_key=?",java.sql.Timestamp.class,id)).isEqualTo(until);
     }
     @Test
-    void permissionChangesTakeEffectAndReadsDoNotExtendSession() {
+    void permissionChangesTakeEffectAndAuditReadsExtendSession() {
         String id = account(true);
         var session = login(id);
-        var before = jdbc.queryForObject("SELECT last_access_time FROM spring_session WHERE session_id=?",Long.class,session.cookie());
+        setActivity(session.cookie(), databaseTime() - 60_000);
+        var before = activity(session.cookie());
         assertThat(call("GET","/audit/events",session.cookie(),null,Map.of("limit","1")).status()).isEqualTo(200);
-        assertThat(jdbc.queryForObject("SELECT last_access_time FROM spring_session WHERE session_id=?",Long.class,session.cookie())).isEqualTo(before);
+        assertThat(activity(session.cookie()).last()).isGreaterThan(before.last());
         jdbc.update("DELETE FROM staff_admin_permission WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)",id);
         assertThat(call("GET","/audit/events",session.cookie(),null,Map.of()).status()).isEqualTo(403);
         jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?",id);
@@ -249,7 +258,7 @@ class StaffAuthenticationTests {
         int events = jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class);
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_reject_event CHECK(request_id <> '" + rejected + "'::uuid)");
         try {
-            assertThatThrownBy(() -> service.execute("POST", "/auth/login", anonymous.cookie(),
+            assertThatThrownBy(() -> service.execute(StaffApiRoutes.find("POST", "/auth/login"), "/auth/login", anonymous.cookie(),
                     Map.of("staffId", id, "password", PASSWORD), rejected)).isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(call("GET", "/auth/session", anonymous.cookie(), null, Map.of()).status()).isEqualTo(401);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class)).isEqualTo(events);
@@ -286,7 +295,7 @@ class StaffAuthenticationTests {
         UUID request = UUID.randomUUID();
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_logout_failure CHECK(request_id <> '" + request + "'::uuid)");
         try {
-            assertThatThrownBy(() -> service.execute("POST", "/auth/logout", signed.cookie(), Map.of(), request))
+            assertThatThrownBy(() -> service.execute(StaffApiRoutes.find("POST", "/auth/logout"), "/auth/logout", signed.cookie(), Map.of(), request))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(call("GET", "/auth/session", signed.cookie(), null, Map.of()).status()).isEqualTo(200);
         } finally {
@@ -311,13 +320,194 @@ class StaffAuthenticationTests {
     @Test
     void foregroundDeadlineIsIndependentFromFrameworkAccessTime() {
         var signed = login(account(true));
-        long old = System.currentTimeMillis()-1800001;
+        setSessionTimeAttribute(signed.cookie(), "lastForegroundActionAt", databaseTime() - 1_800_001);
+        assertThat(call("GET", "/auth/session", signed.cookie(), null, Map.of()).status()).isEqualTo(401);
+    }
+
+    @Test
+    void allStaffRoutesHaveTheApprovedActivityClassification() {
+        var renews = Set.of("POST /auth/password", "GET /accounts", "POST /accounts", "POST /accounts/search",
+                "GET /accounts/{staffId}", "GET /accounts/{staffId}/identity-history", "PUT /accounts/{staffId}/identity",
+                "POST /accounts/{staffId}/status", "POST /accounts/{staffId}/recovery", "GET /audit/events");
+        var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
+        for (var route : StaffApiRoutes.ROUTES) {
+            String name = route.method() + " " + route.path();
+            assertThat(switch (route.activity()) {
+                case STARTS -> name.equals("POST /auth/login");
+                case RENEWS -> renews.contains(name);
+                case NONE -> inactive.contains(name);
+            }).as(name).isTrue();
+        }
+        assertThat(StaffApiRoutes.ROUTES).hasSize(1 + renews.size() + inactive.size());
+    }
+
+    @Test
+    void activityRenewsOnlyItsOwnSessionAndCleanupUsesTheNewDeadline() {
+        String id = account(true);
+        String active = login(id).cookie();
+        String idle = login(id).cookie();
+        var loginTimer = activity(active);
+        assertThat(loginTimer).isEqualTo(new Activity(loginTimer.last(), loginTimer.last(), loginTimer.last() + 1_800_000));
+        String observerId = account(false);
+        jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) "
+                + "SELECT id,'staff.accounts.manage' FROM staff_account WHERE staff_id=?", observerId);
+        String observer = login(observerId).cookie();
+        withFixedDatabaseClock(now -> {
+            setActivity(observer, now);
+            setActivity(active, now - 1_799_000);
+            setActivity(idle, now - 1_799_999);
+            jdbc.update("UPDATE spring_session SET creation_time=? WHERE session_id=?", now - 1_800_000, active);
+            var idleTimer = activity(idle);
+            assertThat(call("GET", "/audit/events", active, null, Map.of()).status()).isEqualTo(200);
+            assertThat(activity(active)).isEqualTo(new Activity(now, now, now + 1_800_000));
+            assertThat(activity(idle)).isEqualTo(idleTimer);
+            service.cleanup();
+            assertThat(call("GET", "/auth/session", idle, null, Map.of()).status()).isEqualTo(200);
+            String idleToken = token(csrf(idle));
+            setClock(now + 1);
+            var expired = call("POST", "/accounts/search", idle, idleToken, Map.of());
+            assertThat(expired.status()).isEqualTo(401);
+            assertThat(((Map<?, ?>) expired.body()).get("code")).isEqualTo("AUTHENTICATION_REQUIRED");
+            assertThat(call("GET", "/audit/events", idle, null, Map.of()).status()).isEqualTo(401);
+            assertThat(sessionCount(idle)).isZero();
+
+            setClock(now + 1_799_000);
+            assertThat(call("GET", "/auth/session", active, null, Map.of()).status()).isEqualTo(200);
+            assertThat(signedInNow(id, observer)).isTrue();
+            setClock(now + 1_800_000);
+            assertThat(signedInNow(id, observer)).isFalse();
+            assertThat(call("GET", "/auth/session", active, null, Map.of()).status()).isEqualTo(401);
+        });
+    }
+
+    @Test
+    void restrictedSessionExpiresAtTheEarlierDeadline() {
+        String id = account(false);
+        jdbc.update("UPDATE staff_credential SET kind='TEMPORARY',expires_at=clock_timestamp()+interval '1 hour' "
+                + "WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", id);
+        String earlierTemporaryDeadline = login(id).cookie();
+        String earlierInactivity = login(id).cookie();
+        String csrfToken = token(csrf(earlierTemporaryDeadline));
+        withFixedDatabaseClock(now -> {
+            setActivity(earlierTemporaryDeadline, now - 60_000);
+            setSessionTimeAttribute(earlierTemporaryDeadline, "temporaryDeadline", now + 1);
+            setActivity(earlierInactivity, now - 1_799_999);
+            var before = activity(earlierTemporaryDeadline);
+            var incorrect = call("POST", "/auth/password", earlierTemporaryDeadline, csrfToken,
+                    Map.of("temporaryPassword", "Wrong disposable password", "newPassword", "New disposable password 42",
+                            "confirmPassword", "New disposable password 42"));
+            assertThat(incorrect.status()).isEqualTo(401);
+            assertThat(activity(earlierTemporaryDeadline)).isEqualTo(before);
+            assertThat(call("POST", "/auth/password", earlierTemporaryDeadline, csrfToken, Map.of()).status()).isEqualTo(400);
+            assertThat(activity(earlierTemporaryDeadline)).isEqualTo(new Activity(now, now, now + 1_800_000));
+            assertThat(call("GET", "/auth/session", earlierInactivity, null, Map.of()).status()).isEqualTo(200);
+            setClock(now + 1);
+            assertThat(call("GET", "/auth/session", earlierTemporaryDeadline, null, Map.of()).status()).isEqualTo(401);
+            assertThat(call("GET", "/auth/session", earlierInactivity, null, Map.of()).status()).isEqualTo(401);
+        });
+    }
+
+    @Test
+    void committedRejectionsRenewButAutomaticRequestsAndCsrfFailuresDoNot() {
+        String id = account(true);
+        String cookie = login(id).cookie();
+        String csrfToken = token(csrf(cookie));
+        jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) "
+                + "SELECT id,'staff.accounts.manage' FROM staff_account WHERE staff_id=?", id);
+        setActivity(cookie, databaseTime() - 60_000);
+        var before = activity(cookie);
+        assertThat(call("GET", "/auth/session", cookie, null, Map.of()).status()).isEqualTo(200);
+        assertThat(token(csrf(cookie))).isEqualTo(csrfToken);
+        assertThat(call("GET", "/openapi", cookie, null, Map.of()).status()).isEqualTo(200);
+        assertThat(call("POST", "/auth/login", cookie, csrfToken, Map.of()).status()).isEqualTo(409);
+        assertThat(call("POST", "/auth/password", cookie, "invalid", Map.of()).status()).isEqualTo(403);
+        assertThat(call("POST", "/auth/password", cookie, csrfToken, Map.of("newPassword", "x".repeat(8193))).status()).isEqualTo(413);
+        assertThat(activity(cookie)).isEqualTo(before);
+
+        assertThat(call("GET", "/audit/events", cookie, null, Map.of("limit", "0")).status()).isEqualTo(400);
+        assertThat(activity(cookie).last()).isGreaterThan(before.last());
+        setActivity(cookie, before.last());
+        assertThat(call("GET", "/accounts/STAFF-9223372036854775807", cookie, null, Map.of()).status()).isEqualTo(404);
+        assertThat(activity(cookie).last()).isGreaterThan(before.last());
+        setActivity(cookie, before.last());
+        assertThat(call("POST", "/auth/password", cookie, csrfToken, Map.of()).status()).isEqualTo(409);
+        assertThat(activity(cookie).last()).isGreaterThan(before.last());
+        setActivity(cookie, before.last());
+        jdbc.update("DELETE FROM staff_admin_permission WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", id);
+        assertThat(call("GET", "/audit/events", cookie, null, Map.of()).status()).isEqualTo(403);
+        assertThat(activity(cookie).last()).isGreaterThan(before.last());
+    }
+
+    @Test
+    void rolledBackActionCannotRenewSession() {
+        String id = account(true);
+        String cookie = login(id).cookie();
+        setActivity(cookie, databaseTime() - 60_000);
+        var before = activity(cookie);
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status -> {
+            assertThat(call("GET", "/audit/events", cookie, null, Map.of()).status()).isEqualTo(200);
+            assertThat(activity(cookie).last()).isGreaterThan(before.last());
+            status.setRollbackOnly();
+        });
+        assertThat(activity(cookie)).isEqualTo(before);
+
+        jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT f07_audit_failure "
+                + "CHECK(action <> 'AUDIT_READ' OR actor_staff_id <> '" + id + "') NOT VALID");
+        try {
+            assertThat(call("GET", "/audit/events", cookie, null, Map.of()).status()).isEqualTo(503);
+            assertThat(activity(cookie)).isEqualTo(before);
+        } finally {
+            jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT f07_audit_failure");
+        }
+    }
+
+    private record Activity(long last, long accessed, long expiry) {}
+
+    private boolean signedInNow(String id, String observer) {
+        var detail = call("GET", "/accounts/" + id, observer, null, Map.of());
+        assertThat(detail.status()).isEqualTo(200);
+        return (boolean) ((Map<?, ?>) detail.body()).get("signedInNow");
+    }
+    private Activity activity(String cookie) {
+        return jdbc.queryForObject("""
+                SELECT convert_from(a.attribute_bytes, 'UTF8')::jsonb->>'long' AS last, s.last_access_time, s.expiry_time
+                FROM spring_session s JOIN spring_session_attributes a ON a.session_primary_id = s.primary_id
+                WHERE s.session_id = ? AND a.attribute_name = 'lastForegroundActionAt'
+                """, (row, index) -> new Activity(row.getLong("last"), row.getLong("last_access_time"), row.getLong("expiry_time")), cookie);
+    }
+    private int sessionCount(String cookie) {
+        return jdbc.queryForObject("SELECT count(*) FROM spring_session WHERE session_id=?", Integer.class, cookie);
+    }
+    private void setActivity(String cookie, long last) {
+        setSessionTimeAttribute(cookie, "lastForegroundActionAt", last);
+        jdbc.update("UPDATE spring_session SET last_access_time=?,expiry_time=? WHERE session_id=?", last, last + 1_800_000, cookie);
+    }
+    private void setSessionTimeAttribute(String cookie, String attribute, long time) {
         jdbc.update("""
                 UPDATE spring_session_attributes SET attribute_bytes=convert_to(?, 'UTF8')
-                WHERE attribute_name='lastForegroundActionAt' AND session_primary_id=
+                WHERE attribute_name=? AND session_primary_id=
                 (SELECT primary_id FROM spring_session WHERE session_id=?)
-                """, "{\"long\":" + old + "}", signed.cookie());
-        assertThat(call("GET", "/auth/session", signed.cookie(), null, Map.of()).status()).isEqualTo(401);
+                """, "{\"long\":" + time + "}", attribute, cookie);
+    }
+    private long databaseTime() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant().toEpochMilli();
+    }
+    private void withFixedDatabaseClock(java.util.function.LongConsumer test) {
+        long now = databaseTime();
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("CREATE SCHEMA f07_test");
+            jdbc.execute("""
+                    CREATE FUNCTION f07_test.clock_timestamp() RETURNS timestamptz LANGUAGE sql
+                    AS 'SELECT current_setting(''f07_test.clock'')::timestamptz'
+                    """);
+            jdbc.execute("SET LOCAL search_path = f07_test, pg_catalog, public");
+            setClock(now);
+            test.accept(now);
+        });
+    }
+    private void setClock(long time) {
+        jdbc.queryForObject("SELECT set_config('f07_test.clock', ?, true)", String.class, Instant.ofEpochMilli(time).toString());
     }
 
     @Test

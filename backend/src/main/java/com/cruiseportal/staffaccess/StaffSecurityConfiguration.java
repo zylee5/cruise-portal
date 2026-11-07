@@ -32,7 +32,16 @@ class StaffSecurityConfiguration {
     JdbcIndexedSessionRepository staffSessions(JdbcTemplate jdbc, PlatformTransactionManager manager) {
         var repository = new JdbcIndexedSessionRepository(jdbc, new TransactionTemplate(manager));
         repository.setFlushMode(FlushMode.ON_SAVE);
-        repository.setDefaultMaxInactiveInterval(java.time.Duration.ofMinutes(30));
+        repository.setDefaultMaxInactiveInterval(StaffAccessService.INACTIVITY_LIMIT);
+        repository.setCleanupCron("-");
+        // The service checks expiry with the database clock while holding the session lock.
+        // Suppress the repository's JVM-clock check on load. The service restores the interval before any save.
+        repository.setGetSessionQuery("""
+                SELECT s.primary_id, s.session_id, s.creation_time, s.last_access_time,
+                       -1 AS max_inactive_interval, a.attribute_name, a.attribute_bytes
+                FROM %TABLE_NAME% s LEFT JOIN %TABLE_NAME%_ATTRIBUTES a ON s.primary_id = a.session_primary_id
+                WHERE s.session_id = ?
+                """);
         repository.setIndexResolver(session -> {
             String id = ((org.springframework.session.Session) session).getAttribute("staffAccountId");
             return id == null ? java.util.Map.of() : java.util.Map.of(
