@@ -8,6 +8,7 @@
 The developer authorized the local Swagger UI addition and Spring Security CSRF validation on 4 November 2026.
 Task completion approval remains separate under the implementation plan.
 **Amendment:** [UI-01](../IMPLEMENTATION_PLAN_Phase1.md#ui-01--apply-the-bridge-at-dusk-design-to-the-staff-portal) user-area amendment. The developer approved it and authorized implementation on 5 November 2026.
+**Amendment:** [F-07](F-07-staff-sessions.md) qualifying foreground actions. `GET /audit/events` now restarts the inactivity timer. `GET /auth/session` still does not. The developer approved it on 7 November 2026.
 
 ## 1. Scope
 

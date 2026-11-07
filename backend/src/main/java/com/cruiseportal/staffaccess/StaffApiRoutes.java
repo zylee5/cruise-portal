@@ -6,29 +6,39 @@ import java.util.Map;
 
 /** Route catalog shared by dispatch validation and generated OpenAPI. */
 final class StaffApiRoutes {
-    record Route(String method, String path, String summary) {}
+    enum Activity { NONE, STARTS, RENEWS }
+    record Route(String method, String path, String summary, Activity activity) {
+        Route {
+            java.util.Objects.requireNonNull(activity);
+        }
+    }
     static final List<Route> ROUTES = List.of(
-            new Route("GET", "/auth/csrf", "Get a session-backed CSRF token"),
-            new Route("POST", "/auth/login", "Authenticate staff"),
-            new Route("GET", "/auth/session", "Get current staff identity"),
-            new Route("POST", "/auth/logout", "Revoke the current session"),
-            new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions"),
-            new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission"),
-            new Route("POST", "/accounts", "Create a pending staff account"),
-            new Route("POST", "/accounts/search", "Search and filter staff accounts without placing names in URLs"),
-            new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access"),
-            new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history"),
-            new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version"),
-            new Route("POST", "/accounts/{staffId}/status", "Disable or reactivate an account"),
-            new Route("POST", "/accounts/{staffId}/recovery", "Issue a 24-hour temporary recovery password"),
-            new Route("GET", "/audit/events", "Read audit events with audit.read permission"));
-    static boolean matches(String method, String path) {
-        return ROUTES.stream().anyMatch(route -> route.method().equals(method)
-                && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")));
+            new Route("GET", "/auth/csrf", "Get a session-backed CSRF token", Activity.NONE),
+            new Route("POST", "/auth/login", "Authenticate staff", Activity.STARTS),
+            new Route("GET", "/auth/session", "Get current staff identity", Activity.NONE),
+            new Route("POST", "/auth/logout", "Revoke the current session", Activity.NONE),
+            new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions", Activity.RENEWS),
+            new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission", Activity.RENEWS),
+            new Route("POST", "/accounts", "Create a pending staff account", Activity.RENEWS),
+            new Route("POST", "/accounts/search", "Search and filter staff accounts without placing names in URLs", Activity.RENEWS),
+            new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access", Activity.RENEWS),
+            new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history", Activity.RENEWS),
+            new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version", Activity.RENEWS),
+            new Route("POST", "/accounts/{staffId}/status", "Disable or reactivate an account", Activity.RENEWS),
+            new Route("POST", "/accounts/{staffId}/recovery", "Issue a 24-hour temporary recovery password", Activity.RENEWS),
+            new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),
+            new Route("GET", "/openapi", "Read the staff API description", Activity.NONE));
+    static Route find(String method, String path) {
+        return ROUTES.stream().filter(route -> route.method().equals(method)
+                && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")))
+                .findFirst().orElse(null);
     }
     static Map<String, Object> openApi() {
         var paths = new LinkedHashMap<String, Object>();
         for (Route route : ROUTES) {
+            if (route.path().equals("/openapi")) {
+                continue;
+            }
             var operation = new LinkedHashMap<String, Object>();
             operation.put("summary", route.summary());
             operation.put("responses", Map.of(route.path().equals("/auth/logout") || route.path().equals("/auth/password") ? "204"

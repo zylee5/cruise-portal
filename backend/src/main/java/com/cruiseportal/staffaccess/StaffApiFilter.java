@@ -19,6 +19,7 @@ class StaffApiFilter extends OncePerRequestFilter {
     static final String RESULT = StaffApiFilter.class.getName() + ".result";
     private static final String INPUT = StaffApiFilter.class.getName() + ".input";
     private static final String REQUEST_ID = StaffApiFilter.class.getName() + ".requestId";
+    private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
     private final ObjectMapper mapper;
     private final org.springframework.transaction.support.TransactionTemplate transaction;
     StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager) {
@@ -43,14 +44,16 @@ class StaffApiFilter extends OncePerRequestFilter {
                 result = service.error(403, "ACCESS_DENIED", id);
             } else {
                 String path = request.getRequestURI().substring(prefix.length());
-                if (request.getMethod().equals("GET") && path.equals("/openapi")) {
-                    write(response, new StaffAccessService.Result(200, StaffApiRoutes.openApi(), null, null));
-                    return;
-                }
-                if (!StaffApiRoutes.matches(request.getMethod(), path)) {
+                var route = StaffApiRoutes.find(request.getMethod(), path);
+                if (route == null) {
                     write(response, service.error(400, "INVALID_REQUEST", id));
                     return;
                 }
+                if (route.path().equals("/openapi")) {
+                    write(response, new StaffAccessService.Result(200, StaffApiRoutes.openApi(), null, null));
+                    return;
+                }
+                request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
                 if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
                     byte[] body = request.getInputStream().readNBytes(8193);
@@ -116,7 +119,13 @@ class StaffApiFilter extends OncePerRequestFilter {
         write(response, result);
     }
     void csrfDenied(HttpServletRequest request) {
-        request.setAttribute(RESULT, service.error(403, "CSRF_INVALID", (UUID) request.getAttribute(REQUEST_ID)));
+        UUID id = (UUID) request.getAttribute(REQUEST_ID);
+        var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
+        boolean ended = route != null && route.activity() == StaffApiRoutes.Activity.RENEWS
+                && StaffCsrfTokenRepository.cookie(request) != null
+                && request.getAttribute(StaffCsrfTokenRepository.COOKIE) == null;
+        request.setAttribute(RESULT, ended ? service.error(401, "AUTHENTICATION_REQUIRED", id)
+                : service.error(403, "CSRF_INVALID", id));
     }
     @SuppressWarnings("unchecked")
     void dispatch(HttpServletRequest request) {
@@ -130,7 +139,8 @@ class StaffApiFilter extends OncePerRequestFilter {
             String cookie = (String) request.getAttribute(StaffCsrfTokenRepository.COOKIE);
             result = new StaffAccessService.Result(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
         } else {
-            result = service.execute(request.getMethod(), path, StaffCsrfTokenRepository.cookie(request),
+            result = service.execute((StaffApiRoutes.Route) request.getAttribute(ROUTE), path,
+                    StaffCsrfTokenRepository.cookie(request),
                     (Map<String, String>) request.getAttribute(INPUT), id);
         }
         request.setAttribute(RESULT, result);

@@ -8,6 +8,7 @@ import com.cruiseportal.staffaccess.api.StaffActor;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -27,10 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class StaffAccessService implements StaffAccess {
     record Result(int status, Object body, String cookie, Long retry) {}
+    static final Duration INACTIVITY_LIMIT = Duration.ofMinutes(30);
     private final JdbcTemplate jdbc;
     private final AuditTrail audit;
     private final org.springframework.session.SessionRepository<org.springframework.session.Session> sessions;
-    private final JdbcIndexedSessionRepository repository;
     private final Argon2PasswordEncoder encoder;
     private final TransactionTemplate transaction;
     private final String dummy;
@@ -43,7 +44,6 @@ class StaffAccessService implements StaffAccess {
             StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.audit = audit;
-        this.repository = sessions;
         this.sessions = (org.springframework.session.SessionRepository<org.springframework.session.Session>) (Object) sessions;
         this.encoder = encoder;
         this.transaction = new TransactionTemplate(manager);
@@ -136,24 +136,35 @@ class StaffAccessService implements StaffAccess {
                 }));
     }
     org.springframework.session.Session session(String cookie) {
-        if (cookie != null) {
-            jdbc.queryForList("SELECT primary_id FROM spring_session WHERE session_id=? FOR UPDATE", cookie);
+        if (cookie == null) {
+            return null;
         }
-        var session = cookie == null ? null : sessions.findById(cookie);
-        boolean expired = session != null && session.getAttribute("lastForegroundActionAt") instanceof Long last
-                && Instant.now().toEpochMilli() - last >= 1800000;
-        if (session != null && session.getAttribute("staffAccountId") != null) {
+        var expiry = jdbc.queryForList("SELECT expiry_time FROM spring_session WHERE session_id=? FOR UPDATE", Long.class, cookie);
+        if (expiry.isEmpty()) {
+            return null;
+        }
+        long checkedAt = now().toEpochMilli();
+        if (checkedAt >= expiry.getFirst()) {
+            sessions.deleteById(cookie);
+            return null;
+        }
+        var session = sessions.findById(cookie);
+        boolean expired = false;
+        if (session.getAttribute("staffAccountId") != null) {
+            Long last = session.getAttribute("lastForegroundActionAt");
             String mode = session.getAttribute("credentialMode");
-            expired |= !java.util.Set.of("PERMANENT", "TEMPORARY").contains(mode == null ? "" : mode);
+            expired = last == null || checkedAt - last >= INACTIVITY_LIMIT.toMillis()
+                    || !java.util.Set.of("PERMANENT", "TEMPORARY").contains(mode == null ? "" : mode);
             if ("TEMPORARY".equals(mode)) {
                 Long deadline = session.getAttribute("temporaryDeadline");
-                expired |= deadline == null || now().toEpochMilli() >= deadline;
+                expired |= deadline == null || checkedAt >= deadline;
             }
         }
         if (expired) {
             sessions.deleteById(cookie);
-            session = null;
+            return null;
         }
+        session.setMaxInactiveInterval(INACTIVITY_LIMIT);
         return session;
     }
     org.springframework.session.Session saveCsrf(String cookie, String token) {
@@ -165,11 +176,37 @@ class StaffAccessService implements StaffAccess {
         sessions.save(session);
         return session;
     }
-    Result execute(String method, String path, String cookie, Map<String, String> input, UUID request) {
+    Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request) {
         return transaction.execute(status -> {
             lock();
-            return handle(method, path, cookie, input, request);
+            var session = session(cookie);
+            var actor = session == null ? null : actor(session.getAttribute("staffAccountId"));
+            boolean temporary = session != null && "TEMPORARY".equals(session.getAttribute("credentialMode"));
+            if (temporary && session.getAttribute("staffAccountId") instanceof String id) {
+                var rows = jdbc.queryForList("SELECT a.id,a.staff_id FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id "
+                        + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
+                actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
+            }
+            var result = handle(route.method(), path, session, actor, temporary, input, request);
+            if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result)
+                    && jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId())) {
+                renewActivity(session);
+            }
+            return result;
         });
+    }
+    private static boolean renewsActivity(Result result) {
+        return switch (result.status()) {
+            // Dispatch runs only after CSRF validation.
+            case 401, 413, 429, 503 -> false;
+            default -> true;
+        };
+    }
+    private void renewActivity(org.springframework.session.Session session) {
+        Instant actionTime = now();
+        session.setAttribute("lastForegroundActionAt", actionTime.toEpochMilli());
+        session.setLastAccessedTime(actionTime);
+        sessions.save(session);
     }
     void lock() {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(6006,1)");
@@ -177,15 +214,8 @@ class StaffAccessService implements StaffAccess {
     private Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
-    private Result handle(String method, String path, String cookie, Map<String, String> input, UUID request) {
-        var session = session(cookie);
-        var actor = session == null ? null : actor(session.getAttribute("staffAccountId"));
-        boolean temporary = session != null && "TEMPORARY".equals(session.getAttribute("credentialMode"));
-        if (temporary && session.getAttribute("staffAccountId") instanceof String id) {
-            var rows = jdbc.queryForList("SELECT a.id,a.staff_id FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id "
-                    + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
-            actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
-        }
+    private Result handle(String method, String path, org.springframework.session.Session session,
+            StaffActor actor, boolean temporary, Map<String, String> input, UUID request) {
         if (actor != null && !temporary) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(actor, null, java.util.List.of()));
@@ -243,14 +273,13 @@ class StaffAccessService implements StaffAccess {
             session.changeSessionId();
             session.setAttribute("csrfToken", token());
             session.setAttribute("staffAccountId", credential.get("id").toString());
-            session.setAttribute("lastForegroundActionAt", now.toEpochMilli());
             session.setAttribute("credentialMode", usableTemporary ? "TEMPORARY" : "PERMANENT");
             if (usableTemporary) {
                 session.setAttribute("temporaryDeadline", ((Timestamp) credential.get("expires_at")).toInstant().toEpochMilli());
             } else {
                 session.removeAttribute("temporaryDeadline");
             }
-            sessions.save(session);
+            renewActivity(session);
             event("STAFF_LOGIN", "SUCCESS", new StaffActor((UUID) credential.get("id"), id), id, request);
             return new Result(200, usableTemporary ? Map.of("staffId", id, "passwordChangeRequired", true)
                     : permanentSession((UUID) credential.get("id"), id), session.getId(), null);
@@ -359,6 +388,6 @@ class StaffAccessService implements StaffAccess {
                         """, key);
             });
         }
-        repository.cleanUpExpiredSessions();
+        jdbc.update("DELETE FROM spring_session WHERE expiry_time <= ?", now().toEpochMilli());
     }
 }

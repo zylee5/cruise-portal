@@ -249,7 +249,7 @@ class StaffAccountManagement {
                 : state.equals("ACTIVE") ? "CAN_SIGN_IN" : "BLOCKED";
         body.put("signInStatus", signIn);
         body.put("signedInNow", jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE principal_name=? "
-                + "AND expiry_time > (extract(epoch FROM clock_timestamp())*1000)::bigint)", Boolean.class, id.toString()));
+                + "AND expiry_time > floor(extract(epoch FROM clock_timestamp())*1000)::bigint)", Boolean.class, id.toString()));
         body.put("temporaryPasswordExpiresAt", temporary ? ((Timestamp) credentials.getFirst().get("expires_at")).toInstant() : null);
         body.put("createdAt", ((Timestamp) account.get("created_at")).toInstant());
         body.put("createdBy", audit.latest("STAFF_ACCOUNT_CREATE", staffId, "SUCCESS").map(event -> event.entry().actorStaffId()).orElse(null));
