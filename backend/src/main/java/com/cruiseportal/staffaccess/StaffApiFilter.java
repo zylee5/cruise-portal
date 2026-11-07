@@ -1,11 +1,14 @@
 package com.cruiseportal.staffaccess;
 
+import com.cruiseportal.staffaccess.api.StaffVenueDirectory;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,10 +24,13 @@ class StaffApiFilter extends OncePerRequestFilter {
     private static final String REQUEST_ID = StaffApiFilter.class.getName() + ".requestId";
     private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
     private final ObjectMapper mapper;
+    private final Map<String, StaffVenueDirectory> directories;
     private final org.springframework.transaction.support.TransactionTemplate transaction;
-    StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager) {
+    StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager,
+            List<StaffVenueDirectory> directories) {
         this.service = service;
         this.mapper = mapper;
+        this.directories = directories.stream().collect(Collectors.toUnmodifiableMap(StaffVenueDirectory::path, directory -> directory));
         this.transaction = new org.springframework.transaction.support.TransactionTemplate(manager);
     }
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -56,8 +62,10 @@ class StaffApiFilter extends OncePerRequestFilter {
                 request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
                 if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
-                    byte[] body = request.getInputStream().readNBytes(8193);
-                    if (body.length > 8192) {
+                    // F-08 Decision 11: a complete venue-role list has up to 200 items. Other requests keep 8 KiB.
+                    int limit = route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
+                    byte[] body = request.getInputStream().readNBytes(limit + 1);
+                    if (body.length > limit) {
                         write(response, service.error(413, "REQUEST_TOO_LARGE", id));
                         return;
                     }
@@ -110,6 +118,8 @@ class StaffApiFilter extends OncePerRequestFilter {
                     result = StaffAccessService.invalidRequest(id, field);
                 }
             }
+        } catch (org.springframework.security.access.AccessDeniedException denied) {
+            result = service.error(403, "ACCESS_DENIED", id);
         } catch (Exception unavailable) {
             // Never log credential bodies, cookies, or SQL parameter values.
             result = service.error(503, "SERVICE_UNAVAILABLE", id);
@@ -139,9 +149,10 @@ class StaffApiFilter extends OncePerRequestFilter {
             String cookie = (String) request.getAttribute(StaffCsrfTokenRepository.COOKIE);
             result = new StaffAccessService.Result(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
         } else {
+            var directory = directories.get(path);
             result = service.execute((StaffApiRoutes.Route) request.getAttribute(ROUTE), path,
                     StaffCsrfTokenRepository.cookie(request),
-                    (Map<String, String>) request.getAttribute(INPUT), id);
+                    (Map<String, String>) request.getAttribute(INPUT), id, directory == null ? null : directory::list);
         }
         request.setAttribute(RESULT, result);
     }

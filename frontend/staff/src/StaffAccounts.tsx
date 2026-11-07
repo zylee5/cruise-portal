@@ -4,6 +4,9 @@ import { staffApi, StaffApiError } from './staffApi';
 import { FieldError, FormFeedback, fieldAttributes, identityErrors, identityFields, searchError, serverFieldErrors } from './FormValidation';
 import type { FieldErrors, FieldInfo, IdentityInput } from './FormValidation';
 import { AccountActionDialog } from './AccountActionDialog';
+import { AssignmentTable, CreateVenueAccess, VenueAccess, assignmentsOf, venueCount } from './VenueAccess';
+import type { Draft, VenueAccessHandle } from './VenueAccess';
+import type { Assignment, VenueNames } from './venueModel';
 
 type Identity = IdentityInput;
 type View = 'list' | 'create' | 'detail' | 'edit' | 'history';
@@ -13,12 +16,13 @@ function readRoute(): Route {
   const match = window.location.hash.match(/^#\/accounts\/(STAFF-[0-9]{6,19})(?:\/(edit|history))?$/);
   return match ? { view: match[2] === 'edit' ? 'edit' : match[2] === 'history' ? 'history' : 'detail', staffId: match[1] } : { view: 'list' };
 }
-const permissionLabel = (permission: string) => ({ 'audit.read': 'View audit records', 'staff.accounts.manage': 'Manage staff accounts' }[permission] ?? 'Other administrative access');
+const permissionLabel = (permission: string) => ({ 'audit.read': 'View audit records', 'staff.accounts.manage': 'Manage staff accounts',
+  'staff.roles.manage': 'Manage roles', 'staff.assignments.manage': 'Manage venue assignments' }[permission] ?? 'Other administrative access');
 const documentLabel = (type: string) => type === 'PASSPORT' ? 'Passport' : type === 'NATIONAL_ID' ? 'National identity document' : 'Identity document';
 type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string; changedAt: string };
 type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[];
   signInStatus?: string; signedInNow?: boolean; temporaryPasswordExpiresAt?: string | null; createdAt?: string; createdBy?: string | null;
-  lastSignInAt?: string | null; lastStatusChange?: StatusChange | null; attention?: string[] };
+  lastSignInAt?: string | null; lastStatusChange?: StatusChange | null; attention?: string[]; assignments?: Assignment[] };
 type Filters = { q: string; state: string };
 const noFilters: Filters = { q: '', state: '' };
 const isFiltered = (filters: Filters) => filters.q.trim() !== '' || filters.state !== '';
@@ -132,7 +136,9 @@ function IssuedPassword({ issued, onClose }: { issued: Issued; onClose: () => vo
   </section>;
 }
 
-export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { onAuthenticationRequired: () => void; currentStaffId?: string }) {
+export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canManageAssignments = false }: {
+  onAuthenticationRequired: () => void; currentStaffId?: string; canManageAssignments?: boolean;
+}) {
   const [items, setItems] = useState<Account[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [shipDate, setShipDate] = useState('');
@@ -169,6 +175,12 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const [reviewed, setReviewed] = useState(false);
   const [reason, setReason] = useState('');
   const [loadedAt, setLoadedAt] = useState(0);
+  // The Venue access section keeps these current after each assignment change, for the reactivation review.
+  const [venueAccess, setVenueAccess] = useState<{ staffId: string; items: Assignment[]; venues: VenueNames } | null>(null);
+  // Decision 12: venue roles chosen in the create form, and the prompt that shows once after creation.
+  const [createVenues, setCreateVenues] = useState<Draft>({});
+  const [venuePrompt, setVenuePrompt] = useState<{ staffId: string; error: string; kept: Draft } | null>(null);
+  const venueAccessRef = useRef<VenueAccessHandle>(null);
   const [history, setHistory] = useState<History[]>([]);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const feedback = useRef<HTMLDivElement>(null);
@@ -177,6 +189,16 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const title = useRef<HTMLHeadingElement>(null);
   const mutation = useRef<{ serialized: string; id: string } | null>(null);
   const identityDrafts = useRef(new Map<string, Identity>());
+  const trackVenueAccess = useCallback((staffId: string, items: Assignment[], venues: VenueNames) => {
+    setVenueAccess({ staffId, items, venues });
+  }, []);
+  // Venue and role changes advance the account revision. Read the account again so later actions use the current revision.
+  const refreshAccount = useCallback(async (staffId: string) => {
+    try {
+      const current: Account = await staffApi(`/accounts/${staffId}`);
+      setAccount(previous => previous?.staffId === staffId ? current : previous);
+    } catch { /* The next action reports any problem. */ }
+  }, []);
   const focusFeedback = useCallback(() => {
     window.setTimeout(() => (dialogFeedback.current ?? feedback.current)?.focus(), 0);
   }, []);
@@ -184,10 +206,14 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   const fail = useCallback((error: unknown) => {
     if (error instanceof StaffApiError && error.status === 401) onAuthenticationRequired();
     if (error instanceof StaffApiError && error.code === 'DUPLICATE_REVIEW_REQUIRED') setDuplicate(true);
+    // On the account page, show the current access and revision after a conflict. The edit form keeps the old revision,
+    // so a save there cannot silently replace another administrator's identity change.
+    const current = readRoute();
+    if (error instanceof StaffApiError && error.code === 'REVISION_CONFLICT' && current.view === 'detail' && current.staffId) void refreshAccount(current.staffId);
     setErrors(serverFieldErrors(error));
     setMessage(error instanceof Error ? error.message : 'The service is unavailable. Try again later.');
     focusFeedback();
-  }, [onAuthenticationRequired, focusFeedback]);
+  }, [onAuthenticationRequired, focusFeedback, refreshAccount]);
 
   const list = useCallback(async (before?: string, cleared = false) => {
     const seq = ++listSeq.current;
@@ -246,6 +272,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       setConfirmation(null);
       setReason('');
       setIssued(null);
+      setVenuePrompt(null);
       setDuplicate(false);
       setVerified(false);
       setJustification('');
@@ -311,6 +338,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     setConfirmation(null);
     setReason('');
     setIssued(null);
+    setVenuePrompt(null);
     setDuplicate(false);
     setVerified(false);
     setJustification('');
@@ -349,12 +377,36 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       const savedAccount: Account = await staffApi(`/accounts/${result.staffId}`);
       // The administrator may have left the page while the account loaded. Do not pull them back.
       if (window.location.hash !== submittedHash) return;
-      navigate('detail', result.staffId, true, savedAccount);
-      if (created) showIssued(result, identity.fullName, `Account ${result.staffId} created.`);
-      else setSuccess(result.revision === account!.revision ? 'No identity changes to save.' : 'Identity details saved. The previous version remains in identity history.');
+      if (created) {
+        // The account exists now. A venue access failure does not undo it (Decision 12).
+        const chosen = canManageAssignments ? createVenues : {};
+        const venueResult = await saveCreatedVenueAccess(result.staffId, chosen);
+        const finalAccount: Account = venueResult.saved ? await staffApi(`/accounts/${result.staffId}`).catch(() => savedAccount) : savedAccount;
+        if (window.location.hash !== submittedHash) return;
+        setCreateVenues({});
+        navigate('detail', result.staffId, true, finalAccount);
+        const count = venueCount(chosen);
+        showIssued(result, identity.fullName, `Account ${result.staffId} created.${venueResult.saved
+          ? ` Venue access set at ${count} ${count === 1 ? 'venue' : 'venues'}.` : ''}`);
+        if (canManageAssignments && !venueResult.saved) setVenuePrompt({ staffId: result.staffId, error: venueResult.error, kept: chosen });
+      } else navigate('detail', result.staffId, true, savedAccount);
+      if (!created) setSuccess(result.revision === account!.revision ? 'No identity changes to save.' : 'Identity details saved. The previous version remains in identity history.');
       mutation.current = null;
     } catch (error) { fail(error); }
     finally { setPending(false); }
+  }
+  /** Sends the roles chosen at creation in one bulk save. Returns whether roles were saved, and an error if the save failed. */
+  async function saveCreatedVenueAccess(staffId: string, chosen: Draft) {
+    const assignments = assignmentsOf(chosen);
+    if (assignments.length === 0) return { saved: false, error: '' };
+    try {
+      await staffApi(`/accounts/${staffId}/assignments`, 'PUT', { expectedAssignmentRevision: 0, assignments, mutationId: crypto.randomUUID() });
+      return { saved: true, error: '' };
+    } catch (error) {
+      if (error instanceof StaffApiError && error.status === 401) onAuthenticationRequired();
+      const reason = error instanceof Error ? error.message : 'The service is unavailable.';
+      return { saved: false, error: `Venue access was not saved. ${reason} Your choices are kept where they are still valid.` };
+    }
   }
   async function statusOrRecovery() {
     if (pending || !account || !confirmation) return;
@@ -465,11 +517,15 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
   };
   const instant = (iso: string) => <time dateTime={iso}>{formatTime(iso)}</time>;
   function cancelIdentity() {
+    if (view === 'create') setCreateVenues({});
     identityDrafts.current.delete(view === 'create' ? 'create' : route.staffId ?? '');
     navigate(view === 'create' ? 'list' : 'detail');
   }
 
   const own = Boolean(account && currentStaffId && account.staffId === currentStaffId);
+  const tracked = venueAccess && account && venueAccess.staffId === account.staffId ? venueAccess : null;
+  const currentAssignments = tracked?.items ?? account?.assignments ?? [];
+  const currentVenues = tracked?.venues ?? null;
   const recoveryLabel = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password' : 'Reset password';
   const recoveryTitle = account?.state === 'PENDING_ACTIVATION' ? 'Replace temporary password?' : 'Reset password?';
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
@@ -536,6 +592,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
       </fieldset>
       {view === 'create' && <fieldset disabled={pending}><legend>Initial access</legend>
         <p>The system generates a temporary password when you create the account. It is shown one time and expires after 24 hours. The account stays pending until the staff member sets a permanent password.</p>
+        {canManageAssignments && <CreateVenueAccess draft={createVenues} disabled={pending} onDraft={setCreateVenues} onAuthenticationRequired={onAuthenticationRequired} />}
       </fieldset>}
       {duplicate && <fieldset disabled={pending}><legend>Possible duplicate</legend>
         <p>The name and date of birth match an existing identity. Verify that this is a different person before proceeding.</p>
@@ -549,6 +606,13 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
     </form>}
     {view === 'detail' && !loading && account && <>
       {issued && issued.staffId === account.staffId && <IssuedPassword issued={issued} onClose={() => setIssued(null)} />}
+      {venuePrompt && venuePrompt.staffId === account.staffId && <>
+        {venuePrompt.error && <div className="error-summary" role="alert"><p>{venuePrompt.error}</p></div>}
+        <section className="next-step" aria-labelledby="next-step-title"><p><strong id="next-step-title">Next: set venue access</strong>
+          <span>{venuePrompt.error ? 'Check the roles and save again.' : 'This staff member has no venue roles yet.'}</span></p>
+          <button type="button" className="secondary compact" disabled={pending || venueAccess?.staffId !== account.staffId}
+            onClick={() => venueAccessRef.current?.edit(venuePrompt.kept)}>Set venue access</button></section>
+      </>}
       <div className="account-meta"><strong>{account.staffId}</strong><StatusChip state={account.state} /></div>
       {account.identity ? <dl className="identity-details">{identityRows(account.identity).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         : <p>Identity details are missing. Use Edit identity to add them.</p>}
@@ -568,10 +632,15 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
             {account.lastStatusChange.toState === 'DISABLED' ? 'Disabled' : 'Reactivated'} {instant(account.lastStatusChange.changedAt)} by {account.lastStatusChange.changedBy}
             {account.lastStatusChange.reason && <span className="status-reason">Reason: {account.lastStatusChange.reason}</span>}</> : 'No status change recorded'}</dd></div>
         </dl></section>
-      <section className="access-review"><h2>Current access</h2>
+      <section className="access-review"><h2>Administrative permissions</h2>
         {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
           {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
-        </ul> : <p>No administrative permissions</p>}<p>No venue assignments configured.</p></section>
+        </ul> : <p className="empty-note">No administrative permissions</p>}</section>
+      {canManageAssignments ? <VenueAccess ref={venueAccessRef} key={account.staffId} staffId={account.staffId} name={account.name} state={account.state}
+        onAuthenticationRequired={onAuthenticationRequired} onChange={trackVenueAccess} onSaved={staffId => { setVenuePrompt(null); void refreshAccount(staffId); }} />
+        : <section className="venue-access" aria-labelledby="venue-access-title"><h2 id="venue-access-title">Venue access</h2>
+          {currentAssignments.length ? <AssignmentTable items={currentAssignments} venues={null} /> : <p className="empty-note">No venue roles.</p>}
+          <p className="hint">You need permission to manage venue assignments to change this access.</p></section>}
       <section className="account-actions"><h2>Account controls</h2>
         {own ? <p>You cannot disable or reset your own account.</p>
           : <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
@@ -601,8 +670,9 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId }: { on
                 <h3>Current access</h3>
                 {account.administrativePermissions?.length ? <ul className="permission-list" aria-label="Administrative permissions">
                   {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
-                </ul> : <p>No administrative permissions</p>}
-                <p>No venue assignments configured.</p>
+                </ul> : <p className="empty-note">No administrative permissions</p>}
+                {currentAssignments.length ? <AssignmentTable items={currentAssignments} venues={currentVenues} />
+                  : <p className="empty-note">No venue roles.</p>}
                 <label className="check-label"><input id="access-reviewed" data-initial-focus {...fieldAttributes('accessReviewed', 'access-reviewed', errors)} type="checkbox" required checked={reviewed} onChange={event => {
                   setReviewed(event.target.checked);
                   setErrors(previous => { const next = { ...previous }; delete next.accessReviewed; return next; });

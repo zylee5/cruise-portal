@@ -100,7 +100,9 @@ class StaffAccountManagement {
                 var body = summary(account);
                 body.put("identity", currentIdentity(account));
                 body.put("administrativePermissions", permissions((UUID) account.get("id")));
-                body.put("venueAssignments", List.of());
+                var assignments = assignments((UUID) account.get("id"));
+                body.put("venueAssignments", assignments);
+                body.put("assignments", assignments);
                 record(account, body);
                 event(action, actor, target, request, false);
                 return result(200, body);
@@ -422,6 +424,17 @@ class StaffAccountManagement {
         require(!rows.isEmpty(), 404, "ACCOUNT_NOT_FOUND");
         return rows.getFirst();
     }
+    record VenueAssignment(String venueType, UUID venueId, UUID roleId, String roleName) {}
+
+    List<VenueAssignment> assignments(UUID accountId) {
+        return jdbc.query("""
+                SELECT a.venue_type,coalesce(a.restaurant_id,a.activity_venue_id),r.id,r.name
+                FROM staff_venue_assignment a JOIN staff_role r ON r.id=a.role_id
+                WHERE a.staff_account_id=? ORDER BY a.venue_type,coalesce(a.restaurant_id,a.activity_venue_id)
+                """, (rs, n) -> new VenueAssignment(rs.getString(1), rs.getObject(2, UUID.class),
+                        rs.getObject(3, UUID.class), rs.getString(4)), accountId);
+    }
+
     List<String> permissions(UUID account) {
         return jdbc.queryForList("SELECT permission FROM staff_admin_permission WHERE staff_account_id=? ORDER BY permission", String.class, account);
     }
@@ -492,7 +505,7 @@ class StaffAccountManagement {
         }
         return body.get(field).asString();
     }
-    private Object canonical(JsonNode node) {
+    static Object canonical(JsonNode node) {
         if (node.isObject()) {
             var object = new TreeMap<String, Object>();
             node.properties().forEach(entry -> object.put(entry.getKey(), canonical(entry.getValue())));

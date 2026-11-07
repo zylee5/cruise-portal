@@ -154,7 +154,7 @@ test('administrator creates an account and staff activate it before recovery and
     const reactivation = page.getByRole('dialog', { name: 'Reactivate account?', exact: true });
     await expect(reactivation.locator('#account-action-description')).not.toContainText(';');
     await expect(reactivation.getByText(/Reset and reactivate together/)).toHaveCount(0);
-    await expect(reactivation.getByText('No venue assignments configured.')).toBeVisible();
+    await expect(reactivation.getByText('No venue roles.', { exact: true })).toBeVisible();
     await expect(reactivation.getByText('No administrative permissions')).toBeVisible();
     await reactivation.getByRole('button', { name: 'Reactivate account', exact: true }).click();
     await expect(reactivation.getByRole('alert')).toContainText('Access review');
@@ -187,7 +187,8 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Staff accounts');
   await expect(page.getByRole('heading', { name: 'Signed in', exact: true })).toHaveCount(0);
   await expect(page.getByRole('banner').getByText('Fictional Administrator', { exact: true })).toBeVisible();
-  await expect(page.getByRole('banner').getByText('STAFF-000001')).toBeVisible();
+  await expect(page.getByRole('banner').locator('.user-id')).toHaveText('Role: Administrator. Staff ID: STAFF-000001');
+  await expect(page.getByRole('banner').locator('.user-area')).toHaveAttribute('title', 'Staff ID: STAFF-000001');
   await openNavigation(page);
   const sidebar = page.getByRole('complementary', { name: 'Staff portal' });
   await expect(sidebar.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -213,8 +214,10 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await expect(page.getByLabel('Full name', { exact: true })).toHaveValue('Fictional draft retained in memory');
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Staff accounts' }).click();
   await page.getByRole('link', { name: 'STAFF-000001', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Administrative permissions' }).getByRole('listitem')).toHaveText(['View audit records', 'Manage staff accounts']);
-  await expect(page.getByRole('heading', { name: 'Current access', exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Administrative permissions' }).getByRole('listitem')).toHaveText(
+    ['View audit records', 'Manage staff accounts', 'Manage venue assignments', 'Manage roles']);
+  await expect(page.getByRole('heading', { name: 'Administrative permissions', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Venue access', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account controls', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh account' })).toHaveCount(0);
   await expect(page.getByText('You cannot disable or reset your own account.')).toBeVisible();
@@ -315,11 +318,14 @@ test('staff navigation opens as a keyboard-contained drawer on narrow screens', 
   await expect(sidebar.getByRole('link', { name: 'Staff accounts' })).toBeHidden();
   await menu.click();
   const link = sidebar.getByRole('link', { name: 'Staff accounts' });
+  const roles = sidebar.getByRole('link', { name: 'Roles', exact: true });
   const signOut = sidebar.getByRole('button', { name: 'Sign out', exact: true });
   const close = sidebar.getByRole('button', { name: 'Close menu' });
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(link).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(roles).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Tab');
@@ -457,4 +463,175 @@ test('administrator finds accounts by name or Staff ID and sees attention reason
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Staff accounts', exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn)).toBeFalsy();
+});
+
+test('administrator manages a shared role and venue access, and the staff member sees the role at once', async ({ page, browser }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reference = crypto.randomUUID();
+  const project = test.info().project.name;
+  const roleName = `Fictional host ${reference.slice(0, 8)}`;
+  await page.goto('https://staff:8443');
+  await page.getByLabel('Staff ID', { exact: true }).fill('STAFF-000001');
+  await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  // A new staff member, so that parallel tests that use STAFF-000001 see no change.
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const staffName = `Fictional Venue Crew ${reference}`;
+  await page.getByLabel('Full name', { exact: true }).fill(staffName);
+  await page.getByLabel('Date of birth').fill('1991-02-03');
+  await page.getByLabel('Issuing country').selectOption('MY');
+  await page.getByLabel('Document number', { exact: true }).fill(`VENUE-${reference}`);
+  await page.getByLabel('Expiration date', { exact: true }).fill('2035-01-01');
+  const created = page.waitForResponse(response => response.url().endsWith('/accounts') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const { staffId, temporaryPassword } = await (await created).json();
+  const accountUrl = `https://staff:8443/#/accounts/${staffId}`;
+  await expect(page.getByRole('region', { name: 'Venue access', exact: true })).toContainText('No venue roles.');
+  // Decision 12: no roles were chosen, so the page asks for venue access next.
+  await expect(page.getByRole('region', { name: 'Next: set venue access' })).toContainText('This staff member has no venue roles yet.');
+
+  const staffContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const staff = await staffContext.newPage();
+    await staff.goto('https://staff:8443');
+    await staff.getByLabel('Staff ID', { exact: true }).fill(staffId);
+    await staff.getByLabel('Password', { exact: true }).fill(temporaryPassword);
+    await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await staff.getByLabel('Temporary password', { exact: true }).fill(temporaryPassword);
+    await staff.getByLabel('New password', { exact: true }).fill('Fictional venue phrase 2468');
+    await staff.getByLabel('Confirm new password', { exact: true }).fill('Fictional venue phrase 2468');
+    await staff.getByRole('button', { name: 'Change password', exact: true }).click();
+    await staff.getByLabel('Password', { exact: true }).fill('Fictional venue phrase 2468');
+    await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(staff.getByRole('banner')).toContainText('No venue role');
+    expect((await staff.request.get('https://staff:8443/api/v1/staff/roles')).status()).toBe(403);
+
+    // Create a restaurant role.
+    await openNavigation(page);
+    await page.getByRole('complementary', { name: 'Staff portal' }).getByRole('link', { name: 'Roles', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Roles');
+    await page.getByRole('button', { name: 'Create role', exact: true }).click();
+    await page.getByRole('button', { name: 'Create role', exact: true }).click();
+    await expect(page.getByLabel('Role name')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByLabel('Role name').fill(roleName);
+    await page.getByLabel(/^Reservation access/).check();
+    await page.getByRole('button', { name: 'Create role', exact: true }).click();
+    await expect(page.getByText(`Role "${roleName}" created.`)).toBeVisible();
+    const row = page.getByRole('region', { name: 'Restaurant roles' }).getByRole('row', { name: new RegExp(roleName) });
+    await expect(row).toContainText('Not assigned');
+    await page.screenshot({ path: `test-results/staff-roles-${project}.png`, fullPage: true });
+
+    // Assign the role at one restaurant.
+    await page.goto(accountUrl);
+    const access = page.getByRole('region', { name: 'Venue access', exact: true });
+    await access.getByRole('button', { name: 'Edit venue access', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit venue access', exact: true });
+    await expect(editor.getByRole('button', { name: 'Review changes', exact: true })).toBeDisabled();
+    await editor.getByLabel('Fictional Coral Dining', { exact: true }).selectOption({ label: roleName });
+    await expect(editor.getByText('Changed from', { exact: false })).toBeVisible();
+    await expect(editor.getByText('1 change', { exact: true })).toBeVisible();
+    await editor.getByRole('button', { name: 'Review changes', exact: true }).click();
+    const accessReview = page.getByRole('dialog', { name: 'Review venue access', exact: true });
+    await expect(accessReview.getByRole('region', { name: 'Added' })).toContainText('Fictional Coral Dining');
+    await page.screenshot({ path: `test-results/staff-venue-review-${project}.png` });
+    await accessReview.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Venue access saved: 1 added.', { exact: true })).toBeVisible();
+    await expect(access.getByRole('row', { name: /Fictional Coral Dining/ })).toContainText(roleName);
+    await page.screenshot({ path: `test-results/staff-venue-access-${project}.png`, fullPage: true });
+    // The account revision changed. An identity save right after the assignment still succeeds.
+    await page.getByRole('button', { name: 'Edit identity', exact: true }).click();
+    await page.getByRole('button', { name: 'Save identity', exact: true }).click();
+    await expect(page.getByText('No identity changes to save.', { exact: true })).toBeVisible();
+    await staff.reload();
+    await expect(staff.getByRole('banner')).toContainText(roleName);
+
+    // Change the shared role after the review.
+    await page.goto('https://staff:8443/#/roles');
+    await page.getByRole('link', { name: roleName, exact: true }).click();
+    await expect(page.getByText('You cannot delete this role.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete role', exact: true })).toBeDisabled();
+    await page.getByLabel(/^Attendance scans/).check();
+    await page.getByRole('button', { name: 'Review change', exact: true }).click();
+    const review = page.getByRole('dialog', { name: 'Review role change', exact: true });
+    await expect(review.locator('.diff-add')).toHaveText(['+Attendance scans']);
+    await expect(review.getByText('1 staff at 1 venue affected', { exact: true })).toBeVisible();
+    await expect(review.getByRole('row', { name: new RegExp(staffName) })).toContainText('Fictional Coral Dining');
+    await page.screenshot({ path: `test-results/staff-role-review-${project}.png` });
+    await review.getByRole('button', { name: 'Confirm change', exact: true }).click();
+    await expect(page.getByText(`Role "${roleName}" changed. The change applies now.`)).toBeVisible();
+
+    // Remove the assignment, then delete the unused role.
+    await page.goto(accountUrl);
+    await access.getByRole('button', { name: 'Edit venue access', exact: true }).click();
+    await editor.getByLabel('Fictional Coral Dining', { exact: true }).selectOption({ label: 'No role' });
+    await editor.getByRole('button', { name: 'Review changes', exact: true }).click();
+    await expect(accessReview.getByRole('region', { name: 'Removed' })).toContainText(roleName);
+    await accessReview.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByText('Venue access saved: 1 removed.', { exact: true })).toBeVisible();
+    await expect(access).toContainText('No venue roles.');
+    await page.goto('https://staff:8443/#/roles');
+    await page.getByRole('link', { name: roleName, exact: true }).click();
+    await page.getByRole('button', { name: 'Delete role', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Delete role?', exact: true }).getByRole('button', { name: 'Delete role', exact: true }).click();
+    await expect(page.getByText(`Role "${roleName}" deleted.`)).toBeVisible();
+    await expect(page.getByRole('link', { name: roleName, exact: true })).toHaveCount(0);
+    await staff.reload();
+    await expect(staff.getByRole('banner')).toContainText('No venue role');
+  } finally {
+    await staffContext.close();
+  }
+});
+
+test('administrator sets venue access while creating an account (Decision 12)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reference = crypto.randomUUID();
+  const project = test.info().project.name;
+  const roleName = `Fictional greeter ${reference.slice(0, 8)}`;
+  await page.goto('https://staff:8443');
+  await page.getByLabel('Staff ID', { exact: true }).fill('STAFF-000001');
+  await page.getByLabel('Password', { exact: true }).fill('Disposable-Staff-Test-Only');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Staff accounts');
+
+  await page.goto('https://staff:8443/#/roles/new');
+  await page.getByLabel('Role name').fill(roleName);
+  await page.getByLabel(/^Reservation access/).check();
+  await page.getByRole('button', { name: 'Create role', exact: true }).click();
+  await expect(page.getByText(`Role "${roleName}" created.`)).toBeVisible();
+
+  await page.goto('https://staff:8443/#/accounts/new');
+  await page.getByLabel('Full name', { exact: true }).fill(`Fictional Created Crew ${reference}`);
+  await page.getByLabel('Date of birth').fill('1992-03-04');
+  await page.getByLabel('Issuing country').selectOption('MY');
+  await page.getByLabel('Document number', { exact: true }).fill(`CREATE-${reference}`);
+  await page.getByLabel('Expiration date', { exact: true }).fill('2035-01-01');
+  const toggle = page.getByRole('button', { name: /Venue access \(optional\)/ });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toContainText('No roles selected');
+  await toggle.click();
+  await page.getByLabel('Fictional Coral Dining', { exact: true }).selectOption({ label: roleName });
+  await expect(toggle).toContainText('1 venue selected');
+  await page.screenshot({ path: `test-results/staff-create-venue-access-${project}.png`, fullPage: true });
+  const created = page.waitForResponse(response => response.url().endsWith('/accounts') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const { staffId } = await (await created).json();
+  await expect(page.getByText(`Account ${staffId} created. Venue access set at 1 venue.`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Next: set venue access' })).toHaveCount(0);
+  const access = page.getByRole('region', { name: 'Venue access', exact: true });
+  await expect(access.getByRole('row', { name: /Fictional Coral Dining/ })).toContainText(roleName);
+  await page.screenshot({ path: `test-results/staff-created-with-access-${project}.png`, fullPage: true });
+
+  // Remove the assignment and the role, so that other tests see no change.
+  await access.getByRole('button', { name: 'Edit venue access', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit venue access', exact: true });
+  await editor.getByLabel('Fictional Coral Dining', { exact: true }).selectOption({ label: 'No role' });
+  await editor.getByRole('button', { name: 'Review changes', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Review venue access', exact: true }).getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Venue access saved: 1 removed.', { exact: true })).toBeVisible();
+  await page.goto('https://staff:8443/#/roles');
+  await page.getByRole('link', { name: roleName, exact: true }).click();
+  await page.getByRole('button', { name: 'Delete role', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete role?', exact: true }).getByRole('button', { name: 'Delete role', exact: true }).click();
+  await expect(page.getByText(`Role "${roleName}" deleted.`)).toBeVisible();
 });

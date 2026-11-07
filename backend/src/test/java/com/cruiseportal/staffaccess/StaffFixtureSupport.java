@@ -2,6 +2,7 @@ package com.cruiseportal.staffaccess;
 
 import com.cruiseportal.staffaccess.api.StaffActor;
 import java.sql.Connection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,10 +27,14 @@ public final class StaffFixtureSupport {
             jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
             audit(jdbc, "STAFF_LOCAL_IDENTITY_COMPLETE", staffId);
         }
-        if (grantAdmin && jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,'staff.accounts.manage') "
-                + "ON CONFLICT DO NOTHING", accountId) == 1) {
-            jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
-            audit(jdbc, "STAFF_LOCAL_ADMIN_GRANT", staffId);
+        if (grantAdmin) {
+            for (String permission : List.of("staff.accounts.manage", "staff.roles.manage", "staff.assignments.manage")) {
+                if (jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,?) "
+                        + "ON CONFLICT DO NOTHING", accountId, permission) == 1) {
+                    jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
+                    audit(jdbc, "STAFF_LOCAL_ADMIN_GRANT", staffId);
+                }
+            }
         }
     }
     /** Replaces the credential of an existing account with a generated temporary password. Returns the one-time password. */

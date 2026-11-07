@@ -6,5 +6,35 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/staff/src/styles.css"
+        ],
+        "createdAt": "2026-11-07T06:13:55.742Z",
+        "reason": "Claude: L409 is the pre-existing F-06.2 identity-history timeline rail (.timeline with dot markers), not a card accent; not changed by F-08"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "sf mono",
+        "createdAt": "2026-11-07T08:49:53.330Z",
+        "reason": "Claude: pre-existing F-06.1 monospace stack for the one-time temporary password (.issued-password code), so similar characters stay distinguishable; not changed by F-08"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-11-07T08:57:20.624Z",
+        "reason": "User confirmed in chat 2026-11-07: staff .timeline rail (F-06.2 identity history) is not a card accent; hook reports this path relative to frontend/staff"
+      }
+    ]
   }
 }

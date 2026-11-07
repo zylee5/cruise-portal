@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { initials } from './PortalFrame';
+import * as api from './staffApi';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 it('capitalizes the actual Staff ID while preserving password case and supports visibility', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
   render(<App />);
@@ -155,4 +156,31 @@ it('shows the sign-in form once the session check says nobody is signed in', asy
   render(<App />);
   expect(await screen.findByLabelText('Staff ID')).toBeInTheDocument();
   expect(screen.queryByText('Checking your session…')).not.toBeInTheDocument();
+});
+
+it('shows the role label on the second line and keeps the Staff ID in the accessible text and tooltip', async () => {
+  signedIn({ staffId: 'STAFF-000017', fullName: 'Fictional Host', administrativePermissions: [], roleLabel: 'Multiple venue roles' });
+  await screen.findByRole('button', { name: 'Menu' });
+  const banner = screen.getByRole('banner');
+  const line = within(banner).getByText(/Multiple venue roles/);
+  expect(line).toHaveTextContent('Role: Multiple venue roles. Staff ID: STAFF-000017');
+  expect(line.querySelectorAll('.sr-only')).toHaveLength(2);
+  expect(banner.querySelector('.user-area')).toHaveAttribute('title', 'Staff ID: STAFF-000017');
+});
+
+it('shows Roles in the navigation only with role permission and opens it from the address', async () => {
+  vi.spyOn(api, 'staffApi').mockResolvedValue({ items: [] });
+  window.history.replaceState(null, '', '/#/roles');
+  signedIn({ staffId: 'STAFF-000001', fullName: 'Fictional Administrator', roleLabel: 'Administrator',
+    administrativePermissions: ['staff.roles.manage', 'staff.accounts.manage'] });
+  expect(await screen.findByRole('heading', { level: 1, name: 'Roles' })).toBeInTheDocument();
+  const navigation = screen.getByRole('navigation', { name: 'Administration' });
+  expect(within(navigation).getByRole('link', { name: 'Roles' })).toHaveAttribute('aria-current', 'page');
+  expect(within(navigation).getByRole('link', { name: 'Staff accounts' })).not.toHaveAttribute('aria-current');
+  cleanup();
+
+  window.history.replaceState(null, '', '/#/roles');
+  signedIn({ staffId: 'STAFF-000002', fullName: 'Fictional Clerk', administrativePermissions: ['staff.accounts.manage'] });
+  expect(await screen.findByRole('heading', { level: 1, name: 'Staff accounts' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Roles' })).not.toBeInTheDocument();
 });

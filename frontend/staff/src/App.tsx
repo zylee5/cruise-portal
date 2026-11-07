@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StaffAccounts } from './StaffAccounts';
 import { PasswordChange } from './PasswordChange';
 import { AuthFrame, StaffShell } from './PortalFrame';
+import type { StaffSection } from './PortalFrame';
+import { Roles } from './Roles';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+const hashSection = (): StaffSection | null => window.location.hash.startsWith('#/roles') ? 'roles'
+  : window.location.hash.startsWith('#/accounts') ? 'accounts' : null;
 
 export function App() {
   const [staffId, setStaffId] = useState('');
@@ -14,6 +18,8 @@ export function App() {
   const [name, setName] = useState<string | null>(null);
   const [passwordChange, setPasswordChange] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [roleLabel, setRoleLabel] = useState<string | null>(null);
+  const [requested, setRequested] = useState<StaffSection | null>(hashSection);
   const [success, setSuccess] = useState('');
   const [pending, setPending] = useState(false);
   // Until the session check answers, do not draw the sign-in form: a signed-in administrator would see it flash.
@@ -24,6 +30,7 @@ export function App() {
   const authenticationRequired = useCallback(() => {
     setActor(null);
     setPermissions([]);
+    setRoleLabel(null);
     setMessage('Your session ended. Sign in to continue.');
   }, []);
 
@@ -35,6 +42,7 @@ export function App() {
       setName(body.fullName ?? null);
       setPasswordChange(body.passwordChangeRequired === true);
       setPermissions(body.administrativePermissions ?? []);
+          setRoleLabel(typeof body.roleLabel === 'string' ? body.roleLabel : null);
       return body.staffId as string;
     }
     if (response.status === 401) {
@@ -43,6 +51,13 @@ export function App() {
     }
     throw new Error('The service is unavailable. Try again later.');
   }
+
+  useEffect(() => {
+    const follow = () => setRequested(hashSection());
+    window.addEventListener('hashchange', follow);
+    window.addEventListener('popstate', follow);
+    return () => { window.removeEventListener('hashchange', follow); window.removeEventListener('popstate', follow); };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +71,7 @@ export function App() {
           setName(body.fullName ?? null);
           setPasswordChange(body.passwordChangeRequired === true);
           setPermissions(body.administrativePermissions ?? []);
+          setRoleLabel(typeof body.roleLabel === 'string' ? body.roleLabel : null);
         }
       } else if (response.status !== 401) {
         throw new Error('Service unavailable');
@@ -100,6 +116,7 @@ export function App() {
         setName(body.fullName ?? null);
         setPasswordChange(body.passwordChangeRequired === true);
         setPermissions(body.administrativePermissions ?? []);
+          setRoleLabel(typeof body.roleLabel === 'string' ? body.roleLabel : null);
       }
     } catch (error) {
       let recovered = false;
@@ -116,14 +133,21 @@ export function App() {
     }
   }
 
-  const managing = Boolean(actor && !passwordChange && permissions.includes('staff.accounts.manage'));
+  const permanent = Boolean(actor && !passwordChange);
+  const sections: StaffSection[] = [];
+  if (permanent && permissions.includes('staff.accounts.manage')) sections.push('accounts');
+  if (permanent && permissions.includes('staff.roles.manage')) sections.push('roles');
+  // Open the requested area when the user may use it. Otherwise open the first permitted area.
+  const section = requested && sections.includes(requested) ? requested : sections[0] ?? null;
   const status = <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'} className="feedback">
     {message || success || (pending ? 'Please wait…' : '')}
   </p>;
   if (actor && !passwordChange) {
-    return <StaffShell staffId={actor} name={name} canManageAccounts={managing} signingOut={pending} onSignOut={() => void submit(true)}>
+    return <StaffShell staffId={actor} name={name} roleLabel={roleLabel} sections={sections} active={section} signingOut={pending} onSignOut={() => void submit(true)}>
       <main className="shell-main">
-        {managing ? <StaffAccounts onAuthenticationRequired={authenticationRequired} currentStaffId={actor} /> : <>
+        {section === 'accounts' ? <StaffAccounts onAuthenticationRequired={authenticationRequired} currentStaffId={actor}
+          canManageAssignments={permissions.includes('staff.assignments.manage')} />
+          : section === 'roles' ? <Roles onAuthenticationRequired={authenticationRequired} /> : <>
           <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>
           <p>You are signed in. Your account doesn't have access to any portal functions yet.</p>
         </>}

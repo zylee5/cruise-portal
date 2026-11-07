@@ -186,7 +186,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-08 — Implement venue-scoped staff access
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 7 November 2026. See [review record](reviews/F-08.md).
 - **Result:** An administrator can manage shared restaurant and activity roles, permissions, and staff assignments. Protected staff operations use these permissions.
 - **Acceptance checks:** A staff member can have different roles at different venues. An operation at an unassigned venue fails. A shared-role change shows its affected staff, venues, and permission changes before confirmation. The change takes effect immediately and creates an audit record. The system does not delete a role that is still assigned.
 - **Decision gate:** Approve the Phase 1 permission identifiers and matrix in the relevant feature contract.

@@ -14,9 +14,12 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -36,12 +39,13 @@ class StaffAccessService implements StaffAccess {
     private final TransactionTemplate transaction;
     private final String dummy;
     private final StaffAccountManagement accounts;
+    private final StaffVenueManagement venues;
     private final StaffIdentityProtection protection;
     private final tools.jackson.databind.ObjectMapper mapper;
     @SuppressWarnings("unchecked")
     StaffAccessService(JdbcTemplate jdbc, AuditTrail audit, JdbcIndexedSessionRepository sessions,
             Argon2PasswordEncoder encoder, PlatformTransactionManager manager, StaffAccountManagement accounts,
-            StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper) {
+            StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper, StaffVenueManagement venues) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.sessions = (org.springframework.session.SessionRepository<org.springframework.session.Session>) (Object) sessions;
@@ -49,6 +53,7 @@ class StaffAccessService implements StaffAccess {
         this.transaction = new TransactionTemplate(manager);
         this.dummy = encoder.encode(token());
         this.accounts = accounts;
+        this.venues = venues;
         this.protection = protection;
         this.mapper = mapper;
     }
@@ -61,7 +66,17 @@ class StaffAccessService implements StaffAccess {
         var body = new LinkedHashMap<String, Object>();
         body.put("staffId", staffId);
         body.put("passwordChangeRequired", false);
-        body.put("administrativePermissions", accounts.permissions(accountId));
+        var permissions = accounts.permissions(accountId);
+        body.put("administrativePermissions", permissions);
+        var names = jdbc.queryForList("""
+                SELECT DISTINCT r.name FROM staff_venue_assignment a JOIN staff_role r ON r.id=a.role_id
+                WHERE a.staff_account_id=? ORDER BY r.name LIMIT 2
+                """, String.class, accountId);
+        body.put("roleLabel", switch (names.size()) {
+            case 0 -> permissions.isEmpty() ? "No venue role" : "Administrator";
+            case 1 -> names.getFirst();
+            default -> "Multiple venue roles";
+        });
         body.put("fullName", accounts.fullName(accountId));
         return body;
     }
@@ -75,6 +90,12 @@ class StaffAccessService implements StaffAccess {
             case "ALREADY_AUTHENTICATED" -> "You are already signed in.";
             case "REQUEST_TOO_LARGE" -> "The request is too large.";
             case "LOGIN_RESTRICTED" -> "Sign-in is temporarily restricted. Try again later.";
+            case "ROLE_NOT_FOUND" -> "The role no longer exists.";
+            case "VENUE_NOT_FOUND" -> "The venue could not be found.";
+            case "ROLE_NAME_TAKEN" -> "Choose a name that is unique for this venue type.";
+            case "ROLE_IN_USE" -> "Remove the role's venue assignments before you delete it.";
+            case "PREVIEW_STALE" -> "Review the latest impact before you confirm the change.";
+            case "ACCOUNT_NOT_ASSIGNABLE" -> "You cannot change assignments for an archived account.";
             case "ACCOUNT_NOT_FOUND" -> "The staff account was not found.";
             case "REVISION_CONFLICT" -> "Someone else changed this account. Reload the page to see the latest details.";
             case "DUPLICATE_IDENTITY" -> "This document matches an existing staff identity.";
@@ -112,6 +133,31 @@ class StaffAccessService implements StaffAccess {
         }
         return actor;
     }
+    @Override
+    public StaffActor requireVenuePermission(VenueRef venue, String permission) {
+        List<String> catalog = venue == null || venue.type() == null ? null : VenuePermissions.CATALOG.get(venue.type());
+        if (catalog == null || venue.venueId() == null || permission == null || !catalog.contains(permission)) {
+            throw new IllegalArgumentException("Invalid venue permission");
+        }
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        // Only a validated permanent staff session installs a StaffActor principal.
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof StaffActor staff)) {
+            throw new AccessDeniedException("Access denied");
+        }
+        boolean allowed = jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM staff_account s
+                    JOIN staff_venue_assignment a ON a.staff_account_id=s.id
+                    JOIN staff_role_permission p ON p.role_id=a.role_id
+                    WHERE s.id=? AND s.state='ACTIVE' AND a.venue_type=?
+                      AND coalesce(a.restaurant_id,a.activity_venue_id)=? AND p.permission=?)
+                """, Boolean.class, staff.accountId(), venue.type().name(), venue.venueId(), permission);
+        if (!allowed) {
+            throw new AccessDeniedException("Access denied");
+        }
+        return staff;
+    }
+
     private StaffActor actor(String id) {
         if (id == null) {
             return null;
@@ -177,6 +223,11 @@ class StaffAccessService implements StaffAccess {
         return session;
     }
     Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request) {
+        return execute(route, path, cookie, input, request, null);
+    }
+
+    Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request,
+            Supplier<?> directory) {
         return transaction.execute(status -> {
             lock();
             var session = session(cookie);
@@ -187,7 +238,7 @@ class StaffAccessService implements StaffAccess {
                         + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
                 actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
             }
-            var result = handle(route.method(), path, session, actor, temporary, input, request);
+            var result = handle(route.method(), path, session, actor, temporary, input, request, directory);
             if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result)
                     && jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId())) {
                 renewActivity(session);
@@ -215,7 +266,7 @@ class StaffAccessService implements StaffAccess {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
     private Result handle(String method, String path, org.springframework.session.Session session,
-            StaffActor actor, boolean temporary, Map<String, String> input, UUID request) {
+            StaffActor actor, boolean temporary, Map<String, String> input, UUID request, Supplier<?> directory) {
         if (actor != null && !temporary) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(actor, null, java.util.List.of()));
@@ -337,6 +388,19 @@ class StaffAccessService implements StaffAccess {
         if (temporary) {
             return error(403, "PASSWORD_CHANGE_REQUIRED", request);
         }
+        if (directory != null) {
+            try {
+                return new Result(200, Map.of("items", directory.get()), null, null);
+            } catch (AccessDeniedException denied) {
+                return error(403, "ACCESS_DENIED", request);
+            }
+        }
+        if (path.equals("/roles") || path.startsWith("/roles/")) {
+            return venues.roles(method, path, actor, input.getOrDefault("_body", "{}"), request);
+        }
+        if (path.startsWith("/accounts/") && path.contains("/assignments")) {
+            return venues.assignments(method, path, actor, input.getOrDefault("_body", "{}"), request);
+        }
         if (path.equals("/accounts") || path.startsWith("/accounts/")) {
             return accounts.execute(method, path, actor, input, request);
         }
@@ -362,6 +426,9 @@ class StaffAccessService implements StaffAccess {
                 item.put("action", e.entry().action());
                 item.put("targetType", e.entry().targetType());
                 item.put("targetId", e.entry().targetId());
+                if (e.entry().targetRevision() != null) {
+                    item.put("targetRevision", e.entry().targetRevision());
+                }
                 item.put("outcome", e.entry().outcome());
                 item.put("requestId", e.entry().requestId());
                 item.put("reasonCode", e.entry().reasonCode());
