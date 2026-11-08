@@ -10,6 +10,10 @@ COPY test-entrypoint.sh /usr/local/bin/staff-test-entrypoint
 ENTRYPOINT ["sh", "/usr/local/bin/staff-test-entrypoint"]
 CMD ["mvn", "-B", "verify"]
 
+FROM source AS passenger-loader
+RUN mvn -B test-compile dependency:copy-dependencies -DoutputDirectory=/opt/passenger-libs
+ENTRYPOINT ["java", "-cp", "target/test-classes:target/classes:/opt/passenger-libs/*", "com.cruiseportal.passenger.PassengerFixtureLoader"]
+
 FROM source AS build
 RUN mvn -B -DskipTests package
 

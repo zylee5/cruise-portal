@@ -40,9 +40,13 @@ trap 'cleanup' EXIT
 
 services=(backend-test passenger-test staff-test)
 if [[ "$mode" == full ]]; then
-  if [[ ! -f .local/tls/server.crt ]]; then bash tests/local/prepare-staff-tls.sh; fi
+  if [[ ! -f .local/tls/server.crt ]] \
+    || ! openssl x509 -in .local/tls/server.crt -noout -text 2>/dev/null | grep -q 'DNS:passenger.localhost'; then
+    bash tests/local/prepare-staff-tls.sh
+  fi
   bash tests/local/prepare-staff-secrets.sh .local/verification-secrets
-  services+=(backend passenger staff browser-test staff-loader staff-docs)
+  bash tests/local/prepare-passenger-secret.sh .local/verification-secrets
+  services+=(backend passenger staff browser-test staff-loader staff-docs passenger-verification-fixture)
 fi
 "${compose[@]}" config --quiet
 "${compose[@]}" build "${services[@]}"
@@ -52,12 +56,13 @@ run_service passenger passenger-test /app/test-results npm test -- --reporter=de
 run_service staff staff-test /app/test-results npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
 if [[ "$mode" == full ]]; then
   "${compose[@]}" up -d backend passenger staff
-  "${compose[@]}" run --rm --no-deps passenger-test node --input-type=module -e '
+  "${compose[@]}" run --rm --no-deps -e NODE_EXTRA_CA_CERTS=/certs/ca.crt -v "$PWD/.local/tls/ca.crt:/certs/ca.crt:ro" \
+    passenger-test node --input-type=module -e '
     for (const portal of ["passenger"]) {
       let ready = false;
       for (let attempt = 0; attempt < 60; attempt++) {
         try {
-          const response = await fetch("http://" + portal + ":8080/api/v1/health", {
+          const response = await fetch("https://" + portal + ":8443/api/v1/health", {
             signal: AbortSignal.timeout(1000),
           });
           if (response.ok && (await response.json()).status === "UP") {
@@ -77,6 +82,10 @@ if [[ "$mode" == full ]]; then
   fi
   grep -q 'Staff loading failed' reports/build/staff-reload.log
   echo 'PASS: Staff fixture loader rejects a nonempty dataset'
+  # F-04 passengers with fictional verification PINs (Ada, Ben, Cy, Dee, Eli), for the passenger browser tests.
+  "${compose[@]}" exec -T postgres psql -X -U test -d cruise_portal -v ON_ERROR_STOP=1 --single-transaction -q -f - \
+    < backend/src/test/resources/fixtures/F04__fictional_foundation.sql
+  printf '%s\n' 482913 571046 639205 704318 815527 | "${compose[@]}" run --rm -T passenger-verification-fixture
   run_service browser browser-test /tests/test-results
   "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
 
@@ -85,7 +94,7 @@ if [[ "$mode" == full ]]; then
   run_service expected-failures/browser-report browser-test /tests/test-results sh -eu -c '
   cat >> smoke.spec.ts <<"TEST"
 test("F03 deliberate browser failure", async ({ page }) => {
-  await page.goto("http://passenger:8080");
+  await page.goto("https://passenger:8443");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("F03 deliberate failure");
 });
 TEST

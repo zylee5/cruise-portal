@@ -11,3 +11,22 @@ services:
     ports: !reset []
   staff:
     ports: !reset []
+  # Gives the F-04 passengers fictional PINs from standard input. Verification stack only.
+  passenger-verification-fixture:
+    profiles: [test]
+    build:
+      context: ./backend
+      target: test
+    environment:
+      PASSENGER_VERIFICATION_FIXTURE: "true"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cruise_portal
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
+    volumes:
+      - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
+    stdin_open: true
+    command:
+      - sh
+      - -ec
+      - 'mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=/tmp/passenger-classpath >/dev/null; exec java -cp "target/test-classes:target/classes:$$(cat /tmp/passenger-classpath)" com.cruiseportal.passenger.PassengerVerificationFixture'

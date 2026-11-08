@@ -34,6 +34,75 @@
         ],
         "createdAt": "2026-11-07T08:57:20.624Z",
         "reason": "User confirmed in chat 2026-11-07: staff .timeline rail (F-06.2 identity history) is not a card accent; hook reports this path relative to frontend/staff"
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-07T07:43:31.959Z",
+        "reason": "DESIGN.md (developer-approved 5 Nov 2026) mandates Plus Jakarta Sans as the body face; staff portal already ships it"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "docs/design/F-09-passenger-mockup/index.html"
+        ],
+        "createdAt": "2026-11-07T07:43:31.995Z",
+        "reason": "Mockup review page: .phone/.desk-wrap are device-frame chrome around product screens; alerts inside the auth card mirror the shipped staff sign-in"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/F-09-passenger-mockup/index.html"
+        ],
+        "createdAt": "2026-11-07T07:43:32.034Z",
+        "reason": "Hero horizon art bleeds to the frame edge on purpose, same as the staff sidebar and auth art (negative margins); headline text has 20px inset"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/design/F-09-passenger-mockup/index.html"
+        ],
+        "createdAt": "2026-11-07T08:02:27.888Z",
+        "reason": "Claude triage: .pin-boxes .box.filled::after is a centered 10px round PIN dot (inset:0; margin:auto), not a side stripe; verified in render"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "docs/design/passenger-portal-concept/index.html"
+        ],
+        "createdAt": "2026-11-07T09:41:03.591Z",
+        "reason": "Concept review page: .phone/.desk-wrap are device-frame chrome around product screens, same as the F-09 mockup exception"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/passenger-portal-concept/index.html"
+        ],
+        "createdAt": "2026-11-07T09:41:03.608Z",
+        "reason": "Hero horizon art bleeds to the band edge on purpose, same as the approved F-09 summary hero; text keeps a 20px inset"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/design/passenger-portal-concept/index.html"
+        ],
+        "createdAt": "2026-11-07T09:41:08.754Z",
+        "reason": "PIN box dot is a centered 10px circle (inset:0; margin:auto), copied from the approved F-09 PIN field"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/passenger/src/styles.css"
+        ],
+        "createdAt": "2026-11-07T12:52:06.267Z",
+        "reason": "Claude triage: L67 .pin-boxes .box.filled::after is the centred 10px round PIN dot (inset:0; margin:auto) from the approved F-09 PIN field, not a side stripe; same exception as the F-09 mockup"
       }
     ]
   }

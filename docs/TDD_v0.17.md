@@ -276,6 +276,11 @@ Benchmark on the actual server. Do not reveal which credential was incorrect. Av
 
 **A failed PIN does not necessarily identify a passenger.** Finalize the safe attribution and abuse-limiting design before implementing per-passenger lockouts. Do not change the login fields or silently fall back to booking-group-wide lockouts. Passenger session inactivity duration is also undecided; do not assume the staff duration applies.
 
+**Passenger credential decision, 7 November 2026:** The developer approved these rules. The [F-09 contract](contracts/F-09-passenger-login.md) defines their details.
+- A PIN is exactly 6 ASCII digits. Two passengers in one booking group must not have the same PIN. A keyed lookup value with a database unique constraint enforces this rule.
+- Failed attempts count against one guard per booking reference. The limit is 10 × the number of passengers in the group with an active credential, in 15 minutes. The restriction is 5 minutes. This explicit rule replaces the per-passenger value in the table above. A successful login does not clear the guard.
+- A passenger session ends after **30 minutes** without a qualifying foreground action.
+
 ### 6.2 Staff sessions and authorization
 
 Staff login uses immutable Staff ID and password. Multiple independent sessions are allowed. Track each session's last qualifying foreground action. End it after **30 minutes** without such an action; polling, background requests and downloads do not reset the timer. Define qualifying actions in the staff-session feature contract.
@@ -438,8 +443,8 @@ The following decisions are not authorized defaults. Record their approved outco
 | Product (PRD) | Reservation cancellation and attendee-modification cutoffs, distinct from booking closure | Completion of reservation changes |
 | Product (PRD) | Adult age threshold and age reference date | Completion of group reservation eligibility |
 | Product (PRD) | Effect of ship-local timezone changes on published schedules and reminders | Timezone-change behavior and dependent jobs |
-| Technical | Passenger PIN generation, within-group collision handling and attribution of failed PIN attempts to an individual passenger without a third login field | Passenger login and lockout completion |
-| Technical | Passenger session inactivity duration | Passenger authentication completion |
+| Technical | Passenger PIN generation, within-group collision handling and attribution of failed PIN attempts to an individual passenger without a third login field. Resolved on 7 November 2026 (§6.1). | Passenger login and lockout completion |
+| Technical | Passenger session inactivity duration. Resolved on 7 November 2026 (§6.1). | Passenger authentication completion |
 | Technical | Exact qualifying foreground actions for the staff inactivity timer | Staff-session completion |
 | Feature contract | Final SQL schema/migrations, constraints and indexes | Affected feature implementation |
 | Feature contract | Exact REST routes/DTOs/errors, permission matrix and retry/idempotency contracts | Affected protected or write API |

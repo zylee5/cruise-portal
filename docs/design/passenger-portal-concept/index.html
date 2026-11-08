@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passenger Portal Concept</title>
+<style>
+@font-face { font-family: 'Outfit'; font-weight: 600; font-display: swap; src: url(../F-09-passenger-mockup/fonts/outfit-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Outfit'; font-weight: 700; font-display: swap; src: url(../F-09-passenger-mockup/fonts/outfit-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 400; font-display: swap; src: url(../F-09-passenger-mockup/fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; font-display: swap; src: url(../F-09-passenger-mockup/fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; font-display: swap; src: url(../F-09-passenger-mockup/fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-display: swap; src: url(../F-09-passenger-mockup/fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2'); }
+
+/* Tokens: DESIGN.md "Bridge at Dusk", same values as frontend/staff/src/styles.css. */
+:root {
+  --bridge-navy: #0B2A45; --channel-slate: #4A6178; --sea-mist: #EEF6FA; --deck-white: #FFFFFF;
+  --hairline-mist: #E3EEF4; --tideline: #CFE0EA; --field-edge: #7C93A6; --nav-mist: #CFE3F3; --nav-muted: #9DBBD3;
+  --open-water: #1E9BB0; --signal-teal: #1E7EA8; --deep-channel: #0B5A8C; --running-light: #FFE08F; --beacon-amber: #F4B860;
+  --logged-navy: #3B5B78; --sea-glass: #0B5A62; --sea-glass-tint: #D8F0EE; --faded: #33506A; --faded-tint: #E8EEF3; --faint-tide: #9DB2C3;
+  --distress-red: #A3262A; --distress-tint: #FDECEA; --hover-mist: #F2F8FB; --amber-tint: #FFE8C2; --ember: #7A4300; --sched-ink: #0B4A78;
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --radius-sm: 10px; --radius-md: 12px; --radius-lg: 18px; --radius-xl: 22px;
+  --shadow-resting: 0 1px 2px rgb(10 42 74 / .06), 0 10px 30px rgb(10 42 74 / .07);
+  --shadow-floating: 0 2px 4px rgb(10 42 74 / .08), 0 18px 44px rgb(10 42 74 / .22);
+  font-family: var(--font-body); font-size: 15px; font-weight: 500; line-height: 1.5;
+  color: var(--bridge-navy); background: var(--sea-mist); font-synthesis: none;
+  scrollbar-color: var(--faint-tide) transparent;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sea-mist); }
+::selection { background: var(--signal-teal); color: var(--deck-white); }
+:focus-visible { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--deep-channel); text-underline-offset: .2em; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Review page chrome (not part of the product) ---------- */
+.review { max-width: 1440px; margin: 0 auto; padding: 40px 24px 64px; }
+.review > header { max-width: 72ch; margin-bottom: 8px; }
+.review > header h1 { font-size: 2.125rem; line-height: 1.1; margin-bottom: .75rem; }
+.review > header p { color: var(--channel-slate); margin-bottom: .75rem; }
+.review h2.group { font-size: 1.5rem; margin: 56px 0 6px; }
+.review p.group-note { color: var(--channel-slate); margin: 0 0 24px; max-width: 72ch; }
+.frames { display: flex; flex-wrap: wrap; gap: 40px 32px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { margin-top: 14px; max-width: 390px; font-size: .875rem; color: var(--channel-slate); }
+figcaption strong { display: block; color: var(--bridge-navy); font-size: .9375rem; margin-bottom: 2px; }
+.tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; vertical-align: 1px; }
+.tag.now { background: var(--sea-glass-tint); color: var(--sea-glass); }
+.tag.later { background: var(--faded-tint); color: var(--faded); }
+.phone { width: 390px; height: 800px; overflow: hidden; border-radius: 34px; background: var(--sea-mist);
+  box-shadow: 0 0 0 10px #12324F, 0 0 0 11px #2B4C6B, var(--shadow-floating); position: relative; }
+.phone .scroll { height: 100%; overflow-y: auto; }
+.flow-arrow { align-self: center; color: var(--signal-teal); }
+.desk-wrap { width: 864px; height: 444px; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 1px var(--tideline), var(--shadow-floating); }
+.desk { width: 1440px; height: 900px; transform: scale(.6); transform-origin: 0 0; background: var(--sea-mist); overflow: hidden; }
+.sheetdoc { margin-top: 32px; padding: 24px 26px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); max-width: 940px; }
+.sheetdoc h3 { font-size: 1.25rem; margin-bottom: 12px; }
+.sheetdoc table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.sheetdoc th { text-align: left; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); padding: 0 12px 8px 0; }
+.sheetdoc td { padding: 11px 12px 11px 0; border-top: 1px solid var(--hairline-mist); vertical-align: top; }
+.sheetdoc td:first-child { font-weight: 700; white-space: nowrap; }
+.sheetdoc li { margin-bottom: .55rem; }
+.sheetdoc li::marker { color: var(--signal-teal); }
+.sheetdoc p + p, .sheetdoc p + ul { margin-top: .75rem; }
+
+/* ---------- Product: shared controls ---------- */
+button { font: inherit; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .55rem 1.1rem;
+  font-size: .9375rem; font-weight: 600; line-height: 1.25; color: var(--deck-white); background: var(--deep-channel);
+  border: 1px solid var(--deep-channel); border-radius: var(--radius-md); }
+.btn:hover { background: var(--bridge-navy); border-color: var(--bridge-navy); }
+.btn.secondary { color: var(--bridge-navy); background: var(--deck-white); border-color: var(--tideline); }
+.btn.secondary:hover { background: var(--hover-mist); }
+.btn.block { width: 100%; }
+.btn.small { min-height: 40px; padding: .4rem .9rem; font-size: .875rem; }
+.textbtn { min-height: 44px; padding: 0 .25rem; color: var(--deep-channel); background: none; border: 0; font-size: .875rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.pill { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.pill.active { background: var(--sea-glass-tint); color: var(--sea-glass); }
+.pill.live { background: var(--amber-tint); color: var(--ember); }
+.pill.sched { background: var(--deck-white); color: var(--sched-ink); box-shadow: inset 0 0 0 1.5px var(--signal-teal); }
+.pill.full { background: var(--faded-tint); color: var(--faded); }
+.pill.void { background: var(--deck-white); color: var(--channel-slate); box-shadow: inset 0 0 0 1.5px var(--faint-tide); }
+.pill.new { background: var(--deep-channel); color: var(--deck-white); }
+.card { background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); padding: 18px 18px; }
+
+/* ---------- Product: shell ---------- */
+.band { background: var(--bridge-navy); color: var(--deck-white); padding: 12px 16px 14px; }
+.band-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wm { display: flex; flex-direction: column; line-height: 1.1; }
+.wm-name { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; letter-spacing: -.01em; }
+.wm-portal { font-size: .75rem; color: var(--nav-muted); margin-top: 2px; }
+.band-actions { display: flex; align-items: center; gap: 6px; }
+.iconbtn { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--nav-mist); background: transparent; border: 0; border-radius: var(--radius-md); }
+.iconbtn:hover { background: rgb(255 255 255 / .08); color: var(--deck-white); }
+.iconbtn .count { position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--running-light); color: var(--bridge-navy); font-size: .6875rem; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bridge-navy); }
+.avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 0; background: var(--sea-glass-tint); color: var(--sea-glass); font-weight: 700; font-size: .875rem; }
+.avatar.sm { width: 32px; height: 32px; font-size: .75rem; }
+.avatar.alt { background: var(--faded-tint); color: var(--faded); }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; padding: 4px; border-radius: 14px; background: rgb(255 255 255 / .08); }
+.modes button { min-height: 44px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--nav-mist); font-size: .9375rem; font-weight: 600; }
+.modes button:hover { color: var(--deck-white); background: rgb(255 255 255 / .06); }
+.modes button[aria-pressed=true] { background: var(--running-light); color: var(--bridge-navy); font-weight: 700; }
+.subtabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 22px; padding: 0 16px; background: var(--sea-mist); border-bottom: 1px solid var(--tideline); }
+.subtabs a { position: relative; display: flex; align-items: center; min-height: 48px; color: var(--channel-slate); font-size: .9375rem; font-weight: 600; text-decoration: none; }
+.subtabs a[aria-current=page] { color: var(--bridge-navy); font-weight: 700; }
+.subtabs a[aria-current=page]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--deep-channel); }
+.subtabs .n { margin-left: 6px; font-size: .75rem; color: var(--channel-slate); font-weight: 600; }
+.page { padding: 16px 16px 40px; display: grid; gap: 14px; }
+.dayhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.dayhead h2 { font-size: 1.25rem; line-height: 1.2; }
+.dayhead span { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.muted { color: var(--channel-slate); font-size: .875rem; }
+
+/* Important banner: amber ring = attention state. */
+.banner { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: start; padding: 14px 8px 12px 16px;
+  background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: 0 0 0 2px var(--beacon-amber), var(--shadow-resting); }
+.banner .ico { margin-top: 2px; color: var(--ember); }
+.banner strong { display: block; font-size: .9375rem; line-height: 1.35; }
+.banner p { font-size: .875rem; color: var(--channel-slate); margin-top: 2px; }
+.banner .close { width: 44px; height: 44px; margin-top: -10px; color: var(--channel-slate); }
+.banner .close:hover { background: var(--hover-mist); color: var(--bridge-navy); }
+
+/* Signature: ticket stub. A time stub, a perforation, then the details. */
+.stub { position: relative; display: grid; grid-template-columns: 82px 1fr; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); color: inherit; text-decoration: none; }
+.stub::before, .stub::after { content: ""; position: absolute; left: 73px; width: 18px; height: 18px; border-radius: 50%; background: var(--sea-mist); }
+.stub::before { top: -9px; box-shadow: inset 0 -3px 4px -2px rgb(10 42 74 / .08); }
+.stub::after { bottom: -9px; box-shadow: inset 0 3px 4px -2px rgb(10 42 74 / .06); }
+.stub .when { display: flex; flex-direction: column; justify-content: center; padding: 16px 0 16px 16px; }
+.stub .t { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; line-height: 1; letter-spacing: -.01em; color: var(--deep-channel); font-variant-numeric: tabular-nums; }
+.stub .t-end { margin-top: 5px; font-size: .75rem; font-weight: 600; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
+.stub .what { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 15px 14px 15px 18px; margin-left: 0; border-left: 2px dashed var(--tideline); }
+.stub .title { font-size: 1rem; font-weight: 700; line-height: 1.3; }
+.stub .meta { grid-column: 1; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); }
+.stub .tail { grid-column: 2; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; color: var(--channel-slate); }
+.stub .row-pill { grid-column: 1; margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.stub.live { box-shadow: 0 0 0 2px var(--beacon-amber), var(--shadow-resting); }
+.stub.void .t { color: var(--channel-slate); text-decoration: line-through; text-decoration-thickness: 2px; }
+.stub.void .title { text-decoration: line-through; text-decoration-color: var(--faint-tide); color: var(--channel-slate); }
+
+/* Managed reservations. */
+.res h2 { font-size: 1.125rem; line-height: 1.25; }
+.res .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.res .when { margin-top: 2px; font-size: .875rem; color: var(--channel-slate); font-weight: 600; }
+.people { list-style: none; margin: 14px 0 0; padding: 0; }
+.people li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--hairline-mist); font-size: .9375rem; font-weight: 600; }
+.people li span.r { margin-left: auto; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); }
+.roles { margin-top: 10px; font-size: .8125rem; color: var(--channel-slate); }
+.roles b { color: var(--bridge-navy); font-weight: 700; }
+.actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.actions .btn { flex: 1; }
+.note { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--hover-mist); border: 1px solid var(--tideline); font-size: .875rem; }
+.note .ico { color: var(--deep-channel); margin-top: 1px; }
+
+/* Saved. */
+.saved-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.saved-row h2 { font-size: 1.0625rem; line-height: 1.3; }
+.star { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: .35rem .8rem; border-radius: 999px; border: 1px solid var(--tideline); background: var(--deck-white); color: var(--bridge-navy); font-size: .8125rem; font-weight: 700; }
+.star[aria-pressed=true] { background: var(--sea-glass-tint); border-color: var(--sea-glass-tint); color: var(--sea-glass); }
+.star[aria-pressed=true] .ico { fill: currentColor; }
+.reminder { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--hairline-mist); font-size: .8125rem; color: var(--channel-slate); }
+.reminder .textbtn { min-height: 40px; font-size: .8125rem; }
+
+/* What's on: day picker, venue cards, session rows. */
+.days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.days button { display: flex; flex-direction: column; align-items: center; min-height: 60px; padding: 8px 4px; border: 1px solid var(--tideline); border-radius: var(--radius-md); background: var(--deck-white); color: var(--bridge-navy); }
+.days button .wd { font-size: .75rem; font-weight: 600; color: var(--channel-slate); }
+.days button .dn { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.days button[aria-pressed=true] { background: var(--bridge-navy); border-color: var(--bridge-navy); color: var(--deck-white); }
+.days button[aria-pressed=true] .wd { color: var(--nav-mist); }
+.window-note { font-size: .8125rem; color: var(--channel-slate); margin-top: -4px; }
+.venue .vhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.venue h2 { font-size: 1.1875rem; line-height: 1.25; }
+.venue .sub { margin-top: 2px; font-size: .8125rem; color: var(--channel-slate); font-weight: 600; }
+.venue .price { margin-top: 2px; font-size: .875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.venue .menu { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; font-size: .875rem; font-weight: 700; white-space: nowrap; }
+.sess { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 14px 0 2px; margin-top: 12px; border-top: 1px solid var(--hairline-mist); }
+.sess .st { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sess .close-at { font-size: .8125rem; color: var(--channel-slate); }
+.sess .meter { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.track { flex: 1; height: 10px; border-radius: 999px; background: var(--hairline-mist); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 999px; background: var(--open-water); }
+.track.done i { background: var(--logged-navy); }
+.meter .left { font-size: .8125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.chips button { min-height: 40px; padding: .35rem .95rem; border-radius: 999px; border: 1px solid var(--tideline); background: var(--deck-white); color: var(--bridge-navy); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.chips button[aria-pressed=true] { background: var(--bridge-navy); border-color: var(--bridge-navy); color: var(--deck-white); }
+.act { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: start; }
+.act h2 { font-size: 1.0625rem; line-height: 1.3; }
+.act .line { font-size: .8125rem; color: var(--channel-slate); font-weight: 600; }
+.act .side { grid-column: 2; grid-row: 1 / span 2; }
+.act .meter { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.act .kind { grid-column: 1 / -1; margin-top: 10px; display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+
+/* Bottom sheet (reserve). */
+.scrim { position: absolute; inset: 0; background: rgb(11 42 69 / .5); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 20px 28px; background: var(--deck-white); border-radius: 22px 22px 0 0; box-shadow: var(--shadow-floating); }
+.sheet .grip { width: 40px; height: 4px; margin: 0 auto 14px; border-radius: 4px; background: var(--tideline); }
+.sheet h2 { font-size: 1.375rem; line-height: 1.15; }
+.sheet .when { margin-top: 4px; font-size: .875rem; color: var(--channel-slate); font-weight: 600; }
+.sheet fieldset { margin: 18px 0 0; padding: 0; border: 0; }
+.sheet legend { font-size: .8125rem; font-weight: 600; margin-bottom: 6px; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 2px; border-top: 1px solid var(--hairline-mist); font-weight: 600; }
+.check input { width: 24px; height: 24px; margin: 0; accent-color: var(--deep-channel); }
+.check .r { margin-left: auto; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); }
+.total { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 16px; padding-top: 14px; border-top: 1px solid var(--hairline-mist); }
+.total b { font-family: var(--font-display); font-size: 1.25rem; }
+.sheet .btns { display: grid; gap: 8px; }
+
+/* Messages. */
+.msg { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--hairline-mist); }
+.msg:first-of-type { border-top: 0; padding-top: 4px; }
+.msg .ico { margin-top: 3px; color: var(--deep-channel); }
+.msg strong { font-size: .9375rem; line-height: 1.35; }
+.msg .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.msg time { font-size: .75rem; color: var(--channel-slate); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.msg p { grid-column: 2; font-size: .875rem; color: var(--channel-slate); }
+.msg .pill { margin-top: 6px; justify-self: start; grid-column: 2; }
+.card h2.sec { font-size: 1.0625rem; margin-bottom: 4px; }
+.back { display: flex; align-items: center; gap: 8px; }
+.back .iconbtn { margin-left: -10px; }
+.back h1 { font-size: 1.25rem; }
+
+/* Voyage page: the F-09 summary card, unchanged. */
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; background: var(--bridge-navy); color: var(--deck-white); padding: 4px 0 0 20px; overflow: hidden; }
+.hero h1 { flex: 1; min-width: 0; font-size: 1.75rem; line-height: 1.1; align-self: center; padding-bottom: 18px; }
+.hero svg { display: block; flex: none; width: 176px; height: auto; margin-right: -12px; }
+.lift { margin-top: -10px; position: relative; }
+.voyage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.voyage-head h2 { font-size: 1.25rem; line-height: 1.25; }
+.ship-line { color: var(--channel-slate); font-size: .875rem; margin: 2px 0 18px; }
+.dates { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px; padding: 16px 0 18px; border-top: 1px solid var(--hairline-mist); }
+.dates .d-label { display: block; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); margin-bottom: 2px; }
+.dates .d-day { font-family: var(--font-display); font-weight: 700; font-size: 1.625rem; line-height: 1; letter-spacing: -.01em; color: var(--deep-channel); white-space: nowrap; }
+.dates .d-rest { display: block; font-size: .875rem; font-weight: 600; margin-top: 4px; color: var(--channel-slate); }
+.dates .end { text-align: right; }
+.dates .wake { align-self: center; color: var(--open-water); }
+dl.facts { margin: 0; }
+dl.facts div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--hairline-mist); }
+dl.facts dt { color: var(--channel-slate); font-size: .875rem; }
+dl.facts dd { margin: 0; font-weight: 700; font-size: .9375rem; text-align: right; font-variant-numeric: tabular-nums; }
+dl.facts dd .sub { display: block; font-weight: 500; font-size: .8125rem; color: var(--channel-slate); }
+
+/* F-09 sign-in (compact copy of the approved screen). */
+.p-brand { background: var(--bridge-navy); color: var(--deck-white); padding: 22px 20px 0; overflow: hidden; }
+.p-brand .wm-name { font-size: 1.375rem; display: block; }
+.p-brand .wm-portal { font-size: .8125rem; }
+.p-brand svg { display: block; width: 236px; height: auto; margin: -14px auto 0; }
+.p-main { padding: 0 16px 32px; margin-top: -10px; position: relative; }
+.p-card { background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); padding: 24px 20px 20px; }
+.p-card h1 { font-size: 1.75rem; line-height: 1.1; margin-bottom: .5rem; }
+.p-card .intro { color: var(--channel-slate); }
+.p-card label { display: block; font-size: .8125rem; font-weight: 600; margin: 1.25rem 0 .4rem; }
+.field { min-height: 44px; padding: .6rem .875rem; font-size: 1rem; border: 1px solid var(--field-edge); border-radius: var(--radius-md); letter-spacing: .02em; }
+.pinrow { display: flex; justify-content: space-between; align-items: baseline; margin: 1.25rem 0 .4rem; }
+.pinrow label { margin: 0; }
+.pinrow span { font-size: .8125rem; font-weight: 700; color: var(--deep-channel); text-decoration: underline; text-underline-offset: .2em; }
+.pin-boxes { display: grid; grid-template-columns: repeat(3, 1fr) 14px repeat(3, 1fr); gap: 8px 6px; }
+.pin-boxes .box { position: relative; height: 52px; border: 1px solid var(--field-edge); border-radius: var(--radius-md); }
+.pin-boxes .box.filled::after { content: ""; position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--bridge-navy); }
+.pin-boxes .sep { align-self: center; height: 2px; background: var(--faint-tide); border-radius: 2px; }
+.p-card .btn { margin-top: 1.75rem; width: 100%; }
+.signout-top { min-height: 40px; padding: .4rem .85rem; font-size: .875rem; font-weight: 600; color: var(--nav-mist); background: transparent; border: 1px solid rgb(255 255 255 / .25); border-radius: var(--radius-md); }
+
+/* Desktop / tablet. */
+.desk .band { padding: 14px 36px 0; }
+.desk .band-row.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding-bottom: 14px; }
+.desk .band-row.top .band-actions { justify-self: end; }
+.desk .modes { width: 380px; margin: 0; }
+.desk .subtabs { padding: 0 36px; justify-content: center; }
+.desk .cols { max-width: 1080px; margin: 0 auto; padding: 24px 0 40px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 28px; align-items: start; }
+.desk .col { display: grid; gap: 14px; }
+.desk .col h2.colh { font-size: 1.375rem; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="moon"><circle cx="124" cy="330" r="190"/></clipPath>
+    <symbol id="horizon" viewBox="0 0 248 190">
+      <path d="M36 54L37.6 58.4L42 60L37.6 61.6L36 66L34.4 61.6L30 60L34.4 58.4Z" fill="#FFE08F"/>
+      <path d="M210 31.5L211.2 34.8L214.5 36L211.2 37.2L210 40.5L208.8 37.2L205.5 36L208.8 34.8Z" fill="#FFE08F"/>
+      <g transform="translate(124 148) rotate(-3) scale(3.4)">
+        <path d="M-20 -8H20L15 0H-16Z" fill="#EAF4FB"/>
+        <rect x="-18.5" y="-6.4" width="37" height="1.2" fill="#E8836A"/>
+        <rect x="-17" y="-14" width="34" height="6" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-15" y="-11.5" width="30" height="1.3" fill="#2A77A0"/>
+        <rect x="-12" y="-19.5" width="22" height="5.5" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-10" y="-17.3" width="18" height="1.1" fill="#2A77A0"/>
+        <rect x="2" y="-24" width="8" height="4.5" rx="1.2" fill="#EAF4FB"/>
+        <rect x="3.5" y="-22.3" width="5" height="1" fill="#2A77A0"/>
+        <rect x="-9" y="-25" width="5" height="6" rx="1" fill="#E8836A"/>
+        <rect x="7" y="-28" width="1.3" height="4" fill="#EAF4FB"/>
+      </g>
+      <circle cx="124" cy="327" r="190" fill="#FFE08F"/>
+      <circle cx="124" cy="330" r="190" fill="#2A77A0"/>
+      <g clip-path="url(#moon)" fill="none" stroke="#4A9FCF" stroke-width="2.4" stroke-linecap="round">
+        <path d="M0 166q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+        <path d="M0 180q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+      </g>
+      <path d="M76 152C56 158 30 168 8 188" fill="none" stroke="#EAF4FB" stroke-width="5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="wake" viewBox="0 0 40 16"><path d="M2 8h30M26 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4.05 3.95.95 5.6L12 16.6l-5 2.65.95-5.6L3.9 9.7l5.6-.8Z"/></symbol>
+    <symbol id="i-horn" viewBox="0 0 24 24"><path d="M4 10v4h3l7 4V6L7 10Z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+  </defs>
+</svg>
+
+<div class="review">
+  <header>
+    <h1>Passenger portal concept</h1>
+    <p>Concept for review, not an approved design and not production code. It shows the essential passenger portal from PRD §7 and the Phase 1 plan, in the Bridge at Dusk tokens. Structure: two modes, <strong>My plans</strong> (what I have) and <strong>What's on</strong> (what I can find and reserve). Reserved items use a ticket-stub style.</p>
+    <p>All names, venues, times, and prices are fictional. Ada and Ben are the F-04 fixture passengers. Today is shown as Thu 5 Nov, day 3 of the fixture voyage (Tue 3 Nov to Sat 7 Nov 2026).</p>
+  </header>
+
+  <!-- 1. Integration -->
+  <h2 class="group">1. How F-09 joins the portal</h2>
+  <p class="group-note">F-09 ships as approved: sign-in, then the voyage summary, with no navigation. Later tasks add the shell around it. Nothing in the F-09 contract has to change.</p>
+  <div class="frames">
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="p-brand"><span class="wm wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+          <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+        <main class="p-main"><div class="p-card">
+          <h1>Sign in</h1>
+          <p class="intro">Use your booking reference and your personal PIN.</p>
+          <label>Booking reference</label>
+          <div class="field">FICTIONAL-NOV-001</div>
+          <div class="pinrow"><label>PIN</label><span>Show PIN</span></div>
+          <div class="pin-boxes"><i class="box filled"></i><i class="box filled"></i><i class="box filled"></i><i class="sep"></i><i class="box filled"></i><i class="box filled"></i><i class="box filled"></i></div>
+          <span class="btn">Sign in</span>
+        </div></main>
+      </div></div>
+      <figcaption><strong>Sign in <span class="tag now">F-09</span></strong>Unchanged. It stays the entry to every screen, and the target of every <code>401</code>.</figcaption>
+    </figure>
+
+    <svg class="flow-arrow" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band"><div class="band-row">
+          <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+          <div class="band-actions"><span class="avatar" aria-hidden="true">AF</span><span class="signout-top">Sign out</span></div>
+        </div></header>
+        <section class="hero"><h1>Welcome aboard, Ada</h1><svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></section>
+        <main class="page lift" style="padding-top:0">
+          <section class="card">
+            <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+            <p class="ship-line">Aboard Fictional Demonstrator</p>
+            <div class="dates">
+              <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+              <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+              <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+            </div>
+            <dl class="facts">
+              <div><dt>Passenger</dt><dd>Ada Fictional</dd></div>
+              <div><dt>Booking reference</dt><dd>FICTIONAL-NOV-001</dd></div>
+              <div><dt>Cabin</dt><dd>DEMO-101</dd></div>
+              <div><dt>Ship time</dt><dd>UTC+08:00<span class="sub">Asia/Kuala_Lumpur</span></dd></div>
+            </dl>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Voyage summary <span class="tag now">F-09</span></strong>The whole signed-in screen in F-09. The card, its fields, and the <code>/me/voyage</code> API carry forward without change.</figcaption>
+    </figure>
+
+    <svg class="flow-arrow" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="back"><button class="iconbtn" aria-label="Back to My plans"><svg class="ico"><use href="#i-back"/></svg></button><h1>Your voyage</h1></div>
+            <div class="band-actions"><button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button></div>
+          </div>
+        </header>
+        <section class="hero" style="padding-top:0"><p style="flex:1;align-self:center;padding-bottom:18px;color:var(--nav-mist);font-weight:600">Signed in as Ada Fictional</p><svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></section>
+        <main class="page lift" style="padding-top:0">
+          <section class="card">
+            <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+            <p class="ship-line">Aboard Fictional Demonstrator</p>
+            <div class="dates">
+              <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+              <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+              <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+            </div>
+            <dl class="facts">
+              <div><dt>Booking reference</dt><dd>FICTIONAL-NOV-001</dd></div>
+              <div><dt>Cabin</dt><dd>DEMO-101</dd></div>
+              <div><dt>Ship time</dt><dd>UTC+08:00<span class="sub">Asia/Kuala_Lumpur</span></dd></div>
+            </dl>
+          </section>
+          <button class="btn secondary block" type="button">Sign out</button>
+        </main>
+      </div></div>
+      <figcaption><strong>Your voyage <span class="tag later">Later</span></strong>The avatar in the top band opens this page. The F-09 card moves here, and Sign out moves under it. After sign-in, the passenger lands on My plans instead.</figcaption>
+    </figure>
+  </div>
+
+  <div class="sheetdoc">
+    <h3>Where each F-09 piece goes</h3>
+    <table>
+      <thead><tr><th>F-09 piece</th><th>In F-09</th><th>In the full portal</th></tr></thead>
+      <tbody>
+        <tr><td>Sign-in screen</td><td>Entry screen</td><td>Unchanged. Shown for every route without a session.</td></tr>
+        <tr><td>After sign-in</td><td>Voyage summary, focus on its heading</td><td>My plans › Itinerary, focus on its heading (R-07).</td></tr>
+        <tr><td>Voyage summary card</td><td>The only signed-in screen</td><td>"Your voyage" page, opened from the avatar. Same card and API.</td></tr>
+        <tr><td>"Welcome aboard, Ada"</td><td>Summary heading</td><td>Not repeated on every visit. Open question below.</td></tr>
+        <tr><td>Sign out</td><td>Button in the top band</td><td>Button on Your voyage. The top band keeps the avatar only.</td></tr>
+        <tr><td>Top band</td><td>Wordmark, avatar, Sign out</td><td>Wordmark, Messages bell, avatar, and the mode switch.</td></tr>
+        <tr><td>Session ended (<code>401</code>)</td><td>Back to sign-in with a notice</td><td>Same, from any screen.</td></tr>
+        <tr><td>Phone-first frame</td><td>390px card column, 720px on desktop</td><td>Same tokens. Desktop gets two columns (section 5).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 2. My plans -->
+  <h2 class="group">2. My plans</h2>
+  <p class="group-note">What the passenger already has. Itinerary shows only their own confirmed items (PRD §7.4). Managed shows the reservations they manage, separately. Saved holds open-access activities.</p>
+  <div class="frames">
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button>
+              <button class="avatar" aria-label="Your voyage and sign out">AF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="true">My plans</button><button aria-pressed="false">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="My plans"><a href="#" aria-current="page">Itinerary</a><a href="#">Managed<span class="n">2</span></a><a href="#">Saved<span class="n">1</span></a></nav>
+        <main class="page">
+          <h1 class="vh" tabindex="-1">My itinerary</h1>
+          <section class="banner" aria-label="Important announcement">
+            <svg class="ico"><use href="#i-horn"/></svg>
+            <div><strong>Pool deck closed until 14:00</strong><p>Deck 11 maintenance. The Lido Buffet stays open.</p></div>
+            <button class="iconbtn close" aria-label="Dismiss announcement"><svg class="ico"><use href="#i-close"/></svg></button>
+          </section>
+          <div class="dayhead"><h2>Today, Thu 5 Nov</h2><span>Day 3 of 5</span></div>
+          <a class="stub live" href="#">
+            <div class="when"><span class="t">10:00</span><span class="t-end">to 11:00</span></div>
+            <div class="what"><span class="title">Reef ecology talk</span><span class="meta">Theatre, deck 4</span><span class="row-pill"><span class="pill live">Now</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div>
+          </a>
+          <a class="stub" href="#">
+            <div class="when"><span class="t">19:30</span><span class="t-end">to 21:00</span></div>
+            <div class="what"><span class="title">Dinner</span><span class="meta">Aurora Dining Room · You and Ben</span><span class="row-pill"><span class="pill sched">Reserved</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div>
+          </a>
+          <div class="dayhead"><h2>Fri 6 Nov</h2><span>Day 4</span></div>
+          <a class="stub void" href="#">
+            <div class="when"><span class="t">09:00</span><span class="t-end">to 10:30</span></div>
+            <div class="what"><span class="title">Snorkel briefing</span><span class="meta">The ship cancelled this session. See Messages.</span><span class="row-pill"><span class="pill void">Cancelled</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div>
+          </a>
+          <a class="stub" href="#">
+            <div class="when"><span class="t">12:30</span><span class="t-end">to 14:00</span></div>
+            <div class="what"><span class="title">Lunch</span><span class="meta">Harbour Grill · You</span><span class="row-pill"><span class="pill sched">Reserved</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div>
+          </a>
+        </main>
+      </div></div>
+      <figcaption><strong>Itinerary <span class="tag later">R-07, A-07, N-02</span></strong>Each reserved item is a ticket stub: time on the stub, details past the perforation. The amber ring marks "now". A cancelled item stays, struck through, until the passenger reads why.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button>
+              <button class="avatar" aria-label="Your voyage and sign out">AF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="true">My plans</button><button aria-pressed="false">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="My plans"><a href="#">Itinerary</a><a href="#" aria-current="page">Managed<span class="n">2</span></a><a href="#">Saved<span class="n">1</span></a></nav>
+        <main class="page">
+          <h1 class="vh">Reservations you manage</h1>
+          <section class="card res">
+            <div class="head"><div><h2>Dinner, Aurora Dining Room</h2><p class="when">Thu 5 Nov, 19:30 to 21:00</p></div><span class="pill sched">2 places</span></div>
+            <ul class="people">
+              <li><span class="avatar sm">AF</span>Ada Fictional<span class="r">You</span></li>
+              <li><span class="avatar sm alt">BF</span>Ben Fictional<span class="r">Booking group</span></li>
+            </ul>
+            <p class="roles">Created by <b>you</b> · Managed by <b>you</b></p>
+            <div class="actions"><button class="btn secondary small">Change attendees</button><button class="btn secondary small">Cancel reservation</button></div>
+          </section>
+          <section class="card res">
+            <div class="head"><div><h2>Galley cooking class</h2><p class="when">Sat 7 Nov, 10:00 to 11:30</p></div><span class="pill sched">1 place</span></div>
+            <ul class="people">
+              <li><span class="avatar sm alt">BF</span>Ben Fictional<span class="r">Booking group</span></li>
+            </ul>
+            <p class="roles">Created by <b>you</b> · Managed by <b>you</b> · You are not attending</p>
+            <div class="actions"><button class="btn secondary small">Change attendees</button><button class="btn secondary small">Cancel reservation</button></div>
+          </section>
+          <div class="note"><svg class="ico"><use href="#i-info"/></svg><p>A class you manage but do not attend does not appear in your itinerary.</p></div>
+        </main>
+      </div></div>
+      <figcaption><strong>Managed <span class="tag later">R-04 to R-07</span></strong>Shows creator and manager separately (PRD §8.2). No change or cancellation deadline is shown, because those cutoffs are still an open PRD decision.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button>
+              <button class="avatar" aria-label="Your voyage and sign out">AF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="true">My plans</button><button aria-pressed="false">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="My plans"><a href="#">Itinerary</a><a href="#">Managed<span class="n">2</span></a><a href="#" aria-current="page">Saved<span class="n">1</span></a></nav>
+        <main class="page">
+          <h1 class="vh">Saved activities</h1>
+          <section class="card saved-row">
+            <div><h2>Sunset deck yoga</h2><p class="muted">Thu 5 Nov, 18:00 to 18:45 · Pool deck</p></div>
+            <button class="star" aria-pressed="true"><svg class="ico" style="width:16px;height:16px"><use href="#i-star"/></svg>Saved</button>
+            <div class="reminder"><span><svg class="ico" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-clock"/></svg> Reminder 30 minutes before</span><button class="textbtn">Change</button></div>
+          </section>
+          <p class="muted" style="padding:0 4px">Open-access activities need no reservation. Saving one only adds a reminder.</p>
+        </main>
+      </div></div>
+      <figcaption><strong>Saved <span class="tag later">A-02, N-03</span></strong>Saving creates no reservation or attendance (A-02). The 30-minute default reminder is PRD §13.4.</figcaption>
+    </figure>
+  </div>
+
+  <!-- 3. What's on -->
+  <h2 class="group">3. What's on</h2>
+  <p class="group-note">What the passenger can find and reserve. The day picker shows the 3-day reservation window (PRD §8.1). Here the window ends on Sat 7 Nov, the last voyage day.</p>
+  <div class="frames">
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button>
+              <button class="avatar" aria-label="Your voyage and sign out">AF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="false">My plans</button><button aria-pressed="true">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="What's on"><a href="#" aria-current="page">Dining</a><a href="#">Activities</a></nav>
+        <main class="page">
+          <h1 class="vh">Dining</h1>
+          <div class="days" role="group" aria-label="Day">
+            <button aria-pressed="false"><span class="wd">Today</span><span class="dn">Thu 5</span></button>
+            <button aria-pressed="true"><span class="wd">Fri</span><span class="dn">6 Nov</span></button>
+            <button aria-pressed="false"><span class="wd">Sat</span><span class="dn">7 Nov</span></button>
+          </div>
+          <section class="card venue">
+            <div class="vhead"><div><h2>Aurora Dining Room</h2><p class="sub">Reservations and walk-ins · Deck 5</p><p class="price">Complimentary</p></div><a class="menu" href="#">Menu<svg class="ico" style="width:18px;height:18px"><use href="#i-chev"/></svg></a></div>
+            <div class="sess">
+              <span class="st">18:00 to 19:30</span><button class="btn small">Reserve</button>
+              <span class="close-at">Booking closes 17:30</span>
+              <div class="meter"><span class="track"><i style="width:82%"></i></span><span class="left">14 places left</span></div>
+            </div>
+            <div class="sess">
+              <span class="st">19:30 to 21:00</span><span class="pill full">Full</span>
+              <span class="close-at">No places left</span>
+              <div class="meter"><span class="track done"><i style="width:100%"></i></span><span class="left">0 places left</span></div>
+            </div>
+          </section>
+          <section class="card venue">
+            <div class="vhead"><div><h2>Harbour Grill</h2><p class="sub">Reservations only · Deck 12</p><p class="price">MYR 85.00 per person</p></div><a class="menu" href="#">Menu<svg class="ico" style="width:18px;height:18px"><use href="#i-chev"/></svg></a></div>
+            <div class="sess">
+              <span class="st">19:00 to 21:00</span><button class="btn small">Reserve</button>
+              <span class="close-at">Booking closes 18:30</span>
+              <div class="meter"><span class="track"><i style="width:40%"></i></span><span class="left">24 places left</span></div>
+            </div>
+          </section>
+          <section class="card venue">
+            <div class="vhead"><div><h2>Lido Buffet</h2><p class="sub">Walk-in only · Deck 11</p><p class="price">Complimentary</p></div><a class="menu" href="#">Menu<svg class="ico" style="width:18px;height:18px"><use href="#i-chev"/></svg></a></div>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Dining <span class="tag later">R-02, R-03, D-01</span></strong>"Booking closes" uses the approved dining default, 30 minutes before start. Places left is always text beside the meter. Paid sessions show the voyage currency; payment is not online (PRD §14).</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button>
+              <button class="avatar" aria-label="Your voyage and sign out">AF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="false">My plans</button><button aria-pressed="true">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="What's on"><a href="#">Dining</a><a href="#" aria-current="page">Activities</a></nav>
+        <main class="page">
+          <h1 class="vh">Activities</h1>
+          <div class="days" role="group" aria-label="Day">
+            <button aria-pressed="true"><span class="wd">Today</span><span class="dn">Thu 5</span></button>
+            <button aria-pressed="false"><span class="wd">Fri</span><span class="dn">6 Nov</span></button>
+            <button aria-pressed="false"><span class="wd">Sat</span><span class="dn">7 Nov</span></button>
+          </div>
+          <div class="chips" role="group" aria-label="Activity type"><button aria-pressed="true">All</button><button aria-pressed="false">Reservable</button><button aria-pressed="false">Open access</button></div>
+          <section class="card act">
+            <h2>Coral reef photography</h2>
+            <span class="side"><button class="btn small">Reserve</button></span>
+            <p class="line">14:00 to 15:30 · Studio, deck 6 · MYR 60.00</p>
+            <div class="meter"><span class="track"><i style="width:55%"></i></span><span class="left">9 places left</span></div>
+          </section>
+          <section class="card act">
+            <h2>Sunset deck yoga</h2>
+            <span class="side"><button class="star" aria-pressed="true"><svg class="ico" style="width:16px;height:16px"><use href="#i-star"/></svg>Saved</button></span>
+            <p class="line">18:00 to 18:45 · Pool deck · Open access</p>
+          </section>
+          <section class="card act">
+            <h2>Trivia night</h2>
+            <span class="side"><button class="star" aria-pressed="false"><svg class="ico" style="width:16px;height:16px"><use href="#i-star"/></svg>Save</button></span>
+            <p class="line">21:00 to 22:00 · Atrium · Open access</p>
+          </section>
+          <section class="card act">
+            <h2>Wine and cheese pairing</h2>
+            <span class="side"><span class="pill full">Full</span></span>
+            <p class="line">16:00 to 17:00 · Vista Lounge · MYR 75.00</p>
+            <div class="meter"><span class="track done"><i style="width:100%"></i></span><span class="left">0 places left</span></div>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Activities <span class="tag later">A-01 to A-03</span></strong>Reservable activities get Reserve and a meter. Open-access activities get Save only (PRD §10.1). Supervised children's activities are not in Phase 1.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="scroll" aria-hidden="true">
+          <header class="band">
+            <div class="band-row"><div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div><div class="band-actions"><span class="iconbtn"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></span><span class="avatar">AF</span></div></div>
+            <div class="modes"><button aria-pressed="false">My plans</button><button aria-pressed="true">What's on</button></div>
+          </header>
+          <div class="page"><section class="card venue"><div class="vhead"><div><h2>Aurora Dining Room</h2><p class="sub">Reservations and walk-ins · Deck 5</p></div></div></section></div>
+        </div>
+        <div class="scrim"></div>
+        <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+          <div class="grip"></div>
+          <h2 id="sheet-h">Reserve dinner</h2>
+          <p class="when">Aurora Dining Room · Fri 6 Nov, 18:00 to 19:30</p>
+          <fieldset>
+            <legend>Who is coming?</legend>
+            <label class="check"><input type="checkbox" checked>Ada Fictional<span class="r">You</span></label>
+            <label class="check"><input type="checkbox" checked>Ben Fictional<span class="r">Booking group</span></label>
+          </fieldset>
+          <div class="total"><span class="muted">2 places · 14 left</span><b>Complimentary</b></div>
+          <div class="btns"><button class="btn block">Reserve 2 places</button><button class="btn secondary block">Cancel</button></div>
+        </section>
+      </div>
+      <figcaption><strong>Reserve <span class="tag later">R-03, R-04</span></strong>An adult picks attendees from their own booking group only. The server checks each person and the capacity again. You stay the manager until you transfer it.</figcaption>
+    </figure>
+  </div>
+
+  <!-- 4. Messages, minors -->
+  <h2 class="group">4. Messages and the minor view</h2>
+  <p class="group-note">The bell opens Messages from every screen. A minor uses the same screens with no reservation controls (PRD §7.3).</p>
+  <div class="frames">
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="back"><button class="iconbtn" aria-label="Back"><svg class="ico"><use href="#i-back"/></svg></button><h1>Messages</h1></div>
+            <div class="band-actions"><button class="avatar" aria-label="Your voyage and sign out">AF</button></div>
+          </div>
+        </header>
+        <main class="page">
+          <section class="card">
+            <h2 class="sec">Notifications</h2>
+            <div class="msg"><svg class="ico"><use href="#i-close"/></svg><div class="top"><strong>Snorkel briefing cancelled</strong><time>08:12</time></div><p>Fri 6 Nov, 09:00. Your place is cancelled. You can reserve another session.</p><span class="pill new">New</span></div>
+            <div class="msg"><svg class="ico"><use href="#i-swap"/></svg><div class="top"><strong>Reef ecology talk moved</strong><time>Wed</time></div><p>Now Thu 5 Nov, 10:00 to 11:00. Your reservation is kept.</p></div>
+          </section>
+          <section class="card">
+            <h2 class="sec">Reminders</h2>
+            <div class="msg"><svg class="ico"><use href="#i-clock"/></svg><div class="top"><strong>Reef ecology talk in 30 minutes</strong><time>09:30</time></div><p>Theatre, deck 4.</p><span class="pill new">New</span></div>
+          </section>
+          <section class="card">
+            <h2 class="sec">Announcements</h2>
+            <div class="msg"><svg class="ico"><use href="#i-horn"/></svg><div class="top"><strong>Pool deck closed until 14:00</strong><time>07:45</time></div><p>Deck 11 maintenance. The Lido Buffet stays open.</p></div>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Messages <span class="tag later">N-01 to N-03</span></strong>Notifications, reminders, and announcements in one list, grouped. "New" is text, not only a dot. A dismissed banner stays here in history (PRD §13.3).</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="band">
+          <div class="band-row">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <div class="band-actions">
+              <button class="iconbtn" aria-label="Messages"><svg class="ico"><use href="#i-bell"/></svg></button>
+              <button class="avatar alt" aria-label="Your voyage and sign out">KF</button>
+            </div>
+          </div>
+          <nav class="modes" aria-label="Portal"><button aria-pressed="false">My plans</button><button aria-pressed="true">What's on</button></nav>
+        </header>
+        <nav class="subtabs" aria-label="What's on"><a href="#" aria-current="page">Dining</a><a href="#">Activities</a></nav>
+        <main class="page">
+          <h1 class="vh">Dining</h1>
+          <div class="note"><svg class="ico"><use href="#i-info"/></svg><p>An adult in your booking group can reserve for you. You can still see times and menus.</p></div>
+          <section class="card venue">
+            <div class="vhead"><div><h2>Aurora Dining Room</h2><p class="sub">Reservations and walk-ins · Deck 5</p><p class="price">Complimentary</p></div><a class="menu" href="#">Menu<svg class="ico" style="width:18px;height:18px"><use href="#i-chev"/></svg></a></div>
+            <div class="sess">
+              <span class="st">18:00 to 19:30</span><span></span>
+              <span class="close-at">Booking closes 17:30</span>
+              <div class="meter"><span class="track"><i style="width:82%"></i></span><span class="left">14 places left</span></div>
+            </div>
+          </section>
+          <section class="card venue">
+            <div class="vhead"><div><h2>Lido Buffet</h2><p class="sub">Walk-in only · Deck 11</p><p class="price">Complimentary</p></div><a class="menu" href="#">Menu<svg class="ico" style="width:18px;height:18px"><use href="#i-chev"/></svg></a></div>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Minor view <span class="tag later">R-03</span></strong>Illustration only: the fixtures have no minor yet, and the adult age threshold is an open PRD decision. Reserve and Manage controls are absent, not disabled.</figcaption>
+    </figure>
+  </div>
+
+  <!-- 5. Desktop -->
+  <h2 class="group">5. Tablet and desktop</h2>
+  <p class="group-note">The same shell, wider. The mode switch moves to the centre of the band, and My plans shows Itinerary beside Managed.</p>
+  <div class="frames">
+    <figure>
+      <div class="desk-wrap"><div class="desk">
+        <header class="band">
+          <div class="band-row top">
+            <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <nav class="modes" aria-label="Portal"><button aria-pressed="true">My plans</button><button aria-pressed="false">What's on</button></nav>
+            <div class="band-actions"><button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico"><use href="#i-bell"/></svg><span class="count">2</span></button><button class="avatar" aria-label="Your voyage and sign out">AF</button></div>
+          </div>
+        </header>
+        <div class="cols">
+          <section class="col">
+            <section class="banner" aria-label="Important announcement">
+              <svg class="ico"><use href="#i-horn"/></svg>
+              <div><strong>Pool deck closed until 14:00</strong><p>Deck 11 maintenance. The Lido Buffet stays open.</p></div>
+              <button class="iconbtn close" aria-label="Dismiss announcement"><svg class="ico"><use href="#i-close"/></svg></button>
+            </section>
+            <div class="dayhead"><h2 class="colh">Today, Thu 5 Nov</h2><span>Day 3 of 5</span></div>
+            <a class="stub live" href="#"><div class="when"><span class="t">10:00</span><span class="t-end">to 11:00</span></div><div class="what"><span class="title">Reef ecology talk</span><span class="meta">Theatre, deck 4</span><span class="row-pill"><span class="pill live">Now</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div></a>
+            <a class="stub" href="#"><div class="when"><span class="t">19:30</span><span class="t-end">to 21:00</span></div><div class="what"><span class="title">Dinner</span><span class="meta">Aurora Dining Room · You and Ben</span><span class="row-pill"><span class="pill sched">Reserved</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div></a>
+            <div class="dayhead"><h2 class="colh">Fri 6 Nov</h2><span>Day 4</span></div>
+            <a class="stub" href="#"><div class="when"><span class="t">12:30</span><span class="t-end">to 14:00</span></div><div class="what"><span class="title">Lunch</span><span class="meta">Harbour Grill · You</span><span class="row-pill"><span class="pill sched">Reserved</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div></a>
+            <a class="stub" href="#"><div class="when"><span class="t">14:00</span><span class="t-end">to 15:30</span></div><div class="what"><span class="title">Coral reef photography</span><span class="meta">Studio, deck 6 · You</span><span class="row-pill"><span class="pill sched">Reserved</span></span><span class="tail"><svg class="ico"><use href="#i-chev"/></svg></span></div></a>
+          </section>
+          <section class="col">
+            <h2 class="colh">You manage</h2>
+            <section class="card res">
+              <div class="head"><div><h2>Dinner, Aurora Dining Room</h2><p class="when">Thu 5 Nov, 19:30 to 21:00</p></div><span class="pill sched">2 places</span></div>
+              <ul class="people"><li><span class="avatar sm">AF</span>Ada Fictional<span class="r">You</span></li><li><span class="avatar sm alt">BF</span>Ben Fictional<span class="r">Booking group</span></li></ul>
+              <div class="actions"><button class="btn secondary small">Change attendees</button><button class="btn secondary small">Cancel reservation</button></div>
+            </section>
+            <section class="card saved-row">
+              <div><h2>Sunset deck yoga</h2><p class="muted">Saved · Thu 5 Nov, 18:00 · Pool deck</p></div>
+              <button class="star" aria-pressed="true"><svg class="ico" style="width:16px;height:16px"><use href="#i-star"/></svg>Saved</button>
+            </section>
+          </section>
+        </div>
+      </div></div>
+      <figcaption style="max-width:864px"><strong>My plans, 1440px wide <span class="tag later">Later</span></strong>The phone sub-tabs become two columns. Itinerary stays on the left and remains only your own items.</figcaption>
+    </figure>
+  </div>
+
+  <div class="sheetdoc">
+    <h3>Open questions this concept does not decide</h3>
+    <ul>
+      <li><strong>Saved items in the itinerary.</strong> PRD §7.4 limits the itinerary to confirmed attendance items. The concept keeps saved-only open-access items in Saved. Confirm before A-07.</li>
+      <li><strong>Change and cancellation cutoffs.</strong> These are open in the PRD, so Managed shows no deadline yet.</li>
+      <li><strong>Adult age threshold.</strong> Open in the PRD. The minor view is illustrative only.</li>
+      <li><strong>"Welcome aboard" after F-09.</strong> Keep it on Your voyage only, or show it once on My plans after sign-in.</li>
+      <li><strong>Reservation detail screens</strong> (stub tap target), menus, and the manager transfer flow are not drawn yet. They belong to R-05, R-06, D-01, and D-02.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

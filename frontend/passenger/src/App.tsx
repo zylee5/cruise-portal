@@ -1,62 +1,268 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { HorizonArt } from './HorizonArt';
+import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
+import type { VoyageSummary } from './passengerApi';
+import { initials, utcOffset, voyageDate } from './voyageFormat';
 
-type Connection = 'checking' | 'connected' | 'unavailable';
+type View = 'checking' | 'signed-out' | 'signed-in';
+type Focus = 'sign-in' | 'summary' | 'feedback' | 'errors' | null;
+
+const signInFailed = 'Sign-in failed. Check your booking reference and PIN.';
+const sessionEnded = 'Sign in to continue.';
+const invalidDetails = "Some details aren't valid. Check the highlighted fields.";
+const pinAdvice = 'Enter 6 digits.';
+
+const messageOf = (error: unknown) => error instanceof PassengerApiError ? error.message : unavailable;
+const isAuthenticationRequired = (error: unknown) => error instanceof PassengerApiError && error.status === 401;
 
 export function App() {
-  const [connection, setConnection] = useState<Connection>('checking');
-  const [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState<View>('checking');
+  const [givenName, setGivenName] = useState('');
+  const [voyage, setVoyage] = useState<VoyageSummary | null>(null);
+  const [voyageError, setVoyageError] = useState('');
+  const [reference, setReference] = useState('');
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
+  const [focus, setFocus] = useState<Focus>(null);
+  const signInHeading = useRef<HTMLHeadingElement>(null);
+  const summaryHeading = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const errors = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    const target = { 'sign-in': signInHeading, summary: summaryHeading, feedback, errors }[focus ?? 'sign-in'];
+    if (focus && target.current) { target.current.focus(); setFocus(null); }
+  }, [focus, view]);
 
-    async function checkConnection() {
-      try {
-        const response = await fetch('/api/v1/health', { signal: controller.signal, cache: 'no-store' });
-        if (!response.ok) throw new Error('Health request failed');
-        const body: unknown = await response.json();
-        if (typeof body !== 'object' || body === null || !('status' in body) || body.status !== 'UP') {
-          throw new Error('Backend is not ready');
-        }
-        if (active) setConnection('connected');
-      } catch {
-        if (active) setConnection('unavailable');
-      } finally {
-        window.clearTimeout(timeout);
-      }
+  const endSession = useCallback((withNotice: boolean) => {
+    setView('signed-out');
+    setVoyage(null);
+    setVoyageError('');
+    setPin('');
+    setMessage('');
+    setNotice(withNotice ? sessionEnded : '');
+    setFocus('sign-in');
+  }, []);
+
+  const loadVoyage = useCallback(async () => {
+    setVoyageError('');
+    try {
+      const summary = await passengerApi<VoyageSummary>('/me/voyage');
+      if (!mounted.current) return;
+      setVoyage(summary);
+      if (summary) setGivenName(summary.givenName);
+    } catch (error) {
+      if (!mounted.current) return;
+      if (isAuthenticationRequired(error)) endSession(true);
+      else setVoyageError(messageOf(error));
     }
+  }, [endSession]);
 
-    void checkConnection();
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearTimeout(timeout);
-    };
-  }, [attempt]);
+  const enter = useCallback((name: string) => {
+    setGivenName(name);
+    setView('signed-in');
+    setFocus('summary');
+    void loadVoyage();
+  }, [loadVoyage]);
 
-  return (
-    <>
-      <header><span>Cruise Portal</span></header>
-      <main>
-        <h1>Passenger Portal</h1>
-        <p className="intro">This portal is being prepared. Passenger services are not yet available.</p>
-        <section aria-labelledby="connection-heading">
-          <h2 id="connection-heading">Service connection</h2>
-          <p role="status" aria-live="polite">
-            {connection === 'checking' && 'Checking the connection…'}
-            {connection === 'connected' && 'Connected to Cruise Portal.'}
-            {connection === 'unavailable' && 'Unable to connect. Please try again.'}
-          </p>
-          <button disabled={connection === 'checking'} onClick={() => {
-            setConnection('checking');
-            setAttempt(value => value + 1);
-          }}>
-            Check again
-          </button>
-        </section>
-        <p className="note">Development preview · Fictional data only</p>
+  /** Asks the server for the current session. Returns the given name, null when signed out, or throws. */
+  async function currentSession() {
+    try {
+      const body = await passengerApi<{ givenName: string }>('/auth/session');
+      return body?.givenName ?? null;
+    } catch (error) {
+      if (isAuthenticationRequired(error)) return null;
+      throw error;
+    }
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    void currentSession().then(name => {
+      if (!mounted.current) return;
+      if (name === null) setView('signed-out');
+      else { setGivenName(name); setView('signed-in'); void loadVoyage(); }
+    }).catch(() => {
+      if (!mounted.current) return;
+      setView('signed-out');
+      setMessage(unavailable);
+    });
+    return () => { mounted.current = false; };
+  // The session check runs once, when the portal opens.
+  }, []);
+
+  async function signIn() {
+    if (pending) return;
+    setMessage('');
+    setNotice('');
+    if (!/^[0-9]{6}$/u.test(pin)) {
+      setPinError(pinAdvice);
+      setFocus('errors');
+      return;
+    }
+    setPinError('');
+    setPending(true);
+    try {
+      const body = await passengerApi<{ givenName: string }>('/auth/login', 'POST', { bookingReference: reference, pin });
+      setPin('');
+      enter(body?.givenName ?? '');
+    } catch (error) {
+      const code = error instanceof PassengerApiError ? error.code : '';
+      if (code === 'INVALID_REQUEST' || code === 'INVALID_CREDENTIALS') {
+        setPin('');
+        setMessage(signInFailed);
+        setFocus('feedback');
+        return;
+      }
+      if (isAuthenticationRequired(error)) setPin('');
+      // The request can succeed on the server and fail on the way back. Ask the server before showing a failure.
+      let name: string | null = null;
+      try { name = await currentSession(); } catch { /* Keep the original failure. */ }
+      if (name !== null) { setPin(''); enter(name); return; }
+      setMessage(messageOf(error));
+      setFocus('feedback');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function signOut() {
+    if (pending) return;
+    setPending(true);
+    setMessage('');
+    try {
+      await passengerApi('/auth/logout', 'POST');
+      endSession(false);
+    } catch (error) {
+      let signedOut = isAuthenticationRequired(error);
+      if (!signedOut) { try { signedOut = await currentSession() === null; } catch { /* Keep the original failure. */ } }
+      if (signedOut) endSession(false);
+      else { setMessage(messageOf(error)); setFocus('feedback'); }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const status = <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'}
+    className={`feedback${message ? ' alert' : notice ? ' notice' : ''}`}>
+    {message || notice || (pending ? <span className="sr-only">Please wait…</span> : '')}
+  </p>;
+
+  if (view === 'checking') return <div className="session-check"><p role="status" className="sr-only">Checking your session…</p></div>;
+
+  if (view === 'signed-in') {
+    return <div className="portal">
+      <header className="topbar">
+        <div className="wordmark"><span className="wm-name">Moon Voyager</span><span className="wm-portal">Passenger portal</span></div>
+        <div className="user">
+          {voyage && <><span className="avatar" aria-hidden="true">{initials(voyage.givenName, voyage.surname)}</span>
+            <span className="user-name">{voyage.givenName} {voyage.surname}</span></>}
+          <button type="button" className="sign-out" disabled={pending} onClick={() => void signOut()}>
+            {pending ? 'Signing out…' : 'Sign out'}</button>
+        </div>
+      </header>
+      <section className="hero">
+        <div className="hero-inner">
+          <h1 ref={summaryHeading} tabIndex={-1}>Welcome aboard, {givenName}</h1>
+          <HorizonArt className="hero-art" />
+        </div>
+      </section>
+      <main className="content">
+        {voyage ? <VoyageCard voyage={voyage} />
+          : voyageError ? <section className="card load-error">
+            <p role="alert">{voyageError}</p>
+            <button type="button" className="secondary compact" onClick={() => void loadVoyage()}>Try again</button>
+          </section>
+          : <section className="card"><p role="status" className="loading">Loading your voyage…</p></section>}
+        {message && status}
       </main>
-    </>
-  );
+    </div>;
+  }
+
+  return <div className="auth">
+    <header className="auth-brand">
+      <div><span className="wm-name">Moon Voyager</span><span className="wm-portal">Passenger portal</span></div>
+      <HorizonArt className="auth-art" />
+    </header>
+    <main className="auth-main"><div className="auth-card">
+      <h1 ref={signInHeading} tabIndex={-1}>Sign in</h1>
+      <p className="intro">Use your booking reference and your personal PIN.</p>
+      <form noValidate onSubmit={event => { event.preventDefault(); void signIn(); }}>
+        {pinError && <div ref={errors} tabIndex={-1} role="alert" className="error-summary">
+          <p>{invalidDetails}</p>
+          <ul><li><a href="#pin" onClick={event => { event.preventDefault(); document.getElementById('pin')?.focus(); }}>
+            PIN: {pinError}</a></li></ul>
+        </div>}
+        <label htmlFor="booking-reference">Booking reference</label>
+        <input id="booking-reference" name="username" className="reference" autoComplete="username" autoCapitalize="characters"
+          spellCheck={false} disabled={pending} value={reference} onChange={event => {
+            const input = event.currentTarget;
+            const start = input.selectionStart;
+            const end = input.selectionEnd;
+            setReference(input.value.replace(/[a-z]/gu, letter => letter.toUpperCase()));
+            requestAnimationFrame(() => input.setSelectionRange(start, end));
+          }} />
+        <PinField value={pin} visible={visible} disabled={pending} error={pinError}
+          onChange={setPin} onToggle={() => setVisible(value => !value)} />
+        <button type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
+      </form>
+      {status}
+    </div></main>
+  </div>;
+}
+
+/** Keeps up to 6 digits. A browser password manager can offer a saved password here; letters never reach the PIN. */
+const digitsOnly = (value: string) => value.replace(/[^0-9]/gu, '').slice(0, 6);
+
+function PinField({ value, visible, disabled, error, onChange, onToggle }: {
+  value: string; visible: boolean; disabled: boolean; error: string; onChange: (value: string) => void; onToggle: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const characters = Array.from(value);
+  const current = Math.min(characters.length, 5);
+  const box = (index: number) => <span key={index} className={`box${index < characters.length ? ' filled' : ''}${index === current ? ' current' : ''}`}>
+    {visible && index < characters.length ? characters[index] : null}</span>;
+  return <>
+    <div className="pin-label">
+      <label htmlFor="pin">PIN</label>
+      <button type="button" className="text-toggle" aria-pressed={visible} aria-controls="pin" disabled={disabled} onClick={onToggle}>
+        {visible ? 'Hide PIN' : 'Show PIN'}</button>
+    </div>
+    <div className={`pin-boxes${focused ? ' is-focus' : ''}${error ? ' is-invalid' : ''}${disabled ? ' is-disabled' : ''}${visible ? ' is-visible' : ''}`}>
+      <input id="pin" name="password" type={visible ? 'text' : 'password'} inputMode="numeric" autoComplete="current-password"
+        spellCheck={false} disabled={disabled} value={value}
+        aria-invalid={error ? true : undefined} aria-describedby={error ? 'pin-error' : undefined}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onChange={event => onChange(digitsOnly(event.target.value))} />
+      <span className="boxes" aria-hidden="true">{[0, 1, 2].map(box)}<span className="sep" />{[3, 4, 5].map(box)}</span>
+    </div>
+    {error && <p className="field-error" id="pin-error">{error}</p>}
+  </>;
+}
+
+function VoyageCard({ voyage }: { voyage: VoyageSummary }) {
+  const start = voyageDate(voyage.startDate);
+  const end = voyageDate(voyage.endDate);
+  const offset = utcOffset(voyage.shipTimezone);
+  return <section className="card" aria-labelledby="voyage-name">
+    <div className="voyage-head"><h2 id="voyage-name">{voyage.voyageName}</h2><span className="pill active">Active</span></div>
+    <p className="ship-line">Aboard {voyage.shipName}</p>
+    <div className="dates">
+      <div><span className="d-label">Starts</span><span className="d-day">{start.day}</span><span className="d-rest">{start.year}</span></div>
+      <svg className="wake" width="40" height="16" viewBox="0 0 40 16" aria-hidden="true" focusable="false">
+        <path d="M2 8h30M26 3l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <div className="end"><span className="d-label">Ends</span><span className="d-day">{end.day}</span><span className="d-rest">{end.year}</span></div>
+    </div>
+    <dl className="facts">
+      <div><dt>Passenger</dt><dd>{voyage.givenName} {voyage.surname}</dd></div>
+      <div><dt>Booking reference</dt><dd>{voyage.bookingReference}</dd></div>
+      <div><dt>Cabin</dt>{voyage.cabinLabel ? <dd>{voyage.cabinLabel}</dd> : <dd className="none">No cabin assigned</dd>}</div>
+      <div><dt>Ship time</dt><dd>{offset ?? voyage.shipTimezone}{offset && <span className="sub">{voyage.shipTimezone}</span>}</dd></div>
+    </dl>
+  </section>;
 }
