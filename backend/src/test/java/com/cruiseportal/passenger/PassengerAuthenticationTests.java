@@ -224,6 +224,32 @@ class PassengerAuthenticationTests {
     }
 
     @Test
+    void groupsWithoutCredentialsUseTheUnknownReferenceLimit() {
+        // F-09.1: before PIN issue, one failure restricted the group (limit 10 x 0). The rollback restores the PINs.
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            try {
+                jdbc.update("""
+                        DELETE FROM passenger_credential WHERE booking_group_id =
+                            (SELECT id FROM passenger_booking_group WHERE booking_reference = ?)
+                        """, DECEMBER);
+                var anonymous = csrf(null);
+                var first = login(anonymous, DECEMBER, WRONG_PIN);
+                assertError(first, 401, "INVALID_CREDENTIALS");
+                assertThat(body(first).path("message")).isEqualTo(body(login(anonymous, "UNKNOWN-003", WRONG_PIN)).path("message"));
+                seedFailures(DECEMBER, 8, "1 minute");
+                var restricted = login(anonymous, DECEMBER, WRONG_PIN);
+                assertError(restricted, 429, "LOGIN_RESTRICTED");
+                assertThat(restricted.getHeader("Retry-After")).isEqualTo("300");
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            } finally {
+                status.setRollbackOnly();
+            }
+        });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_credential", Integer.class)).isEqualTo(5);
+    }
+
+    @Test
     void publishesTheGeneratedApiDescriptionWithoutASession() throws Exception {
         var response = call("GET", "/openapi", null, null, null);
         assertThat(response.getStatus()).isEqualTo(200);
