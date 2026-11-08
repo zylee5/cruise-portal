@@ -84,11 +84,12 @@ A wrong PIN with a valid booking reference does not identify a passenger. A stri
 | Option | Rule | Effect |
 |---|---|---|
 | A | Add one failure to the counter of every passenger in the group. Restrict each passenger after 10 failures. | Same as a group lockout after 10 failures. Equal to the fallback that the TDD forbids without approval. |
-| **B (recommended)** | One guard per canonical booking reference. Its failure limit is 10 × the number of passengers in the group that have an active credential. Restrict the reference for 5 minutes when the limit is reached. Unknown references use a limit of 10. | An attacker gets the same total number of guesses as 10 per passenger. A group member can be restricted by guesses from another person. |
+| **B (recommended)** | One guard per canonical booking reference. Its failure limit is 10 × the number of passengers in the group that have an active credential. Restrict the reference for 5 minutes when the limit is reached. Unknown references, and groups without an active credential, use a limit of 10 (F-09.1). | An attacker gets the same total number of guesses as 10 per passenger. A group member can be restricted by guesses from another person. |
 | C | Option B, and also a separate per-passenger counter for failures after a successful login in the same browser session. | More complex. No requirement needs it in Phase 1. |
 
 Rules for B:
 
+- A booking group without an active credential uses the unknown-reference limit of 10, not 0. One failure before PIN issue must not restrict the reference (developer decision, 8 November 2026, F-09.1).
 - Count failures in a rolling 15-minute window. Exclude failures exactly 15 minutes old. Permit login at exactly the restriction end. (Same boundaries as F-05.)
 - A successful login does **not** clear the guard failures. Reason: a group member could otherwise sign in between guesses and test the PINs of other group members without limit.
 - A restricted attempt does not extend the restriction and does not verify the PIN.

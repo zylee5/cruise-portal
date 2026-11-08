@@ -129,7 +129,8 @@ class PassengerAuthentication implements PassengerAccess {
         long failures = jdbc.queryForObject("""
                 SELECT count(*) FROM passenger_login_failure WHERE guard_id = ? AND failed_at > ?
                 """, Long.class, guard.id(), Timestamp.from(now.minus(WINDOW)));
-        long limit = group == null ? 10 : 10 * group.credentialCount();
+        // A group without active credentials gets the unknown-reference limit (F-09.1), so it is never 0.
+        long limit = 10 * Math.max(1, group == null ? 0 : group.credentialCount());
         if (failures >= limit) {
             jdbc.update("UPDATE passenger_login_guard SET restricted_until = ? WHERE id = ?",
                     Timestamp.from(now.plus(RESTRICTION)), guard.id());

@@ -202,6 +202,14 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **References:** PRD 7.1, 7.3, 22.1-22.2; TDD 3.1, 6.1, 10.
 
 
+### F-09.1 — Fix the login limit for a booking group without PINs
+
+- [x] **Task complete** — Developer approved on 8 November 2026. See [review record](reviews/F-09.1.md).
+- **Result:** A booking group without active passenger PINs gets the same login failure limit as an unknown booking reference: 10 failures. One failed attempt no longer restricts the reference. The local certificate script keeps its serial file in `.local/tls/`.
+- **Scope:** Developer authorized this correction on 8 November 2026, after one failure before PIN issue restricted `FICTIONAL-NOV-001`.
+- **Acceptance checks:** A group with zero active credentials is restricted at the 10th failure, not the 1st. Groups with credentials keep the limit of 10 × active credentials. The response for such a group equals the response for an unknown reference. The certificate script creates no file in the repository root.
+- **References:** [F-09 contract Decision 3](contracts/F-09-passenger-login.md#decision-3--failed-attempt-attribution-tdd-61), [F-09 review record](reviews/F-09.md).
+
 ## M2. FIRST DINING RESERVATION WORKFLOW
 
 The first end-to-end business workflow is a dining reservation. Start with a complimentary session. Add paid reservations when the Payment module is ready in M5. Do not use an unpaid or temporary implementation to bypass approved rules.

@@ -12,7 +12,7 @@ issue_server_certificate() {
     -keyout .local/tls/server.key -out .local/tls/server.csr 2>/dev/null
   printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$names" > .local/tls/extensions.cnf
   openssl x509 -req -days 365 -in .local/tls/server.csr -CA .local/tls/ca.crt \
-    -CAkey .local/tls/ca.key -CAcreateserial -extfile .local/tls/extensions.cnf \
+    -CAkey .local/tls/ca.key -CAserial .local/tls/ca.srl -CAcreateserial -extfile .local/tls/extensions.cnf \
     -out .local/tls/server.crt 2>/dev/null
   chmod 644 .local/tls/server.crt .local/tls/ca.crt
 }
