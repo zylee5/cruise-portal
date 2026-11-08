@@ -150,7 +150,9 @@ class FoundationTests {
                 new InvalidWrite("UPDATE voyage_cabin SET label = ''", "23514", "voyage_cabin_label_nonblank"),
                 new InvalidWrite("UPDATE passenger_booking_group SET voyage_id = uuidv7()", "23503", "passenger_booking_group_voyage_fk"),
                 new InvalidWrite("UPDATE passenger_booking_group SET booking_reference = 'DUPLICATE'", "23505", "passenger_booking_group_reference_unique"),
-                new InvalidWrite("UPDATE passenger_booking_group SET booking_reference = ''", "23514", "passenger_booking_group_reference_nonblank"),
+                new InvalidWrite("UPDATE passenger_booking_group SET booking_reference = ''", "23514", "passenger_booking_group_reference_format"),
+                new InvalidWrite("UPDATE passenger_booking_group SET booking_reference = 'lowercase'",
+                        "23514", "passenger_booking_group_reference_format"),
                 new InvalidWrite("UPDATE passenger_passenger SET booking_group_id = uuidv7()", "23503", "passenger_passenger_group_fk"),
                 new InvalidWrite("UPDATE passenger_passenger SET given_name = ''", "23514", "passenger_passenger_given_name_nonblank"),
                 new InvalidWrite("UPDATE passenger_passenger SET surname = E'\\n'", "23514", "passenger_passenger_surname_nonblank"),
@@ -274,7 +276,7 @@ class FoundationTests {
                     });
             connection.rollback();
             assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("5");
-            execute(connection, "TRUNCATE passenger_cabin_assignment, passenger_passenger, passenger_booking_group, "
+            execute(connection, "TRUNCATE passenger_credential, passenger_cabin_assignment, passenger_passenger, passenger_booking_group, "
                     + "voyage_cabin, voyage_voyage, voyage_ship");
             connection.commit();
             assertThatThrownBy(() -> execute(connection, fixtures()

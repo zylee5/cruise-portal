@@ -32,10 +32,11 @@ Java, Maven, and Node run in containers. You do not need to install them on the 
 2. Set your own `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. Do not use production credentials.
 3. Set `LOCAL_UID` and `LOCAL_GID` in `.env` to the results of `id -u` and `id -g`.
 4. Set `STAFF_IDENTITY_ZONE` to the ship's IANA timezone. This local demonstration uses `Asia/Kuala_Lumpur`.
-5. Create the two local identity keys:
+5. Create the two local identity keys and the passenger PIN lookup key:
 
    ```sh
    bash tests/local/prepare-staff-secrets.sh
+   bash tests/local/prepare-passenger-secret.sh
    ```
 
 6. Generate development TLS material once:
@@ -45,10 +46,12 @@ Java, Maven, and Node run in containers. You do not need to install them on the 
    ```
 
 Git ignores `.env` and `.local/`. Never commit credentials, certificates, or private keys from these locations.
-Identity keys remain in `.local/secrets/`, mounted read-only into the backend. Retain both keys with encrypted database backups.
+Identity keys and the PIN lookup key remain in `.local/secrets/`, mounted read-only into the backend. Retain all three keys with encrypted database backups.
+A replacement PIN lookup key cannot match existing passenger PINs.
 Existing key files remain unchanged. Restore original keys if files are missing. Replacement keys cannot read existing identity data.
 The TLS script refuses to overwrite existing keys. Do not repeat it for normal application starts.
-For warning-free staff browsing, configure browser trust for `.local/tls/ca.crt` yourself. The scripts do not change system trust stores.
+Exception: a certificate made before F-09 has no `passenger.localhost` host name. The script then reissues only the server certificate. The CA stays unchanged.
+For warning-free browsing, configure browser trust for `.local/tls/ca.crt` yourself. The scripts do not change system trust stores.
 
 ### Start and open the application
 
@@ -58,14 +61,16 @@ docker compose up --build -d
 
 | Service | URL | Expected result |
 |---|---|---|
-| Passenger portal | <http://localhost:5173> | Connected to Cruise Portal |
+| Passenger portal | <https://passenger.localhost:5173> | Passenger sign-in form |
 | Staff portal | <https://localhost:5174> | Staff sign-in form |
-| Local Swagger UI | <https://localhost:5174/docs/> | Interactive API documentation |
-| Backend health | <http://localhost:5173/api/v1/health> | Status `UP` |
+| Local Swagger UI (staff) | <https://localhost:5174/docs/> | Interactive staff API documentation |
+| Local Swagger UI (passenger) | <https://passenger.localhost:5173/docs/> | Interactive passenger API documentation |
+| Backend health | <https://passenger.localhost:5173/api/v1/health> | Status `UP` |
 
 Ports bind only to the local computer. PostgreSQL has no published host port.
+The passenger portal uses the host name `passenger.localhost`, which also points to the local computer. Browsers keep saved passwords per host name. A separate name stops the browser from offering a staff login saved for `localhost` in the passenger PIN field.
 Swagger UI uses the current browser session and supplies CSRF tokens automatically.
-The raw API description is `/api/v1/staff/openapi`.
+The raw API descriptions are `/api/v1/staff/openapi` and `/api/v1/passenger/openapi`.
 
 ### Load optional demo data
 
@@ -122,6 +127,18 @@ bash tests/local/load-fictional-data.sh
 This loader uses the local Compose database, refuses a nonempty foundation dataset, and rolls back failed loads.
 Do not delete existing records to repeat it. These passenger records do not include login credentials.
 See the [F-04 report](docs/reviews/F-04.md#manual-verification) for inspection and expected records.
+
+#### Passenger PINs
+
+After the passenger records exist, run this in a terminal:
+
+```sh
+docker compose run --rm passenger-loader
+```
+
+The loader gives each fictional passenger a random 6-digit PIN and shows the PINs once in the terminal. It stores only hashes.
+It refuses to run when passenger PINs already exist. Ada and Ben can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
+Sign in at the passenger portal with the booking reference and a printed PIN.
 
 ### Everyday commands
 

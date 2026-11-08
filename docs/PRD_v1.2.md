@@ -361,7 +361,14 @@ The passenger must log in with these credentials:
 
 At first login, the passenger must change the temporary PIN.
 
-## 7.2 Passenger Functions
+**Passenger login eligibility decision approved on 7 November 2026:**
+
+A passenger can log in only when both conditions are true:
+
+- The passenger's voyage participation is active.
+- The voyage status is active.
+
+A passenger with ended voyage participation cannot log in. A passenger cannot log in when the voyage is planned or completed. The login error must not show which condition failed.
 
 The passenger portal must show the applicable information.
 

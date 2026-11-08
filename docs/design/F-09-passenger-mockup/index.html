@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-09 Passenger Screens</title>
+<style>
+@font-face { font-family: 'Outfit'; font-weight: 600; font-display: swap; src: url(fonts/outfit-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Outfit'; font-weight: 700; font-display: swap; src: url(fonts/outfit-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 400; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2'); }
+
+/* Tokens: copied from frontend/staff/src/styles.css (DESIGN.md "Bridge at Dusk"). */
+:root {
+  --bridge-navy: #0B2A45; --channel-slate: #4A6178; --sea-mist: #EEF6FA; --deck-white: #FFFFFF;
+  --hairline-mist: #E3EEF4; --tideline: #CFE0EA; --field-edge: #7C93A6; --nav-mist: #CFE3F3; --nav-muted: #9DBBD3;
+  --open-water: #1E9BB0; --signal-teal: #1E7EA8; --deep-channel: #0B5A8C; --running-light: #FFE08F;
+  --logged-navy: #3B5B78; --sea-glass: #0B5A62; --sea-glass-tint: #D8F0EE; --faint-tide: #9DB2C3;
+  --distress-red: #A3262A; --distress-deep: #7E1D21; --distress-tint: #FDECEA; --hover-mist: #F2F8FB;
+  --amber-tint: #FFE8C2; --ember: #7A4300;
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --radius-md: 12px; --radius-lg: 18px; --radius-xl: 22px;
+  --shadow-resting: 0 1px 2px rgb(10 42 74 / .06), 0 10px 30px rgb(10 42 74 / .07);
+  --shadow-floating: 0 2px 4px rgb(10 42 74 / .08), 0 18px 44px rgb(10 42 74 / .22);
+  font-family: var(--font-body); font-size: 15px; font-weight: 500; line-height: 1.5;
+  color: var(--bridge-navy); background: var(--sea-mist); font-synthesis: none;
+  scrollbar-color: var(--faint-tide) transparent;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sea-mist); }
+::selection { background: var(--signal-teal); color: var(--deck-white); }
+:focus-visible { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; margin: 0; }
+p { margin: 0 0 1rem; }
+
+/* ---------- Review page chrome (not part of the product) ---------- */
+.review { max-width: 1320px; margin: 0 auto; padding: 40px 24px 64px; }
+.review > header { max-width: 72ch; margin-bottom: 40px; }
+.review > header h1 { font-size: 2.125rem; line-height: 1.1; margin-bottom: .75rem; }
+.review > header p { color: var(--channel-slate); }
+.review h2.group { font-size: 1.5rem; margin: 56px 0 6px; }
+.review p.group-note { color: var(--channel-slate); margin: 0 0 24px; max-width: 72ch; }
+.frames { display: flex; flex-wrap: wrap; gap: 40px 32px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { margin-top: 14px; max-width: 390px; font-size: .875rem; color: var(--channel-slate); }
+figcaption strong { display: block; color: var(--bridge-navy); font-size: .9375rem; margin-bottom: 2px; }
+.phone { width: 390px; height: 800px; overflow: hidden; border-radius: 34px; background: var(--sea-mist);
+  box-shadow: 0 0 0 10px #12324F, 0 0 0 11px #2B4C6B, var(--shadow-floating); position: relative; }
+.phone .scroll { height: 100%; overflow-y: auto; }
+.desk-wrap { width: 864px; height: 540px; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 1px var(--tideline), var(--shadow-floating); }
+.desk { width: 1440px; height: 900px; transform: scale(.6); transform-origin: 0 0; background: var(--sea-mist); overflow: hidden; }
+.decisions { margin-top: 56px; padding: 24px 26px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); max-width: 860px; }
+.decisions h2 { font-size: 1.5rem; margin-bottom: 12px; }
+.decisions li { margin-bottom: .6rem; }
+.decisions li::marker { color: var(--signal-teal); }
+
+/* ---------- Product screens ---------- */
+label { display: block; font-size: .8125rem; font-weight: 600; line-height: 1.3; margin: 1.25rem 0 .4rem; color: var(--bridge-navy); }
+.hint { display: block; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); margin: -.15rem 0 .4rem; }
+input { width: 100%; min-height: 44px; padding: .6rem .875rem; font: inherit; font-size: 1rem; color: var(--bridge-navy); caret-color: var(--deep-channel);
+  background: var(--deck-white); border: 1px solid var(--field-edge); border-radius: var(--radius-md); }
+input.ref { text-transform: none; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+input.pin { letter-spacing: .4em; font-variant-numeric: tabular-nums; }
+input.focus { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+[aria-invalid=true] { border-color: var(--distress-red); }
+button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 44px; padding: .55rem 1.25rem;
+  font: inherit; font-size: .9375rem; font-weight: 600; line-height: 1.25; color: var(--deck-white); background: var(--deep-channel);
+  border: 1px solid var(--deep-channel); border-radius: var(--radius-md); cursor: pointer; }
+button:hover { background: var(--bridge-navy); border-color: var(--bridge-navy); }
+button:disabled { opacity: .4; cursor: default; }
+.secondary, .visibility { color: var(--bridge-navy); background: var(--deck-white); border-color: var(--tideline); }
+.secondary:hover, .visibility:hover { background: var(--hover-mist); border-color: var(--tideline); }
+.compact { width: auto; }
+form > button[type=submit] { margin-top: 1.75rem; }
+.pin-field { display: flex; gap: .5rem; }
+.pin-field input { min-width: 0; }
+.visibility { flex: none; width: auto; padding: .55rem .875rem; font-size: .875rem; white-space: nowrap; }
+.feedback { min-height: 3rem; margin: 1rem 0 0; color: var(--channel-slate); }
+.feedback.alert { min-height: 0; padding: .75rem 1rem; color: var(--distress-red); font-weight: 600; background: var(--distress-tint); border: 1px solid var(--distress-red); border-radius: var(--radius-md); }
+.feedback.notice { min-height: 0; padding: .75rem 1rem; color: var(--bridge-navy); font-weight: 600; background: var(--hover-mist); border: 1px solid var(--tideline); border-radius: var(--radius-md); }
+.error-summary { margin: 0 0 1.25rem; padding: .875rem 1rem; border-radius: var(--radius-md); color: var(--distress-red); background: var(--distress-tint); border: 1px solid var(--distress-red); }
+.error-summary p { margin: 0; font-weight: 600; }
+.error-summary ul { padding-left: 1.25rem; margin: .5rem 0 0; }
+.error-summary a { color: inherit; font-weight: 700; text-underline-offset: .2em; }
+.field-error { color: var(--distress-red); font-size: .875rem; font-weight: 600; margin: .4rem 0 0; }
+
+/* Sign-in: phone composition. The horizon band is the passenger portal's signature; the staff portal hides its art below 900px. */
+.p-auth { min-height: 100%; display: flex; flex-direction: column; }
+.p-brand { position: relative; background: var(--bridge-navy); color: var(--deck-white); padding: 22px 20px 0; overflow: hidden; }
+.p-brand .wm-name { font-family: var(--font-display); font-size: 1.375rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; display: block; }
+.p-brand .wm-portal { font-size: .8125rem; color: var(--nav-muted); }
+.p-brand svg { display: block; width: 236px; height: auto; margin: -14px auto 0; }
+.p-main { padding: 0 16px 32px; margin-top: -10px; position: relative; }
+.p-card { background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); padding: 24px 20px 20px; }
+.p-card h1 { font-size: 1.75rem; line-height: 1.1; margin-bottom: .5rem; }
+.p-card .intro { color: var(--channel-slate); margin-bottom: .25rem; }
+.keyboard { position: absolute; left: 0; right: 0; bottom: 0; height: 290px; background: #D3DCE3; border-top: 1px solid #B9C6D0;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 10px 7px 34px; }
+.keyboard span { display: grid; place-items: center; background: #FBFDFE; border-radius: 6px; font-size: 1.375rem; font-weight: 500; color: #111; box-shadow: 0 1px 0 #8A99A6; }
+.keyboard span.blank { background: transparent; box-shadow: none; }
+
+/* Sign-in: desktop composition, matching the staff AuthFrame split. */
+.d-auth { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; height: 100%; }
+.d-brand { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: 40px 40px 0; background: var(--bridge-navy); color: var(--deck-white); }
+.d-brand .wm-name { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.d-brand .wm-portal { display: block; font-size: .875rem; color: var(--nav-muted); margin-top: 4px; }
+.d-brand svg { display: block; width: calc(100% + 80px); max-width: 640px; margin: 2rem -40px 0; align-self: center; }
+.d-main { display: grid; place-items: center; padding: 48px 24px; }
+.d-card { width: min(440px, 100%); padding: 32px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.d-card h1 { font-size: 2.125rem; line-height: 1.1; margin-bottom: 1rem; }
+.d-card .intro { color: var(--channel-slate); margin-bottom: .5rem; }
+
+/* Signed in: top bar + horizon hero + voyage card. */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--bridge-navy); color: var(--deck-white); }
+.topbar .wm { display: flex; flex-direction: column; line-height: 1.1; }
+.topbar .wm-name { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; letter-spacing: -.01em; }
+.topbar .wm-portal { font-size: .75rem; color: var(--nav-muted); margin-top: 2px; }
+.topbar .right { display: flex; align-items: center; gap: 10px; }
+.avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--sea-glass-tint); color: var(--sea-glass); font-weight: 700; font-size: .875rem; }
+.sign-out { width: auto; min-height: 40px; padding: .4rem .85rem; font-size: .875rem; font-weight: 600; color: var(--nav-mist); background: transparent; border-color: rgb(255 255 255 / .25); }
+.sign-out:hover { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .25); color: var(--deck-white); }
+.hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; background: var(--bridge-navy); color: var(--deck-white); padding: 10px 0 0 20px; overflow: hidden; }
+.hero h1 { flex: 1; min-width: 0; font-size: 1.75rem; line-height: 1.1; color: var(--deck-white); align-self: center; padding-bottom: 18px; }
+.hero svg { display: block; flex: none; width: 176px; height: auto; margin-right: -12px; }
+.content { padding: 0 16px 32px; margin-top: -10px; position: relative; display: grid; gap: 16px; }
+.card { background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); padding: 20px; }
+.voyage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.voyage-head h2 { font-size: 1.25rem; line-height: 1.25; }
+.pill { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.pill.active { background: var(--sea-glass-tint); color: var(--sea-glass); }
+.ship-line { color: var(--channel-slate); font-size: .875rem; margin: 2px 0 18px; }
+.dates { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px; padding: 16px 0 18px; border-top: 1px solid var(--hairline-mist); }
+.dates .d-label { display: block; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); margin-bottom: 2px; }
+.dates .d-day { font-family: var(--font-display); font-weight: 700; font-size: 2.125rem; line-height: 1; letter-spacing: -.01em; color: var(--deep-channel); font-variant-numeric: tabular-nums; }
+.dates .d-rest { display: block; font-size: .875rem; font-weight: 600; margin-top: 4px; }
+.dates .end { text-align: right; }
+.dates .wake { align-self: center; color: var(--open-water); }
+dl.facts { margin: 0; }
+dl.facts div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--hairline-mist); }
+dl.facts dt { color: var(--channel-slate); font-size: .875rem; }
+dl.facts dd { margin: 0; font-weight: 700; font-size: .9375rem; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+dl.facts dd .sub { display: block; font-weight: 500; font-size: .8125rem; color: var(--channel-slate); }
+dl.facts dd.none { font-weight: 500; color: var(--channel-slate); }
+/* PIN: one real input (password managers, paste, screen readers) drawn as six boxes. */
+.pin-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 1.25rem 0 .4rem; }
+.pin-label label { margin: 0; }
+.text-toggle { width: auto; min-height: 0; padding: .25rem .375rem; margin: -.25rem -.375rem; color: var(--deep-channel); background: transparent; border: 0; border-radius: 6px; font-size: .8125rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.text-toggle:hover { color: var(--bridge-navy); background: transparent; }
+.text-toggle:disabled { opacity: .4; }
+.pin-boxes { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.pin-boxes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: text; }
+.pin-boxes .box { position: relative; height: 52px; background: var(--deck-white); border: 1px solid var(--field-edge); border-radius: var(--radius-md); }
+.pin-boxes .box.filled::after { content: ""; position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--bridge-navy); }
+.pin-boxes.is-focus .box.current { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+.pin-boxes.is-focus .box.current::before { content: ""; position: absolute; inset: 0; margin: auto; width: 2px; height: 22px; background: var(--deep-channel); }
+.pin-boxes.is-invalid .box { border-color: var(--distress-red); }
+.pin-boxes.is-disabled .box { background: var(--hover-mist); }
+/* PIN alternative B: two groups of three. */
+.pin-boxes.grouped { grid-template-columns: repeat(3, 1fr) 14px repeat(3, 1fr); gap: 8px 6px; }
+.pin-boxes.grouped .sep { align-self: center; height: 2px; background: var(--faint-tide); border-radius: 2px; }
+/* PIN alternative C: one field with six slots. */
+.pin-slots { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; height: 52px; padding: 0 16px; background: var(--deck-white); border: 1px solid var(--field-edge); border-radius: var(--radius-md); }
+.pin-slots.is-focus { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+.pin-slots input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; }
+.pin-slots .slot { position: relative; }
+.pin-slots .slot::after { content: ""; position: absolute; left: 0; right: 0; bottom: 12px; height: 2px; border-radius: 2px; background: var(--tideline); }
+.pin-slots .slot.filled::before { content: ""; position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--bridge-navy); }
+.pin-slots .slot.current::after { background: var(--deep-channel); }
+.alt-form { padding: 4px 20px 20px; }
+.alt-form .pin-label { margin-top: 1rem; }
+
+/* Date alternatives. */
+.alt-card { width: 390px; }
+.dates-b { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 16px 0 18px; border-top: 1px solid var(--hairline-mist); }
+.leaf { text-align: center; padding: 10px 8px 12px; border-radius: var(--radius-md); background: var(--sea-mist); }
+.leaf .l-cap { display: block; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.leaf .l-day { display: block; font-family: var(--font-display); font-weight: 700; font-size: 2.5rem; line-height: 1.05; letter-spacing: -.01em; color: var(--deep-channel); font-variant-numeric: tabular-nums; }
+.leaf .l-wd { display: block; font-size: .875rem; font-weight: 600; }
+.dates-c { padding: 16px 0 18px; border-top: 1px solid var(--hairline-mist); }
+.dates-c .c-range { display: block; font-family: var(--font-display); font-weight: 700; font-size: 1.875rem; line-height: 1.1; letter-spacing: -.01em; color: var(--deep-channel); font-variant-numeric: tabular-nums; }
+.dates-c .c-sub { display: block; margin-top: 4px; font-size: .875rem; font-weight: 600; color: var(--channel-slate); }
+.dates-d .d-day { font-size: 1.625rem; white-space: nowrap; }
+.dates-d .d-rest { color: var(--channel-slate); font-weight: 600; }
+.reco { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--sea-glass-tint); color: var(--sea-glass); font-size: .75rem; font-weight: 700; }
+
+/* Desktop signed-in. */
+.desk .topbar { padding: 14px 36px; }
+.desk .topbar .wm-name { font-size: 1.25rem; }
+.desk .hero { display: block; padding: 16px 0 0; }
+.desk .hero-inner { max-width: 720px; margin: 0 auto; display: flex; align-items: flex-end; justify-content: space-between; }
+.desk .hero h1 { font-size: 2.125rem; max-width: none; padding-bottom: 32px; }
+.desk .hero svg { width: 300px; height: auto; margin-right: -30px; }
+.desk .hero h1 { flex: none; }
+.desk .content { max-width: 720px; margin: -12px auto 0; padding: 0 0 40px; }
+.desk .card { padding: 26px 28px; }
+.desk .user-name { font-size: .875rem; font-weight: 700; }
+
+.loading { height: 100%; display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="moon"><circle cx="124" cy="330" r="190"/></clipPath>
+    <symbol id="horizon" viewBox="0 0 248 190">
+      <path d="M36 54L37.6 58.4L42 60L37.6 61.6L36 66L34.4 61.6L30 60L34.4 58.4Z" fill="#FFE08F"/>
+      <path d="M210 31.5L211.2 34.8L214.5 36L211.2 37.2L210 40.5L208.8 37.2L205.5 36L208.8 34.8Z" fill="#FFE08F"/>
+      <g transform="translate(124 148) rotate(-3) scale(3.4)">
+        <path d="M-20 -8H20L15 0H-16Z" fill="#EAF4FB"/>
+        <rect x="-18.5" y="-6.4" width="37" height="1.2" fill="#E8836A"/>
+        <rect x="-17" y="-14" width="34" height="6" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-15" y="-11.5" width="30" height="1.3" fill="#2A77A0"/>
+        <rect x="-12" y="-19.5" width="22" height="5.5" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-10" y="-17.3" width="18" height="1.1" fill="#2A77A0"/>
+        <rect x="2" y="-24" width="8" height="4.5" rx="1.2" fill="#EAF4FB"/>
+        <rect x="3.5" y="-22.3" width="5" height="1" fill="#2A77A0"/>
+        <rect x="-9" y="-25" width="5" height="6" rx="1" fill="#E8836A"/>
+        <rect x="7" y="-28" width="1.3" height="4" fill="#EAF4FB"/>
+      </g>
+      <circle cx="124" cy="327" r="190" fill="#FFE08F"/>
+      <circle cx="124" cy="330" r="190" fill="#2A77A0"/>
+      <g clip-path="url(#moon)" fill="none" stroke="#4A9FCF" stroke-width="2.4" stroke-linecap="round">
+        <path d="M0 166q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+        <path d="M0 180q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+      </g>
+      <path d="M76 152C56 158 30 168 8 188" fill="none" stroke="#EAF4FB" stroke-width="5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="wake" viewBox="0 0 40 16"><path d="M2 8h30M26 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="review">
+  <header>
+    <h1>F-09 passenger screens</h1>
+    <p>Mockup for review. It uses the staff portal's tokens, fonts, controls, and horizon illustration, composed phone first for the passenger portal (DESIGN.md). Data is the F-04 fixture passenger Ada Fictional. This page is not production code.</p>
+  </header>
+
+  <h2 class="group">1. Sign in</h2>
+  <p class="group-note">Booking reference and PIN only (no third field). The reference uppercases as you type. The PIN field is masked, numeric, and accepts password managers.</p>
+  <div class="frames">
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="a-ref">Booking reference</label>
+              <input id="a-ref" class="ref" autocomplete="username" autocapitalize="characters" spellcheck="false">
+              <div class="pin-label"><label for="a-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped"><input id="a-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box"></span><span class="box"></span><span class="box"></span><span class="sep" aria-hidden="true"></span><span class="box"></span><span class="box"></span><span class="box"></span></div>
+              <button type="submit">Sign in</button>
+            </form>
+            <p class="feedback" role="status"></p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Empty form</strong>Initial state. Fields are on Deck White so the Field Edge border meets 3:1.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="b-ref">Booking reference</label>
+              <input id="b-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="b-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped is-focus"><input id="b-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="sep" aria-hidden="true"></span><span class="box filled"></span><span class="box current"></span><span class="box"></span></div>
+            </form>
+          </div></main>
+          <div class="keyboard" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="blank"></span><span>0</span><span class="blank">⌫</span>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><strong>Typing the PIN</strong>The number pad opens. The PIN field and the Sign in button stay above the keyboard after the page scrolls.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="c-ref">Booking reference</label>
+              <input id="c-ref" class="ref" value="FICTIONAL-NOV-001" disabled style="opacity:1">
+              <div class="pin-label"><label for="c-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false" disabled>Show PIN</button></div>
+              <div class="pin-boxes grouped is-disabled"><input id="c-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}" disabled><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="sep" aria-hidden="true"></span><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span></div>
+              <button type="submit" disabled>Signing in…</button>
+            </form>
+            <p class="feedback" role="status">Please wait…</p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Signing in</strong>One pending submission only. The button keeps a text label while it waits.</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="group">2. Sign-in problems</h2>
+  <p class="group-note">Messages come from the F-09 contract error table. A wrong PIN, an unknown reference, and an ineligible passenger all show the same message. The reference stays and the PIN clears.</p>
+  <div class="frames">
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="d-ref">Booking reference</label>
+              <input id="d-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="d-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped"><input id="d-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box"></span><span class="box"></span><span class="box"></span><span class="sep" aria-hidden="true"></span><span class="box"></span><span class="box"></span><span class="box"></span></div>
+              <button type="submit">Sign in</button>
+            </form>
+            <p class="feedback alert" role="alert">Sign-in failed. Check your booking reference and PIN.</p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Sign-in failed (401)</strong>Also used for <code>400 INVALID_REQUEST</code>, as in the staff portal. Focus moves to the alert.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <div class="error-summary" role="alert"><p>Some details aren't valid. Check the highlighted fields.</p>
+                <ul><li><a href="#e-pin">PIN: enter 6 digits.</a></li></ul></div>
+              <label for="e-ref">Booking reference</label>
+              <input id="e-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="e-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped is-invalid"><input id="e-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}" aria-invalid="true" aria-describedby="e-pin-err"><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="sep" aria-hidden="true"></span><span class="box filled"></span><span class="box"></span><span class="box"></span></div>
+              <p class="field-error" id="e-pin-err">Enter 6 digits.</p>
+              <button type="submit">Sign in</button>
+            </form>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Check before sending (approved)</strong>The form checks the PIN before it sends the request. A short PIN shows "Enter 6 digits." and no request goes to the server.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="f-ref">Booking reference</label>
+              <input id="f-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="f-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped"><input id="f-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box"></span><span class="box"></span><span class="box"></span><span class="sep" aria-hidden="true"></span><span class="box"></span><span class="box"></span><span class="box"></span></div>
+              <button type="submit">Sign in</button>
+            </form>
+            <p class="feedback alert" role="alert">Sign-in is temporarily restricted. Try again later.</p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Restricted (429)</strong>The guard is per booking reference, so the whole group sees this for up to 5 minutes. No countdown: the contract does not show one.</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="group">3. Signed in: voyage summary</h2>
+  <p class="group-note">Only the approved P3 fields. No navigation yet, because no other passenger function exists in F-09. The Active pill is true by definition: only an active voyage permits sign-in.</p>
+  <div class="frames">
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="topbar">
+          <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+          <div class="right"><span class="avatar" aria-hidden="true">AF</span><button class="sign-out" type="button">Sign out</button></div>
+        </header>
+        <section class="hero"><h1 tabindex="-1">Welcome aboard, Ada</h1><svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></section>
+        <main class="content">
+          <section class="card" aria-labelledby="v-name">
+            <div class="voyage-head"><h2 id="v-name">Fictional November voyage</h2><span class="pill active">Active</span></div>
+            <p class="ship-line">Aboard Fictional Demonstrator</p>
+            <div class="dates dates-d">
+              <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+              <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+              <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+            </div>
+            <dl class="facts">
+              <div><dt>Passenger</dt><dd>Ada Fictional</dd></div>
+              <div><dt>Booking reference</dt><dd>FICTIONAL-NOV-001</dd></div>
+              <div><dt>Cabin</dt><dd>DEMO-101</dd></div>
+              <div><dt>Ship time</dt><dd>UTC+08:00<span class="sub">Asia/Kuala_Lumpur</span></dd></div>
+            </dl>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Voyage summary</strong>Dates lead, set in Outfit. The avatar uses the staff initials rule (first and last word).</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <header class="topbar">
+          <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+          <div class="right"><span class="avatar" aria-hidden="true">BF</span><button class="sign-out" type="button">Sign out</button></div>
+        </header>
+        <section class="hero"><h1>Welcome aboard, Ben</h1><svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></section>
+        <main class="content">
+          <section class="card">
+            <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+            <p class="ship-line">Aboard Fictional Demonstrator</p>
+            <div class="dates dates-d">
+              <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+              <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+              <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+            </div>
+            <dl class="facts">
+              <div><dt>Passenger</dt><dd>Ben Fictional</dd></div>
+              <div><dt>Booking reference</dt><dd>FICTIONAL-NOV-001</dd></div>
+              <div><dt>Cabin</dt><dd class="none">No cabin assigned</dd></div>
+              <div><dt>Ship time</dt><dd>UTC+08:00<span class="sub">Asia/Kuala_Lumpur</span></dd></div>
+            </dl>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>No cabin (cabinLabel null)</strong>Edge case from the contract. In the fixtures Ben has DEMO-101; this frame only shows the empty value.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone"><div class="scroll">
+        <div class="p-auth">
+          <header class="p-brand"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="p-main"><div class="p-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="g-ref">Booking reference</label>
+              <input id="g-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="g-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped"><input id="g-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box"></span><span class="box"></span><span class="box"></span><span class="sep" aria-hidden="true"></span><span class="box"></span><span class="box"></span><span class="box"></span></div>
+              <button type="submit">Sign in</button>
+            </form>
+            <p class="feedback notice" role="status">Sign in to continue.</p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Session ended</strong>After 30 minutes idle, or when participation or voyage status changes. Message from <code>401 AUTHENTICATION_REQUIRED</code>. A notice, not an error.</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="group">4. Desktop and tablet</h2>
+  <p class="group-note">From 901px the sign-in uses the staff portal's split frame. The signed-in summary stays one column, 720px wide.</p>
+  <div class="frames">
+    <figure>
+      <div class="desk-wrap"><div class="desk">
+        <div class="d-auth">
+          <header class="d-brand"><div><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+            <svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></header>
+          <main class="d-main"><div class="d-card">
+            <h1>Sign in</h1>
+            <p class="intro">Use your booking reference and your personal PIN.</p>
+            <form onsubmit="return false">
+              <label for="h-ref">Booking reference</label><input id="h-ref" class="ref" value="FICTIONAL-NOV-001">
+              <div class="pin-label"><label for="h-pin">PIN</label><button type="button" class="text-toggle" aria-pressed="false">Show PIN</button></div>
+              <div class="pin-boxes grouped"><input id="h-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="[0-9]{6}"><span class="box"></span><span class="box"></span><span class="box"></span><span class="sep" aria-hidden="true"></span><span class="box"></span><span class="box"></span><span class="box"></span></div>
+              <button type="submit">Sign in</button>
+            </form>
+            <p class="feedback" role="status"></p>
+          </div></main>
+        </div>
+      </div></div>
+      <figcaption><strong>Sign in, 1440px</strong>Same frame as the staff sign-in. Only the portal name and fields change.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="desk-wrap"><div class="desk">
+        <header class="topbar">
+          <div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div>
+          <div class="right"><span class="avatar" aria-hidden="true">AF</span><span class="user-name">Ada Fictional</span><button class="sign-out" type="button">Sign out</button></div>
+        </header>
+        <section class="hero"><div class="hero-inner"><h1>Welcome aboard, Ada</h1><svg viewBox="0 0 248 190" aria-hidden="true"><use href="#horizon"/></svg></div></section>
+        <main class="content">
+          <section class="card">
+            <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+            <p class="ship-line">Aboard Fictional Demonstrator</p>
+            <div class="dates dates-d">
+              <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+              <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+              <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+            </div>
+            <dl class="facts">
+              <div><dt>Passenger</dt><dd>Ada Fictional</dd></div>
+              <div><dt>Booking reference</dt><dd>FICTIONAL-NOV-001</dd></div>
+              <div><dt>Cabin</dt><dd>DEMO-101</dd></div>
+              <div><dt>Ship time</dt><dd>UTC+08:00<span class="sub">Asia/Kuala_Lumpur</span></dd></div>
+            </dl>
+          </section>
+        </main>
+      </div></div>
+      <figcaption><strong>Voyage summary, 1440px</strong>The full name joins the avatar when there is room, as in the staff user area.</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="group">5. Voyage dates: alternatives</h2>
+  <p class="group-note">Same data in each card: start 3 November 2026 (Tuesday), end 7 November 2026 (Saturday). Pick one; the summary frames above then use it.</p>
+  <div class="frames">
+    <figure>
+      <section class="card alt-card">
+        <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+        <p class="ship-line">Aboard Fictional Demonstrator</p>
+        <div class="dates">
+          <div><span class="d-label">Starts</span><span class="d-day">3</span><span class="d-rest">Tue, Nov 2026</span></div>
+          <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+          <div class="end"><span class="d-label">Ends</span><span class="d-day">7</span><span class="d-rest">Sat, Nov 2026</span></div>
+        </div>
+      </section>
+      <figcaption><strong>A. Current</strong>The weekday sits next to the month, so "Tue, Nov" can read as one unit.</figcaption>
+    </figure>
+
+    <figure>
+      <section class="card alt-card">
+        <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+        <p class="ship-line">Aboard Fictional Demonstrator</p>
+        <div class="dates dates-d">
+          <div><span class="d-label">Starts</span><span class="d-day">Tue 3 Nov</span><span class="d-rest">2026</span></div>
+          <svg class="wake" width="40" height="16" aria-hidden="true"><use href="#wake"/></svg>
+          <div class="end"><span class="d-label">Ends</span><span class="d-day">Sat 7 Nov</span><span class="d-rest">2026</span></div>
+        </div>
+      </section>
+      <figcaption><strong>B. Full short date<span class="reco">Recommended</span></strong>Weekday, day, and month read together as one date. The year steps down. Still scans fast.</figcaption>
+    </figure>
+
+    <figure>
+      <section class="card alt-card">
+        <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+        <p class="ship-line">Aboard Fictional Demonstrator</p>
+        <div class="dates-b">
+          <div class="leaf"><span class="l-cap">Starts · Nov</span><span class="l-day">3</span><span class="l-wd">Tuesday</span></div>
+          <svg class="wake" width="40" height="16" aria-hidden="true" style="color:var(--open-water)"><use href="#wake"/></svg>
+          <div class="leaf"><span class="l-cap">Ends · Nov</span><span class="l-day">7</span><span class="l-wd">Saturday</span></div>
+        </div>
+      </section>
+      <figcaption><strong>C. Calendar leaves</strong>Two calendar pages. Most visual. The year is not shown; it needs a place if a voyage crosses a year end.</figcaption>
+    </figure>
+
+    <figure>
+      <section class="card alt-card">
+        <div class="voyage-head"><h2>Fictional November voyage</h2><span class="pill active">Active</span></div>
+        <p class="ship-line">Aboard Fictional Demonstrator</p>
+        <div class="dates-c">
+          <span class="c-range">3 – 7 Nov 2026</span>
+          <span class="c-sub">Tuesday to Saturday</span>
+        </div>
+      </section>
+      <figcaption><strong>D. One range line</strong>Most compact. A voyage across two months reads "28 Nov – 2 Dec 2026".</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="group">6. PIN field: alternatives</h2>
+  <p class="group-note">Each shows four digits typed, focus on the fifth. All three use one real input underneath, so password managers, paste, and screen readers behave the same.</p>
+  <div class="frames">
+    <figure>
+      <div class="card alt-card alt-form">
+        <div class="pin-label"><label for="pa">PIN</label><button type="button" class="text-toggle">Show PIN</button></div>
+        <div class="pin-boxes is-focus"><input id="pa" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6"><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="box current"></span><span class="box"></span></div>
+      </div>
+      <figcaption><strong>A. Six boxes (current)</strong>Clear count. The same pattern as one-time SMS codes, so some people may expect a code, not a PIN they keep.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="card alt-card alt-form">
+        <div class="pin-label"><label for="pb">PIN</label><button type="button" class="text-toggle">Show PIN</button></div>
+        <div class="pin-boxes grouped is-focus"><input id="pb" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6"><span class="box filled"></span><span class="box filled"></span><span class="box filled"></span><span class="sep" aria-hidden="true"></span><span class="box filled"></span><span class="box current"></span><span class="box"></span></div>
+      </div>
+      <figcaption><strong>B. Two groups of three<span class="reco">Recommended</span></strong>Easier to check while typing and to remember ("482 913"). Same boxes, so the count stays clear.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="card alt-card alt-form">
+        <div class="pin-label"><label for="pc">PIN</label><button type="button" class="text-toggle">Show PIN</button></div>
+        <div class="pin-slots is-focus"><input id="pc" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6"><span class="slot filled"></span><span class="slot filled"></span><span class="slot filled"></span><span class="slot filled"></span><span class="slot current"></span><span class="slot"></span></div>
+      </div>
+      <figcaption><strong>C. One field with six slots</strong>Looks like the booking reference field above it, so the form reads as one set. The count shows as underlines.</figcaption>
+    </figure>
+  </div>
+
+  <section class="decisions" aria-labelledby="dec">
+    <h2 id="dec">Design decisions (7 November 2026)</h2>
+    <ul>
+      <li><strong>Horizon band on phone sign-in</strong>: approved. The staff portal hides its illustration below 900px. The passenger portal keeps a short band as its phone signature.</li>
+      <li><strong>Sign-in heading "Sign in"</strong> with "Use your booking reference and your personal PIN.": applied after your review question. "Passenger portal" already shows in the band above.</li>
+      <li><strong>"Welcome aboard, Ada"</strong> summary heading: approved.</li>
+      <li><strong>PIN field</strong>: approved B, two groups of three boxes, with a <strong>Show PIN</strong> text button beside the label. One real input sits under the boxes. Section 6 keeps the alternatives as a record.</li>
+      <li><strong>Check before sending</strong>: approved. A PIN that is not 6 digits shows "Enter 6 digits." under the field and an error summary. No request is sent. The server <code>400</code> rule stays as a second check.</li>
+      <li><strong>Ship time</strong>: approved. UTC offset, with the IANA name under it. The browser calculates the offset from <code>shipTimezone</code>.</li>
+      <li><strong>Date format</strong>: approved B ("Tue 3 Nov", year below). The user interface locale is still an open product item.</li>
+      <li><strong>No privacy line</strong> on the summary: your decision.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

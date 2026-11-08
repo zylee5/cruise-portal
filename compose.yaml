@@ -20,6 +20,7 @@ services:
     user: "${LOCAL_UID:?Set LOCAL_UID to id -u}:${LOCAL_GID:?Set LOCAL_GID to id -g}"
     environment:
       SPRING_PROFILES_ACTIVE: local
+      PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the ignored .env file}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
       STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
@@ -37,9 +38,13 @@ services:
         APP: passenger
       target: runtime
     ports:
-      - "127.0.0.1:5173:8080"
+      - "127.0.0.1:5173:8443"
+    volumes:
+      - ./frontend/passenger-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.local/tls:/etc/cruise-tls:ro
     depends_on:
       - backend
+      - staff-docs
   staff:
     build:
       context: ./frontend
@@ -91,6 +96,31 @@ services:
       - sh
       - -ec
       - 'mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=/tmp/staff-classpath >/dev/null; exec java -cp "target/test-classes:target/classes:$$(cat /tmp/staff-classpath)" com.cruiseportal.fixtures.StaffFixtureLoader'
+  passenger-loader:
+    profiles: [tools]
+    build:
+      context: ./backend
+      target: passenger-loader
+    user: "${LOCAL_UID:?Set LOCAL_UID to id -u}:${LOCAL_GID:?Set LOCAL_GID to id -g}"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cruise_portal
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
+    volumes:
+      - type: bind
+        source: ${STAFF_SECRETS_DIR:-./.local/secrets}/passenger-pin-lookup.key
+        target: /run/secrets/passenger-pin-lookup.key
+        read_only: true
+        bind:
+          create_host_path: false
+    stdin_open: true
+    tty: true
+    logging:
+      driver: "none"
+    depends_on:
+      backend:
+        condition: service_started
   postgres-test:
     profiles: [test]
     image: postgres:18.6

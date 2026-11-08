@@ -195,7 +195,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 ### F-09 — Implement fictional passenger login
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 8 November 2026. See [review record](reviews/F-09.md).
 - **Result:** A fictional passenger can log in with a booking reference and individual PIN. The system identifies one passenger and shows that passenger's basic voyage information.
 - **Acceptance checks:** Fictional passengers have individual, already-activated PINs. Their records represent completed first-login PIN changes. The backend stores PIN hashes and uses the approved credential protection, session security, and login limits. One passenger cannot access another passenger's private data. Passenger authentication does not depend on a cloud identity provider. Phase 1 does not implement temporary-PIN issue or mandatory first-login PIN change.
 - **Decision gates:** Approve PIN generation, within-group collision handling, failed-attempt attribution, and passenger inactivity time. Do not add a third login field.

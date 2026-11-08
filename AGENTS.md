@@ -58,6 +58,8 @@ The developer will report CI errors. CI or merge completion is not a gate for th
 
 Never bypass required checks or branch protections. Obtain renewed task-completion approval for substantive corrections after approval.
 
+Do not add `Co-authored-by` trailers or other AI attribution to commit messages, pull request titles, or pull request descriptions. Before you enable squash auto-merge, make sure that the squash commit message does not contain these trailers.
+
 ## Verification
 
 - Run relevant [local checks](README.md#run-checks-locally). Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Do not run concurrent copies.

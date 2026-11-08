@@ -4,8 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 
 for (const portal of ['passenger', 'staff']) {
   test(`${portal} proxy preserves session and CSRF transport`, async () => {
-    const secure = portal === 'staff';
-    const origin = secure ? 'https://staff:8443' : 'http://passenger:8080';
+    const origin = `https://${portal}:8443`;
     let ready = false;
     for (let attempt = 0; attempt < 30; attempt++) {
       try {
@@ -37,7 +36,7 @@ for (const portal of ['passenger', 'staff']) {
     ]);
     assert.deepEqual(await response.json(), {
       path: '/api/v1/proxy-check?test=1', method: 'POST',
-      host: secure ? 'staff:8443' : 'passenger:8080', scheme: secure ? 'https' : 'http',
+      host: `${portal}:8443`, scheme: 'https',
       cookie: 'SESSION=fixture; XSRF-TOKEN=fixture-csrf',
       csrf: 'fixture-csrf', origin, body: '{"test":true}',
     });
