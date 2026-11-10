@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+// R-02 to R-07. The disposable verification stack loads the F-04 passengers and the R-01 dining sessions.
+// The active voyage runs from ship-local yesterday to today plus 3 days. Coral Dining has breakfast, lunch, and dinner
+// every day. Harbor Grill has dinner every day.
+const origin = 'https://passenger:8443';
+const reference = 'FICTIONAL-NOV-001';
+const pins = { ada: '482913', ben: '571046' };
+const zone = 'Asia/Kuala_Lumpur';
+
+async function signIn(page: Page, pin: string) {
+  await page.goto(origin);
+  await page.getByLabel('Booking reference', { exact: true }).fill(reference);
+  await page.getByLabel('PIN', { exact: true }).fill(pin);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
+}
+/** "Mon 9 Nov" for the ship-local date that is `days` after today. */
+function shipDay(days: number) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date).replace(',', '');
+}
+const noHorizontalScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test('R-02: a passenger sees the dining sessions of today and the next two days', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await signIn(page, pins.ada);
+
+  const days = page.getByRole('group', { name: 'Day' }).getByRole('button');
+  await expect(days).toHaveCount(3);
+  await expect(days.nth(0)).toHaveAccessibleName(`Today, ${shipDay(0)}`);
+  await expect(days.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect(days.nth(2)).toHaveAccessibleName(shipDay(2));
+
+  await days.nth(1).click();
+  await expect(days.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  const coral = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) });
+  const grill = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Harbor Grill' }) });
+  await expect(coral.getByText('Complimentary')).toBeVisible();
+  const breakfast = coral.locator('.sess').filter({ hasText: 'Breakfast' });
+  await expect(breakfast).toContainText('07:00–09:00');
+  await expect(breakfast).toContainText('Booking open');
+  await expect(breakfast).toContainText(/\d+ seats left/u);
+  await expect(breakfast).toContainText('Booking closes 06:30');
+  await expect(grill.locator('.sess').filter({ hasText: 'Dinner' })).toContainText('18:00–20:00');
+  expect(await noHorizontalScroll(page)).toBeTruthy();
+  await page.screenshot({ path: `test-results/passenger-dining-${test.info().project.name}.png`, fullPage: true });
+
+  const window = await (await page.request.get(`${origin}/api/v1/passenger/dining/sessions`)).json();
+  expect(window.dates).toHaveLength(3);
+  expect(window.timezone).toBe(zone);
+  for (const item of window.items) {
+    expect(window.dates).toContain(item.sessionDate);
+    expect(Date.parse(item.endsAt)).toBeGreaterThan(Date.now() - 60_000);
+    expect(['OPEN', 'FULL', 'NOT_YET_OPEN', 'CLOSED', 'WALK_IN_ONLY']).toContain(item.availability);
+  }
+
+  await page.getByRole('link', { name: 'Your voyage and sign out' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Your voyage' })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('R-02: the dining API needs a passenger session', async ({ request }) => {
+  const response = await request.get(`${origin}/api/v1/passenger/dining/sessions`);
+  expect(response.status()).toBe(401);
+  expect((await response.json()).code).toBe('AUTHENTICATION_REQUIRED');
+});

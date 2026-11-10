@@ -9,6 +9,16 @@ export type VoyageSummary = {
   startDate: string; endDate: string; shipTimezone: string; cabinLabel: string | null;
 };
 
+export type Availability = 'OPEN' | 'FULL' | 'NOT_YET_OPEN' | 'CLOSED' | 'WALK_IN_ONLY';
+
+export type DiningSession = {
+  id: string; restaurantId: string; restaurantName: string; priceType: string; sessionDate: string; mealPeriod: string;
+  localStart: string; localEnd: string; timezone: string; startsAt: string; endsAt: string; admissionType: string;
+  seats: number; seatsLeft: number; bookingOpensLocal: string | null; bookingClosesLocal: string | null; availability: Availability;
+};
+
+export type DiningWindow = { timezone: string; today: string; dates: string[]; items: DiningSession[] };
+
 const base = '/api/v1/passenger';
 const timeout = () => AbortSignal.timeout(15000);
 

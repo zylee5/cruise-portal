@@ -21,8 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class PassengerAuthentication implements PassengerAccess {
-    record Actor(UUID id) {}
-    record SignedIn(UUID id, VoyageSummary summary) {}
+    record Actor(UUID id, UUID voyageId) {}
+    record SignedIn(UUID id, UUID voyageId, VoyageSummary summary) {}
     record VoyageSummary(String givenName, String surname, String bookingReference, String shipName, String voyageName,
             String startDate, String endDate, String shipTimezone, String cabinLabel) {}
     record Name(String givenName) {}
@@ -61,6 +61,13 @@ class PassengerAuthentication implements PassengerAccess {
                 ? Optional.of(actor.id()) : Optional.empty();
     }
 
+    @Override
+    public Optional<UUID> currentVoyageId() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof Actor actor
+                ? Optional.of(actor.voyageId()) : Optional.empty();
+    }
+
     Optional<SignedIn> eligiblePassenger(UUID passengerId) {
         return jdbc.query("""
                 SELECT p.given_name, p.surname, g.booking_reference, g.voyage_id, a.cabin_id
@@ -73,7 +80,7 @@ class PassengerAuthentication implements PassengerAccess {
                 passengerId).stream().findFirst()
                 .flatMap(passenger -> voyages.find(passenger.voyageId(), passenger.cabinId())
                         .filter(VoyageDirectory.Voyage::active)
-                        .map(voyage -> new SignedIn(passengerId, new VoyageSummary(passenger.givenName(), passenger.surname(),
+                        .map(voyage -> new SignedIn(passengerId, passenger.voyageId(), new VoyageSummary(passenger.givenName(), passenger.surname(),
                                 passenger.reference(), voyage.shipName(), voyage.voyageName(), voyage.startDate(), voyage.endDate(),
                                 voyage.shipTimezone(), voyage.cabinLabel()))));
     }

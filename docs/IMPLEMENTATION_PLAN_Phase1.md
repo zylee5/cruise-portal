@@ -236,9 +236,11 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-02 — Show available dining sessions to a passenger
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-02.md).
 - **Result:** A logged-in passenger can see the applicable dining sessions and their reservation availability.
 - **Acceptance checks:** The list uses the current ship-local day and the next two days. It does not extend beyond the voyage end. The display distinguishes open, full, not-yet-open, closed, and walk-in-only sessions. It shows the number of remaining places. An unapproved timezone change does not shift existing schedules.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
+- **Decision gate:** The [R-02 contract](contracts/R-02-passenger-dining-sessions.md) is approved (10 November 2026).
 - **References:** PRD 7.2, 8.1, 9.1-9.2; TDD 3.3, 5.
 
 ### R-03 — Create an individual dining reservation
@@ -248,6 +250,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The backend checks login identity, adult eligibility, voyage participation, voyage status, reservation time, and capacity. Duplicate active places are rejected across reservation records. The backend applies the dining reservation limits: no overlapping places, and one complimentary place for each meal period on each date (PRD 8.2). Concurrent requests cannot exceed capacity. A failed write does not leave partial records. The system records the applicable state history.
 - **Decision gate:** The adult age threshold and reference date are approved in PRD 8.2 (8 November 2026). Approve the reservation and retry contract before coding.
 - **Developer decision, 8 November 2026:** Passenger reservation writes use the existing `mutationId` receipt pattern for retries. Do not add an `Idempotency-Key` header.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 7.3, 8.1-8.2, 9.4, 22.1; TDD 3.2-3.3, 4.1, 5.
 
 ### R-04 — Create a group dining reservation
@@ -256,6 +259,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Result:** An eligible adult can reserve places for eligible passengers in the same booking group.
 - **Acceptance checks:** The backend checks each selected passenger. One reservation has individual attendee records. The system saves the original creator and current manager. Duplicate places, dining-limit failures, and over-capacity requests fail safely. A failure for one attendee rejects the complete request. A passenger from another booking group cannot be added.
 - **Dependencies:** R-03 and the approved adult eligibility decision.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.2, 8.4; TDD 3.2, 4.1, 5.
 
 ### R-05 — Transfer dining reservation management
@@ -264,15 +268,17 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Result:** A reservation manager can transfer management to an eligible adult attendee.
 - **Acceptance checks:** The original creator remains in history. Only an eligible adult attendee can become the new manager. A minor cannot become the manager. Unauthorized transfers and transfers after the scheduled start fail.
 - **Scope limit:** Integrate automatic succession caused by permanent early disembarkation when Phase 2 implements that workflow.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.2, 8.4; TDD 3.2-3.3.
 
 ### R-06 — Change or cancel a dining reservation
 
 - [ ] **Task complete**
 - **Result:** An authorized manager can add or remove eligible attendees and cancel a reservation. An adult attendee can remove themselves.
-- **Acceptance checks:** The system applies the approved cutoff rules, capacity rules, permissions, and state changes. If the manager withdraws, the system applies the PRD successor rule. If no eligible adult remains, the reservation becomes staff-managed and keeps its other attendees. Freed places become available correctly. A cancellation does not erase required history. Two concurrent changes cannot exceed capacity.
-- **Decision gate:** The complimentary dining cutoffs are approved in PRD 8.3 (8 November 2026). The paid-dining cutoff belongs to the payment tasks.
-- **Notifications:** N-01 adds the notifications for removal by a manager and for cancellation (PRD 13.5). R-06 does not wait for N-01.
+- **Acceptance checks:** The system applies the approved cutoff rules, capacity rules, permissions, and state changes. If the manager withdraws, the system applies the PRD successor rule. If no eligible adult attendee remains, the system cancels the reservation and keeps its history (PRD 8.4). Freed places become available correctly. A cancellation does not erase required history. Two concurrent changes cannot exceed capacity.
+- **Decision gate:** The complimentary dining cutoffs are approved in PRD 8.3 (8 November 2026). The paid-dining cutoff belongs to the payment tasks. The PRD 8.4 no-eligible-adult decision is approved (10 November 2026).
+- **Notifications:** N-01 adds the notifications for removal by a manager, for cancellation, and for cancellation when no eligible adult attendee remains (PRD 13.5). R-06 does not wait for N-01.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.3-8.4; TDD 3.2-3.3, 4.1, 10.
 
 ### R-07 — Show dining reservations and the passenger itinerary
@@ -280,6 +286,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - [ ] **Task complete**
 - **Result:** A passenger can view their own confirmed dining items and the dining reservations that they manage. Authorized restaurant staff can view the reservations of a session.
 - **Acceptance checks:** My Itinerary shows only the passenger's own confirmed attendance items. Managed Reservations is a separate view. A manager who is not an attendee does not appear as an attendee. The passenger cannot see an unrelated group's private reservations. The staff view is read-only and needs `dining.reservations.access` at the restaurant.
+- **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 7.4; TDD 2.1, 7.3.
 
 ## M3. REMAINING DINING FUNCTIONS
@@ -511,6 +518,7 @@ Do not create another decision log. Record an approved product decision in the P
 |---|---|---|
 | Adult age threshold and reference date. Approved on 8 November 2026 (PRD 8.2). | R-03, R-04, A-03, A-04 | PRD |
 | Reservation cancellation and attendee-modification cutoffs. Complimentary dining approved on 8 November 2026 (PRD 8.3). Activities and paid dining remain open. | R-06, A-04, N-04 | PRD |
+| Reservation without an eligible adult attendee. Approved on 10 November 2026 (PRD 8.4): the system cancels the reservation. | R-06 | PRD |
 | Effect of ship-local timezone changes on existing schedules and reminders | N-07 | PRD |
 | Passenger PIN creation, collision handling, and failed-attempt attribution | F-09 | TDD or feature contract |
 | Passenger session inactivity time | F-09 | TDD or feature contract |

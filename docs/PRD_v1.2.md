@@ -505,9 +505,18 @@ The replacement must be an eligible adult who remains in the reservation.
 
 The system must select the original reservation creator if that person remains an eligible adult attendee. Otherwise, it must select the earliest-added eligible adult attendee.
 
-If no eligible adult remains, the system must set the reservation to staff-managed.
+If no eligible adult attendee remains, the system must cancel the reservation (see the decision below).
 
-The system must keep the other attendees in the reservation.
+When the system selects a replacement, the system must keep the other attendees in the reservation.
+
+**No-eligible-adult decision approved on 10 November 2026:**
+
+- This decision replaces the staff-managed state. The system does not set a reservation to staff-managed.
+- The rule applies when the system must select a replacement manager. This occurs when the manager withdraws as an attendee or permanently disembarks.
+- If no eligible adult attendee remains, the system cancels the reservation. The remaining attendees lose their places. The system keeps the reservation history.
+- Before a manager withdraws, the portal must show the attendees who will lose their places.
+- A manager who is not an attendee and stays eligible keeps the reservation active. This also applies when the reservation has only minor attendees.
+- The withdrawal cutoff is the scheduled session start (Section 8.3).
 
 **Manager transfer decision approved on 8 November 2026:** A transfer takes effect immediately. The new manager does not have to accept it. The cutoff is the scheduled session start (Section 8.3).
 
@@ -945,6 +954,7 @@ The system must send the applicable notifications for:
 - The system must notify each affected attendee when a reservation manager removes that attendee or cancels the reservation.
 - The system does not send a notification for a change that a passenger makes for only themselves. Examples: an attendee removes themselves, or a manager who is not an attendee cancels a reservation.
 - The system does not send a notification for a manager transfer. The new manager sees the reservation in the managed-reservations view.
+- Approved on 10 November 2026: the system must notify each remaining attendee when the system cancels a reservation because no eligible adult attendee remains (Section 8.4).
 - A time change or a cancellation of a dining session with active reserved places requires a notification. Staff cannot make these changes until the notification function is available.
 
 Phase 1 can release the reservation changes before the notification function. The notification function must then add the notifications in this list.

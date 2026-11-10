@@ -4,6 +4,7 @@ import com.cruiseportal.dining.DiningSession.Settings;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -55,6 +56,20 @@ class DiningStore {
     List<DiningSession> sessions(UUID restaurant, UUID voyage) {
         return jdbc.query("SELECT * FROM dining_session WHERE restaurant_id=? AND voyage_id=? ORDER BY starts_at",
                 DiningSession::read, restaurant, voyage);
+    }
+
+    List<DiningSession.PassengerView> passengerSessions(UUID voyage, LocalDate first, LocalDate last, Instant now) {
+        return jdbc.query("""
+                SELECT s.*, r.name AS restaurant_name, r.price_type
+                FROM dining_session s JOIN restaurant r ON r.id=s.restaurant_id
+                WHERE s.voyage_id=? AND s.session_date BETWEEN ? AND ? AND s.ends_at>?
+                ORDER BY lower(r.name),r.id,s.starts_at
+                """, (rs, row) -> {
+                    var session = DiningSession.read(rs, row);
+                    // R-02 has no reservations or admitted walk-ins. Later tasks deduct them here.
+                    return session.passengerView(rs.getString("restaurant_name"), rs.getString("price_type"),
+                            session.settings().seats(), now);
+                }, voyage, first, last, now.atOffset(ZoneOffset.UTC));
     }
 
     Optional<DiningSession> lockSession(UUID id) {
