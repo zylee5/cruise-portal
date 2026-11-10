@@ -9,12 +9,17 @@ import { initials } from './voyageFormat';
 type Props = {
   id: string; heading: RefObject<HTMLHeadingElement | null>; onSignedOut: () => void; backHref: string;
   /** R-05 and R-06 add the actions. They get the loaded reservation and a setter for a changed one. */
-  actions?: (reservation: Reservation, update: (next: Reservation | null, notice?: string) => void) => ReactNode;
+  actions?: (reservation: Reservation, update: Update) => ReactNode;
+  /** R-06: the deadline lines, and the Remove or Leave button of each person row. */
+  deadlines?: (reservation: Reservation) => ReactNode;
+  rowAction?: (reservation: Reservation, person: Person, update: Update) => ReactNode;
 };
+
+export type Update = (next: Reservation | null, notice?: string) => void;
 
 const fullName = (person: Person) => `${person.givenName} ${person.surname}`;
 
-export function ReservationPage({ id, heading, onSignedOut, backHref, actions }: Props) {
+export function ReservationPage({ id, heading, onSignedOut, backHref, actions, deadlines, rowAction }: Props) {
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -50,6 +55,7 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions }:
 
   const session = reservation.session;
   const me = reservation.viewer.passengerId;
+  const update: Update = (next, text) => { setNotice(text ?? ''); if (next) setReservation(next); else setState('missing'); };
   const managerAttends = reservation.attendees.some(person => person.passengerId === reservation.manager.passengerId);
   const others = reservation.attendees.filter(person => person.passengerId !== reservation.manager.passengerId);
   const managerRow = managerAttends ? reservation.attendees.find(person => person.passengerId === reservation.manager.passengerId)! : null;
@@ -58,6 +64,7 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions }:
     <span className="who"><span className="nm">{fullName(person)}
       {manager && <span className="role-tag">Manager</span>}</span>
       <small>{[person.passengerId === me ? 'You' : null, person.minor ? 'Minor' : null, attends ? null : 'Not attending'].filter(Boolean).join(' · ')}</small></span>
+    {attends && rowAction?.(reservation, person, update)}
   </li>;
   const cancelled = reservation.status === 'CANCELLED';
   return <main className="page">
@@ -67,12 +74,13 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions }:
         <p className="when">{session.restaurantName} · {dayName(session.sessionDate)}, {session.localStart}–{session.localEnd}</p></div>
         <span className={`pill ${cancelled ? 'void' : 'active'}`}>{cancelled ? 'Cancelled' : 'Reserved'}</span></div>
       {notice && <p className="note" role="status"><Icon name="check" />{notice}</p>}
+      {deadlines?.(reservation)}
       <ul className="people" aria-label="People">
         {managerRow ? row(managerRow, true, true) : row(reservation.manager, true, false)}
         {others.map(person => row(person, false, true))}
       </ul>
       <p className="roles">Created by {reservation.createdBy.passengerId === me ? 'you' : <b>{fullName(reservation.createdBy)}</b>}</p>
-      {actions?.(reservation, (next, text) => { setNotice(text ?? ''); if (next) setReservation(next); else setState('missing'); })}
+      {actions?.(reservation, update)}
     </section>
   </main>;
 }

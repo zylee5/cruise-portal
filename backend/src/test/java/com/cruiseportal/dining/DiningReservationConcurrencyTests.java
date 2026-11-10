@@ -259,6 +259,140 @@ class DiningReservationConcurrencyTests {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isZero();
     }
 
+    @Test
+    void twoAddsCompetingForTheLastSeatCannotOverbook() throws Exception {
+        UUID slot = session("18:00", "20:00", 3);
+        UUID firstId = createReservation(ada, slot, List.of(ada));
+        UUID secondId = createReservation(ben, slot, List.of(ben));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> add(start, ada, firstId, passenger("Faye")));
+            var two = executor.submit(() -> add(start, ben, secondId, passenger("Gus")));
+            start.countDown();
+            var results = List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+            assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(200, 409);
+            assertThat(code(failure(results))).isEqualTo("NOT_ENOUGH_SEATS");
+            assertThat(mapper.valueToTree(failure(results).body()).path("seatsLeft").asInt()).isZero();
+        }
+        assertThat(store.activePlaces(slot)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE action='ADD'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void twoAddsToOneReservationCheckRevisionAfterTheSessionAndReservationLocks() throws Exception {
+        UUID slot = session("18:00", "20:00", 5);
+        UUID id = createReservation(ada, slot, List.of(ada));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> add(start, ada, id, ben));
+            var two = executor.submit(() -> add(start, ada, id, passenger("Faye")));
+            start.countDown();
+            var results = List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+            assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(200, 409);
+            assertThat(code(failure(results))).isEqualTo("REVISION_CONFLICT");
+            assertThat(mapper.valueToTree(failure(results).body()).path("reservation").path("revision").asLong()).isEqualTo(1);
+        }
+        assertThat(store.activePlaces(slot)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, id)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentAddsOfOnePassengerToOverlappingSessionsCannotBothSucceed() throws Exception {
+        UUID first = session("18:00", "20:00", 5);
+        UUID second = session("19:00", "21:00", 5);
+        UUID firstId = createReservation(ada, first, List.of(ada));
+        UUID secondId = createReservation(ben, second, List.of(ben));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> add(start, ada, firstId, passenger("Faye")));
+            var two = executor.submit(() -> add(start, ben, secondId, passenger("Faye")));
+            start.countDown();
+            var results = List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+            assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(200, 409);
+            assertThat(code(failure(results))).isEqualTo("DINING_LIMIT");
+            assertThat(mapper.valueToTree(failure(results).body()).path("attendees").get(0).path("reason").asString()).isEqualTo("OVERLAP");
+        }
+        assertThat(store.activePlaces(first) + store.activePlaces(second)).isEqualTo(3);
+    }
+
+    @Test
+    void simultaneousLeaveRetriesReplayTheNullReservationAfterTheAttendeeLosesAccess() throws Exception {
+        UUID slot = session("18:00", "20:00", 5);
+        UUID id = createReservation(ada, slot, List.of(ada, ben));
+        UUID mutation = UUID.randomUUID();
+        String input = mapper.writeValueAsString(Map.of("mutationId", mutation, "expectedRevision", 0));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> remove(start, ben, id, ben, input));
+            var two = executor.submit(() -> remove(start, ben, id, ben, input));
+            start.countDown();
+            var first = one.get(30, TimeUnit.SECONDS);
+            var second = two.get(30, TimeUnit.SECONDS);
+            assertThat(first.status()).isEqualTo(200);
+            assertThat(second.status()).isEqualTo(200);
+            assertThat(mapper.valueToTree(first.body()).path("reservation").isNull()).isTrue();
+            assertThat(mapper.writeValueAsString(first.body())).isEqualTo(mapper.writeValueAsString(second.body()));
+        }
+        assertThat(store.activePlaces(slot)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE action='LEAVE'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isEqualTo(1);
+    }
+
+    @Test
+    void receiptFailureRollsBackAddRemovalSuccessionAndCancellation() {
+        UUID slot = session("18:00", "20:00", 5);
+        UUID id = createReservation(ada, slot, List.of(ada, ben));
+        var original = mapper.valueToTree(service(ada).read(id, ada, service(ada).now()));
+        jdbc.execute("ALTER TABLE dining_passenger_receipt ADD CONSTRAINT r06_test_failure CHECK (result_status <> 200) NOT VALID");
+        try {
+            for (String action : List.of("ADD", "REMOVE", "LEAVE", "CANCEL")) {
+                UUID mutation = UUID.randomUUID();
+                String input = mapper.writeValueAsString(Map.of("mutationId", mutation, "expectedRevision", 0,
+                        "attendeeIds", List.of(passenger("Faye"))));
+                assertThatThrownBy(() -> transactions.execute(status -> switch (action) {
+                    case "ADD" -> service(ada).add(id, input);
+                    case "REMOVE" -> service(ada).remove(id, ben, input);
+                    case "LEAVE" -> service(ada).remove(id, ada, input);
+                    default -> service(ada).cancel(id, input);
+                })).isInstanceOf(DataIntegrityViolationException.class);
+                assertThat((Object) mapper.valueToTree(service(ada).read(id, ada, service(ada).now()))).isEqualTo(original);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, id)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isZero();
+                assertThat(store.activePlaces(slot)).isEqualTo(2);
+            }
+        } finally {
+            jdbc.execute("ALTER TABLE dining_passenger_receipt DROP CONSTRAINT r06_test_failure");
+        }
+    }
+
+    private UUID createReservation(UUID actor, UUID slot, List<UUID> attendees) {
+        var result = transactions.execute(status -> service(actor).create(mapper.writeValueAsString(
+                Map.of("mutationId", UUID.randomUUID(), "sessionId", slot, "attendeeIds", attendees))));
+        return UUID.fromString(mapper.valueToTree(result.body()).path("id").asString());
+    }
+
+    private Response add(CountDownLatch start, UUID actor, UUID id, UUID person) throws InterruptedException {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            return transactions.execute(status -> service(actor).add(id, mapper.writeValueAsString(
+                    Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "attendeeIds", List.of(person)))));
+        } catch (DiningProblem problem) {
+            var response = problem.response(UUID.randomUUID());
+            return new Response(response.status(), response.body());
+        }
+    }
+
+    private Response remove(CountDownLatch start, UUID actor, UUID id, UUID person, String input) throws InterruptedException {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            return transactions.execute(status -> service(actor).remove(id, person, input));
+        } catch (DiningProblem problem) {
+            var response = problem.response(UUID.randomUUID());
+            return new Response(response.status(), response.body());
+        }
+    }
+
     private Response transfer(CountDownLatch start, UUID reservation, UUID mutation) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
@@ -301,7 +435,9 @@ class DiningReservationConcurrencyTests {
         var access = mock(PassengerAccess.class);
         when(access.currentPassengerId()).thenReturn(Optional.of(actor));
         var people = List.of(new PassengerAccess.Eligibility(ada, group, voyage, "Ada", "Fictional", true, true),
-                new PassengerAccess.Eligibility(ben, group, voyage, "Ben", "Fictional", true, true));
+                new PassengerAccess.Eligibility(ben, group, voyage, "Ben", "Fictional", true, true),
+                new PassengerAccess.Eligibility(passenger("Faye"), group, voyage, "Faye", "Fictional", true, true),
+                new PassengerAccess.Eligibility(passenger("Gus"), group, voyage, "Gus", "Fictional", false, true));
         when(access.eligibility(org.mockito.ArgumentMatchers.anyList())).thenAnswer(invocation -> {
             List<UUID> ids = invocation.getArgument(0);
             return people.stream().filter(person -> ids.contains(person.passengerId())).toList();

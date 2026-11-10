@@ -275,10 +275,10 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-06 — Change or cancel a dining reservation
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-06.md).
 - **Result:** An authorized manager can add or remove eligible attendees and cancel a reservation. An adult attendee can remove themselves.
 - **Acceptance checks:** The system applies the approved cutoff rules, capacity rules, permissions, and state changes. If the manager withdraws, the system applies the PRD successor rule. If no eligible adult attendee remains, the system cancels the reservation and keeps its history (PRD 8.4). Freed places become available correctly. A cancellation does not erase required history. Two concurrent changes cannot exceed capacity.
-- **Decision gate:** The complimentary dining cutoffs are approved in PRD 8.3 (8 November 2026). The paid-dining cutoff belongs to the payment tasks. The PRD 8.4 no-eligible-adult decision is approved (10 November 2026).
+- **Decision gate:** The complimentary dining cutoffs are approved in PRD 8.3 (8 November 2026). The paid-dining cutoff belongs to the payment tasks. The PRD 8.4 no-eligible-adult decision is approved (10 November 2026). The [R-06 contract](contracts/R-06-change-or-cancel-dining-reservation.md) is approved (10 November 2026).
 - **Notifications:** N-01 adds the notifications for removal by a manager, for cancellation, and for cancellation when no eligible adult attendee remains (PRD 13.5). R-06 does not wait for N-01.
 - **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.3-8.4; TDD 3.2-3.3, 4.1, 10.
