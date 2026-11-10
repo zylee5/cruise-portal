@@ -111,7 +111,7 @@ class DiningBatch {
             try {
                 var saved = itemTransaction.execute(status -> store.createSession(restaurant, voyage.id(),
                         voyage.shipTimezone(), candidate.settings(), 1));
-                return new Result(index, "ADDED", null, null, saved.view(voyage, now));
+                return new Result(index, "ADDED", null, null, store.view(saved, voyage, now));
             } catch (DiningProblem problem) {
                 if (!"SESSION_OVERLAP".equals(problem.code())) {
                     throw problem;

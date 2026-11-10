@@ -53,7 +53,7 @@ function effective(draft: Draft, restaurant: Restaurant) {
   return { admission, seats: draft.customValues ? draft.seats.trim() : String(restaurant.defaultSeats), booking, opens, closes };
 }
 
-function validate(draft: Draft, restaurant: Restaurant, voyage: Voyage, locked: boolean): Errors {
+function validate(draft: Draft, restaurant: Restaurant, voyage: Voyage, locked: boolean, activePlaces = 0): Errors {
   const errors: Errors = {};
   const values = effective(draft, restaurant);
   if (!locked) {
@@ -66,6 +66,7 @@ function validate(draft: Draft, restaurant: Restaurant, voyage: Voyage, locked: 
   }
   const seats = seatsError(values.seats);
   if (seats) errors.seats = seats;
+  else if (Number(values.seats) < activePlaces) errors.seats = `Enter ${activePlaces} or more. Passengers hold ${activePlaces} reserved ${activePlaces === 1 ? 'place' : 'places'}.`;
   return { ...errors, ...bookingErrors(draft, restaurant) };
 }
 
@@ -170,6 +171,9 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
   const focusSummary = () => window.setTimeout(() => summary.current?.focus(), 0);
   const backHash = (date?: string) => restaurantHash(route.restaurantId, voyage?.id ?? route.voyageId, date ?? draft?.sessionDate ?? routeDate);
   const started = Boolean(opened && sessionStatus(opened) !== 'scheduled');
+  // R-03 Decision 8: the date, meal period, and times stay fixed while passengers hold places.
+  const reserved = Boolean(opened && opened.activePlaces > 0);
+  const timeLocked = started || reserved;
 
   function update(patch: Partial<Draft>, touched: Field[]) {
     setDraft(previous => previous && { ...previous, ...patch });
@@ -195,7 +199,7 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
 
   async function save() {
     if (pending || !draft || !restaurant || !voyage) return;
-    const invalid = validate(draft, restaurant, voyage, started);
+    const invalid = validate(draft, restaurant, voyage, timeLocked, opened?.activePlaces ?? 0);
     if (Object.keys(invalid).length) {
       showErrors(invalid, Object.keys(invalid).length === 1 ? 'Correct this problem:' : 'Correct these problems:');
       return;
@@ -425,8 +429,10 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
     <form className="session-form" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset disabled={pending}><legend>When</legend>
         <dl className="fact-list form-voyage"><div><dt>Voyage</dt><dd>{voyage.name}</dd></div><div><dt>Dates</dt><dd>{formatRange(voyage.startDate, voyage.endDate)}</dd></div></dl>
-        {started && opened ? <>
-          <p className="hint fieldset-hint">This session has started. You can change seats, admission, and booking times until it ends at {opened.localEnd}.</p>
+        {timeLocked && opened ? <>
+          <p className="hint fieldset-hint">{started
+            ? `This session has started. You can change seats, admission, and booking times until it ends at ${opened.localEnd}.`
+            : 'Passengers have reserved places, so the time cannot change.'}</p>
           <div className="when-grid">
             <div><p className="static-label">Date</p><div className="locked-value"><LockIcon />{formatDay(opened.sessionDate)}</div></div>
             <div><p className="static-label">Meal period</p><div className="locked-value"><LockIcon />{mealLabel(opened.mealPeriod)}</div></div>
@@ -567,7 +573,8 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
     </form>
 
     {opened && !started && <section className="delete-zone" aria-labelledby="delete-session-title"><h2 id="delete-session-title">Delete session</h2>
-      <button type="button" className="danger compact" disabled={pending} onClick={() => { setDialogFeedback(null); setConfirming(true); }}>Delete session</button>
+      {opened.hadReservations ? <p className="hint">This session has had reservations, so it cannot be deleted.</p>
+        : <button type="button" className="danger compact" disabled={pending} onClick={() => { setDialogFeedback(null); setConfirming(true); }}>Delete session</button>}
     </section>}
 
     {review && <ReviewDialog title={`Review ${mealLabel(review.items[0].mealPeriod).toLowerCase()}, ${review.items[0].localStart}–${review.items[0].localEnd}`}

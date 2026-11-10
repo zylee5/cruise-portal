@@ -36,7 +36,7 @@ function reply(...bodies: ({ status: number; body: unknown } | Error)[]) {
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
-const show = (onSignedOut = vi.fn()) => render(<DiningPage heading={createRef()} onSignedOut={onSignedOut} />);
+const show = (onSignedOut = vi.fn()) => render(<DiningPage heading={createRef()} onSignedOut={onSignedOut} me={{ givenName: 'Ada', surname: 'Fictional' }} />);
 const row = (meal: string, time: string) => screen.getByText(time).closest('.sess') as HTMLElement;
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

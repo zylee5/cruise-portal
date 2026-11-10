@@ -41,12 +41,13 @@ test('R-02: a passenger sees the dining sessions of today and the next two days'
   const coral = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) });
   const grill = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Harbor Grill' }) });
   await expect(coral.getByText('Complimentary')).toBeVisible();
-  const breakfast = coral.locator('.sess').filter({ hasText: 'Breakfast' });
-  await expect(breakfast).toContainText('07:00–09:00');
-  await expect(breakfast).toContainText('Booking open');
-  await expect(breakfast).toContainText(/\d+ seats left/u);
-  await expect(breakfast).toContainText('Booking closes 06:30');
-  await expect(grill.locator('.sess').filter({ hasText: 'Dinner' })).toContainText('18:00–20:00');
+  // R-03 tests reserve Coral Dining meals on this date in parallel projects, so check the Harbor Grill row.
+  await expect(coral.locator('.sess').filter({ hasText: 'Breakfast' })).toContainText('07:00–09:00');
+  const dinner = grill.locator('.sess').filter({ hasText: 'Dinner' });
+  await expect(dinner).toContainText('18:00–20:00');
+  await expect(dinner).toContainText('Reservation only');
+  await expect(dinner).toContainText('Booking closes 17:30');
+  await expect(dinner).toContainText(/\d+ seats left/u);
   expect(await noHorizontalScroll(page)).toBeTruthy();
   await page.screenshot({ path: `test-results/passenger-dining-${test.info().project.name}.png`, fullPage: true });
 
@@ -70,4 +71,43 @@ test('R-02: the dining API needs a passenger session', async ({ request }) => {
   const response = await request.get(`${origin}/api/v1/passenger/dining/sessions`);
   expect(response.status()).toBe(401);
   expect((await response.json()).code).toBe('AUTHENTICATION_REQUIRED');
+});
+
+// R-03. Each viewport project reserves a different meal on the next day, so parallel projects do not collide.
+const mealFor = (project: string) => ({ desktop: 'Breakfast', phone: 'Lunch', 'review-width': 'Dinner' })[project] ?? 'Breakfast';
+
+test('R-03: an adult reserves one seat and opens the reservation', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const meal = mealFor(test.info().project.name);
+  await signIn(page, pins.ada);
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(1).click();
+  const coral = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) });
+  const row = coral.locator('.sess').filter({ hasText: meal });
+  const before = Number((await row.locator('.left').textContent())?.match(/\d+/u)?.[0]);
+  await row.getByRole('button', { name: new RegExp(`^Reserve ${meal.toLowerCase()}`, 'u') }).click();
+  const sheet = page.getByRole('dialog', { name: `Reserve ${meal.toLowerCase()}` });
+  await expect(sheet.getByRole('checkbox', { name: /Ada Fictional/u })).toBeChecked();
+  await page.screenshot({ path: `test-results/passenger-reserve-${test.info().project.name}.png` });
+  await sheet.getByRole('button', { name: 'Reserve 1 seat' }).click();
+  const result = page.getByRole('dialog', { name: 'You have a seat' });
+  await expect(result).toContainText('Ada Fictional (you)');
+  await result.getByRole('button', { name: 'Done' }).click();
+
+  await expect(row.getByText('You have a seat.')).toBeVisible();
+  await expect(row.locator('.left')).toHaveText(`${before - 1} seats left`);
+  await row.getByRole('link', { name: 'My reservation' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reservation' })).toBeFocused();
+  await expect(page.getByRole('list', { name: 'People' })).toContainText('Ada Fictional');
+  await expect(page.getByText('Created by you')).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBeTruthy();
+  expect(errors).toEqual([]);
+});
+
+test('R-03: a minor sees sessions without a Reserve button', async ({ page }) => {
+  await signIn(page, '317592');
+  await expect(page.getByText('An adult in your booking group can reserve for you.')).toBeVisible();
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(1).click();
+  await expect(page.getByRole('heading', { name: 'Fictional Coral Dining' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Reserve/u })).toHaveCount(0);
 });

@@ -245,10 +245,10 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-03 — Create an individual dining reservation
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-03.md).
 - **Result:** An eligible adult passenger can reserve one place in a complimentary dining session and see the saved result.
 - **Acceptance checks:** The backend checks login identity, adult eligibility, voyage participation, voyage status, reservation time, and capacity. Duplicate active places are rejected across reservation records. The backend applies the dining reservation limits: no overlapping places, and one complimentary place for each meal period on each date (PRD 8.2). Concurrent requests cannot exceed capacity. A failed write does not leave partial records. The system records the applicable state history.
-- **Decision gate:** The adult age threshold and reference date are approved in PRD 8.2 (8 November 2026). Approve the reservation and retry contract before coding.
+- **Decision gate:** The adult age threshold and reference date are approved in PRD 8.2 (8 November 2026). The [R-03 contract](contracts/R-03-individual-dining-reservation.md) is approved (10 November 2026).
 - **Developer decision, 8 November 2026:** Passenger reservation writes use the existing `mutationId` receipt pattern for retries. Do not add an `Idempotency-Key` header.
 - **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 7.3, 8.1-8.2, 9.4, 22.1; TDD 3.2-3.3, 4.1, 5.

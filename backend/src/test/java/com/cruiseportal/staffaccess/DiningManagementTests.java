@@ -348,6 +348,103 @@ class DiningManagementTests extends StaffManagementTestSupport {
         });
     }
 
+    @Test
+    void reservedSessionsExposeCountsAndRejectSeatScheduleAndDeleteChanges() {
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status -> {
+            try {
+                String admin = diningAdmin();
+                String staff = permanent(false);
+                String managerCookie = login(staff, PASSWORD);
+                String restaurant = restaurant();
+                assertThat(assign(admin, staff, restaurant, role(admin, "dining.sessions.manage").path("id").asString(), 0).status()).isEqualTo(200);
+                jdbc.update("INSERT INTO voyage_ship(name) VALUES ('Dining reserved test ship') ON CONFLICT (singleton) DO NOTHING");
+                UUID ship = jdbc.queryForObject("SELECT id FROM voyage_ship", UUID.class);
+                LocalDate day = jdbc.queryForObject("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date + 1", LocalDate.class);
+                UUID voyage = jdbc.queryForObject("""
+                        INSERT INTO voyage_voyage(ship_id,name,start_date,end_date,status,ship_timezone)
+                        VALUES (?,'Reserved session test',?,?,'ACTIVE','Asia/Kuala_Lumpur') RETURNING id
+                        """, UUID.class, ship, day.minusDays(1), day.plusDays(2));
+                String sessions = "/dining/restaurants/" + restaurant + "/sessions";
+                var created = write("POST", sessions, managerCookie, diningSessionRequest(voyage, day, "18:00", "20:00"));
+                assertThat(created.status()).isEqualTo(201);
+                String session = created.body().path("id").asString();
+                assertThat(created.body().path("activePlaces").asInt()).isZero();
+                assertThat(created.body().path("hadReservations").asBoolean()).isFalse();
+                UUID primary = UUID.randomUUID();
+                UUID group = jdbc.queryForObject("""
+                        INSERT INTO passenger_booking_group(voyage_id,booking_reference,primary_passenger_id)
+                        VALUES (?,?,?) RETURNING id
+                        """, UUID.class, voyage, "R03-" + UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT), primary);
+                jdbc.update("""
+                        INSERT INTO passenger_passenger(id,booking_group_id,given_name,surname,birth_date,participation_active,onboard)
+                        VALUES (?,?,'Reserved','Fictional','1990-01-01',true,true)
+                        """, primary, group);
+                UUID second = jdbc.queryForObject("""
+                        INSERT INTO passenger_passenger(booking_group_id,given_name,surname,birth_date,participation_active,onboard)
+                        VALUES (?,'Second','Fictional','1990-01-01',true,false) RETURNING id
+                        """, UUID.class, group);
+                UUID reservation = jdbc.queryForObject("""
+                        INSERT INTO dining_reservation(session_id,created_by,manager_id) VALUES (?::uuid,?,?) RETURNING id
+                        """, UUID.class, session, primary, primary);
+                for (UUID passenger : List.of(primary, second)) {
+                    jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?::uuid,?)",
+                            reservation, session, passenger);
+                }
+                var view = request("GET", sessions, managerCookie, null, Map.of("voyageId", voyage)).body().path("items").get(0);
+                assertThat(view.path("activePlaces").asInt()).isEqualTo(2);
+                assertThat(view.path("hadReservations").asBoolean()).isTrue();
+                String path = "/dining/sessions/" + session;
+                var edit = diningSessionRequest(voyage, day, "18:00", "20:00");
+                edit.put("expectedRevision", 0);
+                edit.put("seats", 1);
+                var below = write("PUT", path, managerCookie, edit);
+                assertThat(below.status()).isEqualTo(409);
+                assertThat(below.body().path("code").asString()).isEqualTo("SEATS_BELOW_RESERVED");
+                assertThat(below.body().path("fields").get(0).asString()).isEqualTo("seats");
+                edit.put("seats", 2);
+                for (var field : Map.of("sessionDate", day.plusDays(1).toString(), "mealPeriod", "DINNER",
+                        "localStart", "18:15", "localEnd", "20:15").entrySet()) {
+                    var changed = new LinkedHashMap<>(edit);
+                    changed.put("mutationId", UUID.randomUUID());
+                    changed.put(field.getKey(), field.getValue());
+                    var rejected = write("PUT", path, managerCookie, changed);
+                    assertThat(rejected.status()).isEqualTo(409);
+                    assertThat(rejected.body().path("code").asString()).isEqualTo("SESSION_HAS_RESERVATIONS");
+                }
+                var deleted = write("POST", path + "/delete", managerCookie,
+                        Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "confirmed", true));
+                assertThat(deleted.status()).isEqualTo(409);
+                assertThat(deleted.body().path("code").asString()).isEqualTo("SESSION_HAS_RESERVATIONS");
+                edit.put("bookingClosesLocal", day + "T17:45");
+                var changed = write("PUT", path, managerCookie, edit);
+                assertThat(changed.status()).isEqualTo(200);
+                assertThat(changed.body().path("activePlaces").asInt()).isEqualTo(2);
+                // Copy/batch inserts a new session and copies no reservation places or history.
+                var copy = write("POST", sessions + "/batch", managerCookie, Map.of("mutationId", UUID.randomUUID(), "voyageId", voyage,
+                        "items", List.of(diningBatchItem(day.plusDays(1), "18:00", "20:00"))));
+                assertThat(copy.status()).isEqualTo(200);
+                var copied = copy.body().path("items").get(0).path("session");
+                assertThat(copied.path("activePlaces").asInt()).isZero();
+                assertThat(copied.path("hadReservations").asBoolean()).isFalse();
+                jdbc.update("UPDATE dining_reservation SET status='CANCELLED',cancelled_at=clock_timestamp() WHERE id=?", reservation);
+                // Even inconsistent legacy ACTIVE attendee rows cannot hold seats for a cancelled header.
+                view = request("GET", sessions, managerCookie, null, Map.of("voyageId", voyage)).body().path("items").get(0);
+                assertThat(view.path("activePlaces").asInt()).isZero();
+                assertThat(view.path("hadReservations").asBoolean()).isTrue();
+                var afterCancel = write("POST", path + "/delete", managerCookie,
+                        Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 1, "confirmed", true));
+                assertThat(afterCancel.status()).isEqualTo(409);
+                assertThat(afterCancel.body().path("code").asString()).isEqualTo("SESSION_HAS_RESERVATIONS");
+                edit.put("mutationId", UUID.randomUUID());
+                edit.put("expectedRevision", 1);
+                edit.put("localEnd", "20:15");
+                assertThat(write("PUT", path, managerCookie, edit).status()).isEqualTo(200);
+            } finally {
+                status.setRollbackOnly();
+            }
+        });
+    }
+
     private int readDiningCount(String restaurant) {
         return jdbc.queryForObject("SELECT count(*) FROM dining_session WHERE restaurant_id=?::uuid", Integer.class, restaurant);
     }

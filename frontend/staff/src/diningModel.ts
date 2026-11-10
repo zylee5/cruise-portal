@@ -11,6 +11,8 @@ export type Session = {
   timezone: string; startsAt: string; endsAt: string; seats: number; admissionType: AdmissionType;
   bookingOpensLocal: string | null; bookingClosesLocal: string | null;
   effectiveBookingOpensLocal: string | null; effectiveBookingClosesLocal: string | null; editable: boolean; revision: number;
+  /** R-03: active reserved places, and whether the session ever had a reservation. */
+  activePlaces: number; hadReservations: boolean;
 };
 
 export const admissionTypes: AdmissionType[] = ['RESERVATION_ONLY', 'RESERVATION_AND_WALK_IN', 'WALK_IN_ONLY'];

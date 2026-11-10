@@ -79,12 +79,18 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
     record View(UUID id, UUID restaurantId, UUID voyageId, String sessionDate, String mealPeriod, String localStart,
             String localEnd, String timezone, String startsAt, String endsAt, int seats, String admissionType,
             String bookingOpensLocal, String bookingClosesLocal, String effectiveBookingOpensLocal,
-            String effectiveBookingClosesLocal, boolean editable, long revision) {}
+            String effectiveBookingClosesLocal, boolean editable, long revision, int activePlaces, boolean hadReservations) {}
 
     record PassengerView(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
             String mealPeriod, String localStart, String localEnd, String timezone, String startsAt, String endsAt,
             String admissionType, int seats, int seatsLeft, String bookingOpensLocal, String bookingClosesLocal,
-            String availability) {}
+            String availability, DiningReservations.Mine mine, DiningReservations.OwnConflict ownConflict) {
+        PassengerView forViewer(DiningReservations.Mine value, DiningReservations.OwnConflict conflict) {
+            return new PassengerView(id, restaurantId, restaurantName, priceType, sessionDate, mealPeriod,
+                    localStart, localEnd, timezone, startsAt, endsAt, admissionType, seats, seatsLeft,
+                    bookingOpensLocal, bookingClosesLocal, availability, value, conflict);
+        }
+    }
 
     PassengerView passengerView(String restaurantName, String priceType, int seatsLeft, Instant now) {
         var zone = ZoneId.of(timezone);
@@ -104,15 +110,15 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
         return new PassengerView(id, restaurantId, restaurantName, priceType, settings.date().toString(),
                 settings.mealPeriod(), settings.start().toString(), settings.end().toString(), timezone,
                 startsAt.toString(), endsAt.toString(), settings.admission(), settings.seats(), remaining,
-                local(opens), local(closes), availability);
+                local(opens), local(closes), availability, null, null);
     }
 
-    View view(Schedule voyage, Instant now) {
+    View view(Schedule voyage, Instant now, int activePlaces, boolean hadReservations) {
         return new View(id, restaurantId, voyageId, settings.date().toString(), settings.mealPeriod(),
                 settings.start().toString(), settings.end().toString(), timezone, startsAt.toString(), endsAt.toString(),
                 settings.seats(), settings.admission(), local(settings.opens()), local(settings.closes()),
                 local(settings.effectiveOpens()), local(settings.effectiveCloses(startsAt, ZoneId.of(timezone))),
-                !"COMPLETED".equals(voyage.status()) && now.isBefore(endsAt), revision);
+                !"COMPLETED".equals(voyage.status()) && now.isBefore(endsAt), revision, activePlaces, hadReservations);
     }
 
     private static String local(LocalDateTime value) {

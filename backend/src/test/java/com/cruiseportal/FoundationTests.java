@@ -292,8 +292,21 @@ class FoundationTests {
                     });
             connection.rollback();
             assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("7");
-            execute(connection, "TRUNCATE passenger_credential, passenger_cabin_assignment, passenger_passenger, passenger_booking_group, "
-                    + "dining_session, voyage_cabin, voyage_voyage, voyage_ship");
+            for (String table : new String[]{"dining_reservation", "dining_reservation_attendee",
+                    "dining_reservation_history", "dining_passenger_receipt"}) {
+                assertThat(scalar(connection, "SELECT count(*) FROM " + table)).as(table).isEqualTo("0");
+            }
+            // Row deletes preserve reservation foreign keys and immutable history without cascading a truncate.
+            execute(connection, """
+                    DELETE FROM passenger_credential;
+                    DELETE FROM passenger_cabin_assignment;
+                    DELETE FROM passenger_passenger;
+                    DELETE FROM passenger_booking_group;
+                    DELETE FROM dining_session;
+                    DELETE FROM voyage_cabin;
+                    DELETE FROM voyage_voyage;
+                    DELETE FROM voyage_ship;
+                    """);
             connection.commit();
             assertThatThrownBy(() -> execute(connection, fixtures()
                     .replace("'FICTIONAL-DEC-001'", "'FICTIONAL-NOV-001'")))

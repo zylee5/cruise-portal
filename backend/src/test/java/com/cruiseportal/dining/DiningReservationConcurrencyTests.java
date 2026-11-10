@@ -1,0 +1,212 @@
+package com.cruiseportal.dining;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.cruiseportal.passenger.api.PassengerAccess;
+import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+class DiningReservationConcurrencyTests {
+    private final String adminUrl = System.getenv("SPRING_DATASOURCE_URL");
+    private final String username = System.getenv("SPRING_DATASOURCE_USERNAME");
+    private final String password = System.getenv("SPRING_DATASOURCE_PASSWORD");
+    private final ObjectMapper mapper = new ObjectMapper();
+    private String database;
+    private JdbcTemplate jdbc;
+    private TransactionTemplate transactions;
+    private DiningStore store;
+    private UUID voyage;
+    private UUID ada;
+    private UUID ben;
+    private UUID group;
+    private LocalDate day;
+
+    @BeforeEach
+    void createDisposableDatabase() throws Exception {
+        assertThat(adminUrl).endsWith("/cruise_portal_test");
+        database = "dining_reservation_test_" + UUID.randomUUID().toString().replace("-", "");
+        try (var db = DriverManager.getConnection(adminUrl, username, password); var statement = db.createStatement()) {
+            statement.execute("CREATE DATABASE " + database);
+        }
+        String url = adminUrl.substring(0, adminUrl.lastIndexOf('/') + 1) + database;
+        Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").load().migrate();
+        var source = new DriverManagerDataSource(url, username, password);
+        jdbc = new JdbcTemplate(source);
+        transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
+        store = new DiningStore(jdbc);
+        String fixtures = new ClassPathResource("fixtures/F04__fictional_foundation.sql").getContentAsString(StandardCharsets.UTF_8);
+        transactions.executeWithoutResult(status -> jdbc.execute(fixtures));
+        ada = passenger("Ada");
+        ben = passenger("Ben");
+        group = jdbc.queryForObject("SELECT booking_group_id FROM passenger_passenger WHERE id=?", UUID.class, ada);
+        voyage = jdbc.queryForObject("SELECT voyage_id FROM passenger_booking_group WHERE id=?", UUID.class, group);
+        day = jdbc.queryForObject("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date + 1", LocalDate.class);
+    }
+
+    @AfterEach
+    void dropDisposableDatabase() throws Exception {
+        if (database != null) {
+            try (var db = DriverManager.getConnection(adminUrl, username, password); var statement = db.createStatement()) {
+                statement.execute("DROP DATABASE " + database + " WITH (FORCE)");
+            }
+        }
+    }
+
+    @Test
+    void twoPassengersCompetingForTheLastSeatCannotOverbook() throws Exception {
+        UUID session = session("18:00", "20:00", 1);
+        var results = race(ada, session, ben, session);
+        assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(201, 409);
+        assertThat(code(failure(results))).isEqualTo("NOT_ENOUGH_SEATS");
+        assertThat(mapper.valueToTree(failure(results).body()).path("seatsLeft").asInt()).isZero();
+        assertThat(store.activePlaces(session)).isEqualTo(1);
+        assertOneSuccessfulWrite();
+    }
+
+    @Test
+    void onePassengerCompetingForOverlappingSessionsCannotHoldBothPlaces() throws Exception {
+        UUID first = session("18:00", "20:00", 5);
+        UUID second = session("19:00", "21:00", 5);
+        var results = race(ada, first, ada, second);
+        assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(201, 409);
+        assertThat(code(failure(results))).isEqualTo("DINING_LIMIT");
+        assertThat(mapper.valueToTree(failure(results).body()).path("attendees").get(0).path("reason").asString()).isEqualTo("OVERLAP");
+        assertThat(store.activePlaces(first) + store.activePlaces(second)).isEqualTo(1);
+        assertOneSuccessfulWrite();
+    }
+
+    @Test
+    void simultaneousRetriesReturnOneSavedResponse() throws Exception {
+        UUID session = session("18:00", "20:00", 5);
+        UUID mutation = UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> reserve(start, ada, session, mutation));
+            var two = executor.submit(() -> reserve(start, ada, session, mutation));
+            start.countDown();
+            var first = one.get(30, TimeUnit.SECONDS);
+            var second = two.get(30, TimeUnit.SECONDS);
+            assertThat(first.status()).isEqualTo(201);
+            assertThat(second.status()).isEqualTo(201);
+            assertThat((Object) mapper.valueToTree(first.body())).isEqualTo(mapper.valueToTree(second.body()));
+            assertThat(mapper.writeValueAsString(first.body())).isEqualTo(mapper.writeValueAsString(second.body()));
+            String saved = jdbc.queryForObject("SELECT result_body FROM dining_passenger_receipt WHERE passenger_id=? AND mutation_id=?",
+                    String.class, ada, mutation);
+            assertThat((Object) mapper.valueToTree(first.body())).isEqualTo(mapper.readTree(saved));
+        }
+        assertOneSuccessfulWrite();
+    }
+
+    @Test
+    void databaseGuardsRejectDuplicatePlacesMismatchedSessionsAndHistoryMutations() {
+        UUID first = session("18:00", "20:00", 5);
+        UUID second = session("20:00", "21:00", 5);
+        var saved = transactions.execute(status -> service(ada).create(input(first, ada, UUID.randomUUID())));
+        UUID reservation = UUID.fromString(mapper.valueToTree(saved.body()).path("id").asString());
+        UUID other = jdbc.queryForObject("INSERT INTO dining_reservation(session_id,created_by,manager_id) VALUES (?,?,?) RETURNING id",
+                UUID.class, first, ada, ada);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)",
+                other, first, ada)).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("dining_attendee_active_session_passenger");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)",
+                other, second, ben)).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("dining_attendee_session_consistent");
+        assertThatThrownBy(() -> jdbc.update("UPDATE dining_reservation SET session_id=? WHERE id=?", second, reservation))
+                .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("dining_attendee_session_consistent");
+        for (String sql : List.of("UPDATE dining_reservation_history SET action='CHANGE'", "DELETE FROM dining_reservation_history",
+                "TRUNCATE dining_reservation_history")) {
+            assertThatThrownBy(() -> jdbc.execute(sql)).hasMessageContaining("Dining history is immutable");
+        }
+        jdbc.update("UPDATE dining_reservation_attendee SET status='REMOVED' WHERE reservation_id=?", reservation);
+        jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)", other, first, ada);
+        assertThat(jdbc.queryForList("SELECT added_order FROM dining_reservation_attendee ORDER BY added_order", Long.class))
+                .hasSize(2).isSorted().doesNotHaveDuplicates();
+    }
+
+    private List<Response> race(UUID firstActor, UUID firstSession, UUID secondActor, UUID secondSession) throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var first = executor.submit(() -> reserve(start, firstActor, firstSession, UUID.randomUUID()));
+            var second = executor.submit(() -> reserve(start, secondActor, secondSession, UUID.randomUUID()));
+            start.countDown();
+            return List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+        }
+    }
+
+    private Response reserve(CountDownLatch start, UUID actor, UUID session, UUID mutation) throws InterruptedException {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            return transactions.execute(status -> service(actor).create(input(session, actor, mutation)));
+        } catch (DiningProblem problem) {
+            var response = problem.response(UUID.randomUUID());
+            return new Response(response.status(), response.body());
+        }
+    }
+
+    private DiningReservations service(UUID actor) {
+        // Authentication and eligibility are covered through the HTTP chain in PassengerAuthenticationTests.
+        // These tests isolate the production write transaction and real PostgreSQL locks and constraints.
+        var access = mock(PassengerAccess.class);
+        when(access.currentPassengerId()).thenReturn(Optional.of(actor));
+        var people = List.of(new PassengerAccess.Eligibility(ada, group, voyage, "Ada", "Fictional", true, true),
+                new PassengerAccess.Eligibility(ben, group, voyage, "Ben", "Fictional", true, true));
+        when(access.eligibility(org.mockito.ArgumentMatchers.anyList())).thenAnswer(invocation -> {
+            List<UUID> ids = invocation.getArgument(0);
+            return people.stream().filter(person -> ids.contains(person.passengerId())).toList();
+        });
+        return new DiningReservations(jdbc, store, access, mapper);
+    }
+
+    private UUID session(String start, String end, int seats) {
+        UUID restaurant = jdbc.queryForObject("INSERT INTO restaurant(name) VALUES (?) RETURNING id", UUID.class, "Fictional " + UUID.randomUUID());
+        return jdbc.queryForObject("""
+                INSERT INTO dining_session(restaurant_id,voyage_id,session_date,local_start,local_end,timezone,meal_period,seats,admission_type)
+                VALUES (?,?,?,?::time,?::time,'Asia/Kuala_Lumpur','DINNER',?,'RESERVATION_ONLY') RETURNING id
+                """, UUID.class, restaurant, voyage, day, start, end, seats);
+    }
+
+    private UUID passenger(String name) {
+        return jdbc.queryForObject("SELECT id FROM passenger_passenger WHERE given_name=?", UUID.class, name);
+    }
+
+    private String input(UUID session, UUID actor, UUID mutation) {
+        return mapper.writeValueAsString(Map.of("mutationId", mutation, "sessionId", session, "attendeeIds", List.of(actor)));
+    }
+
+    private static Response failure(List<Response> results) {
+        return results.stream().filter(result -> result.status() == 409).findFirst().orElseThrow();
+    }
+
+    private String code(Response response) {
+        return mapper.valueToTree(response.body()).path("code").asString();
+    }
+
+    private void assertOneSuccessfulWrite() {
+        for (String table : List.of("dining_reservation", "dining_reservation_attendee", "dining_reservation_history", "dining_passenger_receipt")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class)).as(table).isEqualTo(1);
+        }
+    }
+}
