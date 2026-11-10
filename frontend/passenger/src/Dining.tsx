@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { Icon } from './icons';
 import { PassengerApiError, passengerApi } from './passengerApi';
-import type { DiningSession, DiningWindow, Reservation } from './passengerApi';
+import type { DiningSession, DiningWindow, GroupMember, Reservation } from './passengerApi';
 import { admissionName, dayButton, dayName, localDateTime, localMoment, mealName, mealWord, nameList, seatsText, usedShare } from './diningFormat';
 import { PeopleSheet, ReservedResult } from './Reserve';
 import type { Choice } from './Reserve';
@@ -47,6 +47,8 @@ export function DiningPage({ heading, onSignedOut, me, onPlans }: Props) {
   const [selected, setSelected] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [reserving, setReserving] = useState<DiningSession | null>(null);
+  // R-04: the people the viewer can choose. Loaded when the viewer first opens Reserve. 'failed' falls back to the viewer only.
+  const [group, setGroup] = useState<GroupMember[] | 'failed' | null>(null);
 
   // Loads the window on open and after "Try again". State changes only in the request callbacks.
   useEffect(() => {
@@ -68,10 +70,21 @@ export function DiningPage({ heading, onSignedOut, me, onPlans }: Props) {
   const viewer = data?.viewer;
   const canReserve = Boolean(viewer?.adult && viewer.eligible);
   const reload = () => setAttempt(value => value + 1);
-  const people = (session: DiningSession): Choice[] => viewer && me ? [{
-    passengerId: viewer.passengerId, givenName: me.givenName, surname: me.surname, minor: false, viewer: true,
-    unavailable: session.ownConflict ? conflictLine(session, data!.today)!.replace(/^You already have/u, 'You have') : undefined,
-  }] : [];
+  const people = (session: DiningSession): Choice[] => {
+    if (!viewer || !me) return [];
+    const own = session.ownConflict ? conflictLine(session, data!.today)!.replace(/^You already have/u, 'You have') : undefined;
+    const self: Choice = { passengerId: viewer.passengerId, givenName: me.givenName, surname: me.surname, minor: false, viewer: true, unavailable: own };
+    if (!Array.isArray(group)) return [self];
+    return group.map(member => member.passengerId === viewer.passengerId ? { ...self, ...member, unavailable: own } : member);
+  };
+  function openReserve(session: DiningSession) {
+    setReserving(session);
+    if (Array.isArray(group)) return;
+    passengerApi<{ items: GroupMember[] }>('/dining/group').then(body => setGroup(body?.items ?? 'failed'), (error: unknown) => {
+      if (error instanceof PassengerApiError && error.status === 401) onSignedOut();
+      else setGroup('failed');
+    });
+  }
   return <main className="page">
     <h1 ref={heading} tabIndex={-1} className="sr-only">Dining</h1>
     {data && data.dates.length > 1 && <div className={`days${data.dates.length === 2 ? ' two' : ''}`} role="group" aria-label="Day">
@@ -97,9 +110,12 @@ export function DiningPage({ heading, onSignedOut, me, onPlans }: Props) {
             <div className="vhead"><h2 id={`venue-${group.id}`}>{group.name}</h2>
               <span className="price-tag">{group.priceType === 'PAID' ? 'Paid' : 'Complimentary'}</span></div>
             {group.sessions.map(session => <SessionRow key={session.id} session={session} today={data.today}
-              canReserve={canReserve && Boolean(me)} onReserve={() => setReserving(session)} />)}
+              canReserve={canReserve && Boolean(me)} onReserve={() => openReserve(session)} />)}
           </section>)}
-    {reserving && viewer && <PeopleSheet title={`Reserve ${mealWord(reserving.mealPeriod)}`} session={reserving} people={people(reserving)}
+    {reserving && viewer && group === null && <div className="overlay"><div className="scrim" aria-hidden="true" />
+      <p role="status" className="sr-only">Loading your booking group…</p></div>}
+    {reserving && viewer && group !== null && <PeopleSheet title={`Reserve ${mealWord(reserving.mealPeriod)}`} session={reserving} people={people(reserving)}
+      hint={group === 'failed' ? 'Your booking group could not load. You can reserve for yourself.' : group.length > 1 ? 'Choose from your booking group.' : undefined}
       me={viewer.passengerId} submitLabel={count => `Reserve ${seatsText(count)}`} pendingLabel="Reserving…"
       send={(attendeeIds, mutationId) => passengerApi<Reservation>('/dining/reservations', 'POST', { mutationId, sessionId: reserving.id, attendeeIds })}
       result={reservation => <ReservedResult reservation={reservation} me={viewer.passengerId} onPlans={onPlans} />}

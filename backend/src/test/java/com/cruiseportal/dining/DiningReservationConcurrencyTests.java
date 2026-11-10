@@ -121,6 +121,45 @@ class DiningReservationConcurrencyTests {
     }
 
     @Test
+    void overlappingGroupRequestsWithReversedAttendeeOrderCannotDeadlockOrReserveTwice() throws Exception {
+        UUID firstSession = session("18:00", "20:00", 5);
+        UUID secondSession = session("19:00", "21:00", 5);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> reserve(start, ada, firstSession, UUID.randomUUID(), List.of(ada, ben)));
+            var two = executor.submit(() -> reserve(start, ben, secondSession, UUID.randomUUID(), List.of(ben, ada)));
+            start.countDown();
+            var results = List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+            assertThat(results).extracting(Response::status).containsExactlyInAnyOrder(201, 409);
+            assertThat(code(failure(results))).isEqualTo("DINING_LIMIT");
+            assertThat(mapper.valueToTree(failure(results).body()).path("attendees").size()).isEqualTo(2);
+        }
+        assertThat(store.activePlaces(firstSession) + store.activePlaces(secondSession)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void simultaneousRetriesForANonAttendingManagerReturnOneSavedReservation() throws Exception {
+        UUID session = session("18:00", "20:00", 5);
+        UUID mutation = UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> reserve(start, ada, session, mutation, List.of(ben)));
+            var two = executor.submit(() -> reserve(start, ada, session, mutation, List.of(ben)));
+            start.countDown();
+            var first = one.get(30, TimeUnit.SECONDS);
+            var second = two.get(30, TimeUnit.SECONDS);
+            assertThat(first.status()).isEqualTo(201);
+            assertThat(second.status()).isEqualTo(201);
+            assertThat((Object) mapper.valueToTree(first.body())).isEqualTo(mapper.valueToTree(second.body()));
+            assertThat(mapper.valueToTree(first.body()).path("viewer").path("attendee").asBoolean()).isFalse();
+        }
+        assertOneSuccessfulWrite();
+    }
+
+    @Test
     void databaseGuardsRejectDuplicatePlacesMismatchedSessionsAndHistoryMutations() {
         UUID first = session("18:00", "20:00", 5);
         UUID second = session("20:00", "21:00", 5);
@@ -157,9 +196,14 @@ class DiningReservationConcurrencyTests {
     }
 
     private Response reserve(CountDownLatch start, UUID actor, UUID session, UUID mutation) throws InterruptedException {
+        return reserve(start, actor, session, mutation, List.of(actor));
+    }
+
+    private Response reserve(CountDownLatch start, UUID actor, UUID session, UUID mutation, List<UUID> attendees) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            return transactions.execute(status -> service(actor).create(input(session, actor, mutation)));
+            return transactions.execute(status -> service(actor).create(mapper.writeValueAsString(
+                    Map.of("mutationId", mutation, "sessionId", session, "attendeeIds", attendees))));
         } catch (DiningProblem problem) {
             var response = problem.response(UUID.randomUUID());
             return new Response(response.status(), response.body());

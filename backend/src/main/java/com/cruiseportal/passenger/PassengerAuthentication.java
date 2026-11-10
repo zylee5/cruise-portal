@@ -4,6 +4,8 @@ import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.voyage.api.VoyageDirectory;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,14 +78,24 @@ class PassengerAuthentication implements PassengerAccess {
         return passengerIds.stream().distinct().flatMap(id -> jdbc.query("""
                 SELECT p.*,g.voyage_id FROM passenger_passenger p
                 JOIN passenger_booking_group g ON g.id=p.booking_group_id WHERE p.id=?
-                """, (rs, row) -> {
-                    UUID voyageId = rs.getObject("voyage_id", UUID.class);
-                    var voyage = voyages.find(voyageId).orElseThrow();
-                    boolean adult = Period.between(rs.getObject("birth_date", LocalDate.class), voyage.startDate()).getYears() >= 18;
-                    return new Eligibility(id, rs.getObject("booking_group_id", UUID.class), voyageId,
-                            rs.getString("given_name"), rs.getString("surname"), adult,
-                            rs.getBoolean("participation_active") && "ACTIVE".equals(voyage.status()));
-                }, id).stream()).toList();
+                """, (rs, row) -> eligibility(rs), id).stream()).toList();
+    }
+
+    @Override
+    public List<GroupMember> groupMembers(UUID bookingGroupId) {
+        return jdbc.query("""
+                SELECT p.*,g.voyage_id FROM passenger_passenger p
+                JOIN passenger_booking_group g ON g.id=p.booking_group_id WHERE g.id=?
+                """, (rs, row) -> new GroupMember(eligibility(rs), rs.getBoolean("onboard")), bookingGroupId);
+    }
+
+    private Eligibility eligibility(ResultSet rs) throws SQLException {
+        UUID voyageId = rs.getObject("voyage_id", UUID.class);
+        var voyage = voyages.find(voyageId).orElseThrow();
+        boolean adult = Period.between(rs.getObject("birth_date", LocalDate.class), voyage.startDate()).getYears() >= 18;
+        return new Eligibility(rs.getObject("id", UUID.class), rs.getObject("booking_group_id", UUID.class), voyageId,
+                rs.getString("given_name"), rs.getString("surname"), adult,
+                rs.getBoolean("participation_active") && "ACTIVE".equals(voyage.status()));
     }
 
     Optional<SignedIn> eligiblePassenger(UUID passengerId) {

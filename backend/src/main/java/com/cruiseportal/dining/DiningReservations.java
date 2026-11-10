@@ -57,8 +57,8 @@ class DiningReservations {
         UUID mutation = request.uuid("mutationId");
         UUID actorId = passengers.currentPassengerId().orElseThrow();
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
-        // R-03 accepts only the actor. All active-place writes must use this lock namespace and order.
-        lockPassengers(List.of(actorId));
+        // Serialize receipts even when the manager does not attend or a retry changes the attendee list.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "dining-receipt:" + actorId + ":" + mutation);
         byte[] digest = jdbc.queryForObject("SELECT sha256(convert_to((?::jsonb)::text,'UTF8'))", byte[].class, json);
         var receipt = jdbc.query("""
                 SELECT operation,payload_digest,result_status,result_body FROM dining_passenger_receipt
@@ -73,15 +73,36 @@ class DiningReservations {
         }
         UUID sessionId = request.uuid("sessionId");
         var ids = body.path("attendeeIds");
-        DiningProblem.require(ids.isArray() && ids.size() == 1 && ids.get(0).isString(), "attendeeIds");
-        UUID attendee = DiningRequest.uuid(ids.get(0).asString(), "attendeeIds");
-        DiningProblem.require(attendee.equals(actorId), "attendeeIds");
+        DiningProblem.require(ids.isArray() && ids.size() >= 1 && ids.size() <= 20, "attendeeIds");
+        var attendees = new ArrayList<UUID>();
+        for (var id : ids) {
+            DiningProblem.require(id.isString(), "attendeeIds");
+            UUID attendee = DiningRequest.uuid(id.asString(), "attendeeIds");
+            DiningProblem.require(!attendees.contains(attendee), "attendeeIds");
+            attendees.add(attendee);
+        }
+        // All active-place writes must use this lock namespace and ascending order before the session lock.
+        lockPassengers(attendees);
         if (!actor.adult()) {
             throw new DiningProblem(403, "ADULT_REQUIRED", "An adult must create the reservation.");
         }
         if (!actor.eligible()) {
             throw new DiningProblem(409, "ATTENDEE_NOT_ELIGIBLE", "The attendee is no longer eligible.")
                     .details(Map.of("attendees", List.of(Map.of("passengerId", actorId, "reason", "NOT_ELIGIBLE"))));
+        }
+        var people = people(attendees);
+        var ineligible = new ArrayList<Map<String, Object>>();
+        for (UUID attendee : attendees) {
+            var person = people.get(attendee);
+            if (person == null || !actor.bookingGroupId().equals(person.bookingGroupId())) {
+                ineligible.add(Map.of("passengerId", attendee, "reason", "NOT_IN_GROUP"));
+            } else if (!person.eligible()) {
+                ineligible.add(Map.of("passengerId", attendee, "reason", "NOT_ELIGIBLE"));
+            }
+        }
+        if (!ineligible.isEmpty()) {
+            throw new DiningProblem(409, "ATTENDEE_NOT_ELIGIBLE", "Some attendees are not eligible.")
+                    .details(Map.of("attendees", ineligible));
         }
         var session = store.lockSession(sessionId).filter(value -> value.voyageId().equals(actor.voyageId()))
                 .orElseThrow(() -> missing("SESSION_NOT_FOUND"));
@@ -94,27 +115,29 @@ class DiningReservations {
             details.put("bookingClosesLocal", view.bookingClosesLocal());
             throw new DiningProblem(409, "BOOKING_NOT_OPEN", "Booking is not open for this session.").details(details);
         }
-        var conflict = limit(actorId, session);
-        if (conflict != null) {
-            throw diningLimit(conflict);
+        var conflicts = attendees.stream().map(attendee -> limit(attendee, session)).filter(java.util.Objects::nonNull).toList();
+        if (!conflicts.isEmpty()) {
+            throw diningLimit(conflicts);
         }
-        if (view.seatsLeft() < 1) {
+        if (view.seatsLeft() < attendees.size()) {
             throw new DiningProblem(409, "NOT_ENOUGH_SEATS", "There are not enough seats.")
                     .details(Map.of("seatsLeft", view.seatsLeft()));
         }
         UUID reservation = jdbc.queryForObject("""
                 INSERT INTO dining_reservation(session_id,created_by,manager_id) VALUES (?,?,?) RETURNING id
                 """, UUID.class, sessionId, actorId, actorId);
-        try {
-            jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)",
-                    reservation, sessionId, actorId);
-        } catch (DataIntegrityViolationException failure) {
-            if (failure.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())
-                    && sql.getMessage().contains("dining_attendee_active_session_passenger")) {
-                throw diningLimit(new Limit(actorId, "ALREADY_IN_SESSION", new Conflict(view.restaurantName(),
-                        view.mealPeriod(), view.localStart(), view.sessionDate())));
+        for (UUID attendee : attendees) {
+            try {
+                jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)",
+                        reservation, sessionId, attendee);
+            } catch (DataIntegrityViolationException failure) {
+                if (failure.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())
+                        && sql.getMessage().contains("dining_attendee_active_session_passenger")) {
+                    throw diningLimit(List.of(new Limit(attendee, "ALREADY_IN_SESSION", new Conflict(view.restaurantName(),
+                            view.mealPeriod(), view.localStart(), view.sessionDate()))));
+                }
+                throw failure;
             }
-            throw failure;
         }
         jdbc.update("""
                 INSERT INTO dining_reservation_history(reservation_id,revision,action,actor_passenger_id,snapshot)
@@ -238,9 +261,9 @@ class DiningReservations {
         return null;
     }
 
-    private static DiningProblem diningLimit(Limit limit) {
-        return new DiningProblem(409, "DINING_LIMIT", "The attendee already holds a conflicting dining place.")
-                .details(Map.of("attendees", List.of(limit)));
+    private static DiningProblem diningLimit(List<Limit> limits) {
+        return new DiningProblem(409, "DINING_LIMIT", "Some attendees already hold conflicting dining places.")
+                .details(Map.of("attendees", limits));
     }
 
     private static DiningProblem missing(String code) {

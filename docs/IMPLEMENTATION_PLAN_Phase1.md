@@ -255,10 +255,11 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-04 — Create a group dining reservation
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-04.md).
 - **Result:** An eligible adult can reserve places for eligible passengers in the same booking group.
 - **Acceptance checks:** The backend checks each selected passenger. One reservation has individual attendee records. The system saves the original creator and current manager. Duplicate places, dining-limit failures, and over-capacity requests fail safely. A failure for one attendee rejects the complete request. A passenger from another booking group cannot be added.
 - **Dependencies:** R-03 and the approved adult eligibility decision.
+- **Decision gate:** The [R-04 contract](contracts/R-04-group-dining-reservation.md) is approved (10 November 2026).
 - **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.2, 8.4; TDD 3.2, 4.1, 5.
 

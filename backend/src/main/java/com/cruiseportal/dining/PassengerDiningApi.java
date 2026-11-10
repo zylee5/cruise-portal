@@ -5,7 +5,9 @@ import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import com.cruiseportal.voyage.api.VoyageDirectory;
 import java.sql.Timestamp;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PassengerDiningApi implements PassengerRouteHandler {
     record Viewer(UUID passengerId, boolean adult, boolean eligible) {}
     record Window(String timezone, String today, List<String> dates, List<DiningSession.PassengerView> items, Viewer viewer) {}
+    record GroupMember(UUID passengerId, String givenName, String surname, boolean minor, boolean onboard, boolean viewer) {}
 
     private final PassengerAccess passengers;
     private final VoyageDirectory voyages;
@@ -54,11 +57,28 @@ class PassengerDiningApi implements PassengerRouteHandler {
             if ("GET".equals(method) && "/dining/sessions".equals(path)) {
                 return sessions();
             }
+            if ("GET".equals(method) && "/dining/group".equals(path)) {
+                return group();
+            }
             throw new IllegalArgumentException("Unknown passenger dining route");
         } catch (DiningProblem problem) {
             var error = problem.response(requestId);
             return new Response(error.status(), error.body());
         }
+    }
+
+    private Response group() {
+        UUID actorId = passengers.currentPassengerId().orElseThrow();
+        var actor = passengers.eligibility(List.of(actorId)).getFirst();
+        if (!actor.adult()) {
+            throw new DiningProblem(403, "ADULT_REQUIRED", "An adult must read the booking group.");
+        }
+        var items = passengers.groupMembers(actor.bookingGroupId()).stream().filter(member -> member.person().eligible())
+                .map(member -> new GroupMember(member.person().passengerId(), member.person().givenName(), member.person().surname(),
+                        !member.person().adult(), member.onboard(), actorId.equals(member.person().passengerId())))
+                .sorted(Comparator.comparing(GroupMember::viewer).reversed()
+                        .thenComparing(GroupMember::givenName).thenComparing(GroupMember::surname)).toList();
+        return new Response(200, Map.of("items", items));
     }
 
     private Response sessions() {
