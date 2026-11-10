@@ -8,5 +8,9 @@ public interface PassengerRouteHandler {
 
     String prefix();
 
+    default boolean supports(String path) {
+        return path.startsWith(prefix() + "/");
+    }
+
     Response handle(String method, String path, String body, UUID requestId);
 }

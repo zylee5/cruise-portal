@@ -714,3 +714,6 @@ legend + .custom-toggle { margin-top: .25rem; }
   .date-choice, .source-option, .rule-note, .review-scroll { border: 1px solid CanvasText; }
   .new-label { border: 1px solid CanvasText; }
 }
+
+/* R-07: the read-only Reservations link under the session time. It sits above the full-row edit link. */
+.row-sub-link { position: relative; z-index: 2; display: inline-block; margin-top: 4px; font-size: .8125rem; font-weight: 700; color: var(--deep-channel); text-underline-offset: .2em; }

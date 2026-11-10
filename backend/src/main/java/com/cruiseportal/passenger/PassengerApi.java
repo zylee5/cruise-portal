@@ -38,6 +38,8 @@ class PassengerApi extends OncePerRequestFilter {
         SESSION("GET", "/auth/session", "Get the given name of the signed-in passenger", "200"),
         LOGOUT("POST", "/auth/logout", "End the current passenger session", "204"),
         VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200"),
+        ITINERARY("GET", "/me/itinerary", "Read the passenger itinerary for all voyage dates", "200"),
+        MANAGED_RESERVATIONS("GET", "/me/managed-reservations", "Read active dining reservations managed by the passenger", "200"),
         DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200"),
         DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200"),
         DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201"),
@@ -212,7 +214,7 @@ class PassengerApi extends OncePerRequestFilter {
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
             case DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER,
-                    DINING_ADD, DINING_REMOVE, DINING_CANCEL -> moduleRoute(state);
+                    DINING_ADD, DINING_REMOVE, DINING_CANCEL, ITINERARY, MANAGED_RESERVATIONS -> moduleRoute(state);
         };
     }
 
@@ -220,7 +222,7 @@ class PassengerApi extends OncePerRequestFilter {
         if (state.passenger == null) {
             return authenticationRequired(state.id, null);
         }
-        var handler = handlers.stream().filter(candidate -> state.route.path.startsWith(candidate.prefix() + "/"))
+        var handler = handlers.stream().filter(candidate -> candidate.supports(state.path))
                 .findFirst().orElseThrow(() -> new IllegalStateException("Passenger route handler is unavailable"));
         var result = handler.handle(state.route.method, state.path, state.body, state.id);
         sessions.renew(state.session);

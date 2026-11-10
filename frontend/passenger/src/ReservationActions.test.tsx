@@ -161,7 +161,7 @@ describe('R-06 change or cancel', () => {
     const dialog = screen.getByRole('alertdialog', { name: 'Cancel this reservation?' });
     expect(dialog).toHaveTextContent('All 3 seats are released: you, Faye and Gus. You cannot undo this.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel reservation' }));
-    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith('Reservation cancelled.'));
+    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith('Reservation cancelled.', 'managed'));
   });
 
   it('adds people from the group with the people on the reservation locked', async () => {

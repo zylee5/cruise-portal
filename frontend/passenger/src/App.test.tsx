@@ -22,7 +22,12 @@ const dining: Reply = { status: 200, body: { timezone: 'Asia/Kuala_Lumpur', toda
 function server(routes: Record<string, Reply[]>) {
   const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
     const key = `${options.method ?? 'GET'} ${url.replace('/api/v1/passenger', '')}`;
-    const queue = routes[key] ?? (key === 'GET /dining/sessions' ? [dining] : undefined);
+    const defaults: Record<string, Reply[]> = {
+      'GET /dining/sessions': [dining],
+      'GET /me/itinerary': [{ status: 200, body: { today: '2026-11-04', viewer: { passengerId: 'p-ada', adult: true }, items: [] } }],
+      'GET /me/managed-reservations': [{ status: 200, body: { items: [] } }],
+    };
+    const queue = routes[key] ?? defaults[key];
     if (!queue) throw new Error(`Unexpected request: ${key}`);
     const reply = queue.length > 1 ? queue.shift()! : queue[0];
     if (reply instanceof Error) throw reply;
@@ -85,16 +90,16 @@ describe('sign in', () => {
     expect(field).toHaveValue(reference);
   });
 
-  it('signs in with CSRF, lands on Dining, and opens the voyage summary from the avatar', async () => {
+  it('signs in with CSRF, lands on My plans, and opens the voyage summary from the avatar', async () => {
     const fetch = server({
       'GET /auth/session': [signedOut], 'GET /auth/csrf': [csrf],
       'POST /auth/login': [{ status: 200, body: { givenName: 'Ada' } }], 'GET /me/voyage': [{ status: 200, body: ada }],
     });
     render(<App />);
     await fillAndSubmit();
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Dining' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'My itinerary' });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(window.location.hash).toBe('#/dining');
+    expect(window.location.hash).toBe('#/plans');
     expect(calls(fetch, '/auth/login')[0][1]).toMatchObject({
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'test-csrf' },
@@ -174,7 +179,7 @@ describe('sign in', () => {
     });
     render(<App />);
     await fillAndSubmit();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dining' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'My itinerary' })).toBeInTheDocument();
     expect(calls(fetch, '/auth/login')).toHaveLength(1);
   });
 
@@ -186,7 +191,7 @@ describe('sign in', () => {
     });
     render(<App />);
     await fillAndSubmit();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dining' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'My itinerary' })).toBeInTheDocument();
   });
 
   it('sends one request only while a sign-in is pending', async () => {

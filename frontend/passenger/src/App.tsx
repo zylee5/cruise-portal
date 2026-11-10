@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiningPage } from './Dining';
+import { PlansPage } from './Plans';
 import { ReservationPage } from './Reservation';
 import { Deadlines, ReservationActions, RowAction } from './ReservationActions';
 import { HorizonArt } from './HorizonArt';
@@ -9,10 +10,12 @@ import type { VoyageSummary } from './passengerApi';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
 
 type View = 'checking' | 'signed-out' | 'signed-in';
-type Route = 'dining' | 'voyage' | 'reservation';
+type Route = 'dining' | 'voyage' | 'reservation' | 'plans' | 'managed';
 
 /** The signed-in page comes from the URL hash, so the browser Back button works. */
-const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : hash.startsWith('#/reservations/') ? 'reservation' : 'dining';
+const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : hash.startsWith('#/reservations/') ? 'reservation'
+  : hash === '#/plans/managed' ? 'managed' : hash === '#/plans' ? 'plans' : 'dining';
+const listHash: Partial<Record<Route, string>> = { dining: '#/dining', plans: '#/plans', managed: '#/plans/managed' };
 const reservationId = () => decodeURIComponent(window.location.hash.slice('#/reservations/'.length));
 type Focus = 'sign-in' | 'summary' | 'feedback' | 'errors' | null;
 
@@ -29,6 +32,8 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => routeOf(window.location.hash));
   // A message for the next page, for example after the viewer loses access to a reservation (R-05, R-06).
   const [flash, setFlash] = useState('');
+  // The list page that the viewer came from, for Back on the reservation and voyage pages (R-07).
+  const [lastList, setLastList] = useState(() => listHash[routeOf(window.location.hash)] ?? '#/plans');
   const [givenName, setGivenName] = useState('');
   const [voyage, setVoyage] = useState<VoyageSummary | null>(null);
   const [voyageError, setVoyageError] = useState('');
@@ -55,8 +60,10 @@ export function App() {
     const follow = () => {
       const next = routeOf(window.location.hash);
       setRoute(next);
-      // The message belongs to the Dining page that follows it. Other pages clear it.
-      if (next !== 'dining') setFlash('');
+      const list = listHash[next];
+      if (list) setLastList(list);
+      // The message belongs to the list page that follows it. Other pages clear it.
+      else setFlash('');
       setFocus('summary');
     };
     window.addEventListener('hashchange', follow);
@@ -72,12 +79,13 @@ export function App() {
     setNotice(withNotice ? sessionEnded : '');
     setFocus('sign-in');
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    setRoute('dining');
+    setRoute('plans');
+    setLastList('#/plans');
   }, []);
 
   const signedOut = useCallback(() => endSession(true), [endSession]);
-  /** The viewer can no longer read or change the reservation: go to Dining with the message (R-05, R-06). */
-  const leaveReservation = (text: string) => { setFlash(text); window.location.hash = '#/dining'; };
+  /** The viewer can no longer read or change the reservation: go back to the list with the message (R-05, R-06, R-07 Decision 5). */
+  const leaveReservation = (text: string, to?: 'managed') => { setFlash(text); window.location.hash = to ? '#/plans/managed' : lastList; };
 
   const loadVoyage = useCallback(async () => {
     setVoyageError('');
@@ -96,9 +104,10 @@ export function App() {
   const enter = useCallback((name: string) => {
     setGivenName(name);
     setView('signed-in');
-    // Sign-in lands on Dining (R-02 contract, Decision 6).
-    window.history.replaceState(null, '', '#/dining');
-    setRoute('dining');
+    // Sign-in lands on My plans, Itinerary (R-07 contract, Decision 5).
+    window.history.replaceState(null, '', '#/plans');
+    setRoute('plans');
+    setLastList('#/plans');
     setFocus('summary');
     void loadVoyage();
   }, [loadVoyage]);
@@ -198,9 +207,13 @@ export function App() {
               {voyage ? initials(voyage.givenName, voyage.surname) : initials(givenName, '')}</a>
           </div>
         </div>
+        {(route === 'plans' || route === 'managed' || route === 'dining') && <nav className="modes" aria-label="Portal">
+          <a href="#/plans" aria-current={route === 'dining' ? undefined : 'page'}>My plans</a>
+          <a href="#/dining" aria-current={route === 'dining' ? 'page' : undefined}>What's on</a>
+        </nav>}
       </header>
       {route === 'voyage' ? <main className="page">
-        <div className="back"><a className="iconbtn" href="#/dining" aria-label="Back to Dining"><Icon name="back" /></a>
+        <div className="back"><a className="iconbtn" href={lastList} aria-label="Back"><Icon name="back" /></a>
           <h1 ref={summaryHeading} tabIndex={-1}>Your voyage</h1></div>
         {voyage ? <VoyageCard voyage={voyage} />
           : voyageError ? <section className="card load-error">
@@ -212,11 +225,14 @@ export function App() {
           {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
       </main> : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
-        onSignedOut={signedOut} backHref="#/dining" deadlines={reservation => <Deadlines reservation={reservation} />}
+        onSignedOut={signedOut} backHref={lastList} deadlines={reservation => <Deadlines reservation={reservation} />}
         rowAction={(reservation, person, update) => <RowAction reservation={reservation} person={person} update={update} onGone={leaveReservation} />}
-        actions={(reservation, update) => <ReservationActions reservation={reservation} update={update} onGone={leaveReservation} />} /> : <>
+        actions={(reservation, update) => <ReservationActions reservation={reservation} update={update} onGone={leaveReservation} />} />
+        : route === 'plans' || route === 'managed' ? <PlansPage key={route} tab={route === 'managed' ? 'managed' : 'itinerary'} heading={summaryHeading}
+          onSignedOut={signedOut} flash={flash} voyage={voyage} /> : <>
         <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
-        <DiningPage heading={summaryHeading} onSignedOut={signedOut} flash={flash} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
+        <DiningPage heading={summaryHeading} onSignedOut={signedOut} flash={flash}
+          onPlans={() => { window.location.hash = '#/plans'; }} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
       </>}
     </div>;
   }

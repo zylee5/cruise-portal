@@ -5,6 +5,7 @@ import { admissionInfo, admissionLabel, admissionTypes, datesBetween, formatRang
   hasCustomBooking, bookingSummary, mealLabel, priceLabel, restaurantNameError, schedulable, seatsError, sessionStatus, shipToday,
   statusLabel, utcOffset, voyageStatusLabel } from './diningModel';
 import type { AdmissionType, Restaurant, Session, Voyage } from './diningModel';
+import { SessionReservations } from './SessionReservations';
 import { DiningFeedback, LockIcon, errorMessage, isCode, isDenied, readDiningRoute, restaurantHash } from './diningShared';
 import type { DiningRoute, Feedback, Navigate, Notice } from './diningShared';
 import { SessionForm } from './SessionForm';
@@ -42,6 +43,7 @@ export function Restaurants({ permissions, onAuthenticationRequired }: { permiss
     : route.view === 'edit' ? <RestaurantForm key={key} {...common} listName={listName} restaurantId={route.restaurantId} />
     : route.view === 'restaurant' ? <RestaurantPage key={key} {...common} listName={listName} route={route} canEdit={canManageRestaurants} notice={notice} />
     : route.view === 'copy' ? <CopyDay key={key} {...common} listName={listName} route={route} />
+    : route.view === 'reservations' ? <SessionReservations key={key} listName={listName} route={route} onAuthenticationRequired={onAuthenticationRequired} />
     : <SessionForm key={key} {...common} listName={listName} route={route} />;
 }
 
@@ -389,13 +391,16 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
         <p>{schedulable(voyage) ? `Passengers cannot dine at ${restaurant.name} on the ${voyage.name} until sessions are added.`
           : `${restaurant.name} had no sessions on the ${voyage.name}.`}</p></div>
         : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate}
+          reservationsAccess={Boolean(restaurant?.reservationsAccess)}
           added={notice?.added ?? []} onCopy={() => navigate(`#/restaurants/${restaurantId}/copy?${new URLSearchParams({ voyage: voyage.id, date })}`)} />}
     </>}
   </section>;
 }
 
-function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy }: {
+function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy, reservationsAccess = false }: {
   voyage: Voyage; date: string; today: string; sessions: Session[]; restaurantId: string; busy: boolean; onSelect: (date: string) => void;
+  /** R-07: show the read-only Reservations link on each row. */
+  reservationsAccess?: boolean;
   added: string[]; onCopy: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
@@ -471,6 +476,8 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect,
                   aria-label={`${mealLabel(session.mealPeriod)}, ${time}`}>{mealLabel(session.mealPeriod)}</a> : mealLabel(session.mealPeriod)}
                   {isNew && <span className="new-label">New</span>}</span>
                 <span className="session-time">{time}</span>
+                {reservationsAccess && status !== 'ended' && <a className="row-sub-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}/reservations?voyage=${voyage.id}`}
+                  aria-label={`Reservations, ${mealLabel(session.mealPeriod)}, ${time}`}>Reservations</a>}
               </th>
               <td className="cap"><span className="cap-num">{session.seats}</span><span className="cap-unit"> seats</span></td>
               <td className="access">{admissionLabel(session.admissionType)}

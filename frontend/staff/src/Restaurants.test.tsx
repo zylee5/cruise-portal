@@ -333,3 +333,32 @@ it('says that passengers cannot book before the voyage starts (Amendment 3)', as
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: addDays(tomorrow, 2) } });
   expect(screen.queryByText(note)).not.toBeInTheDocument();
 });
+
+it('R-07: links each session to its read-only reservations when the staff member has reservation access', async () => {
+  serve(path => path === '/dining/restaurants' ? { items: [{ ...coral, reservationsAccess: true }, harbor] }
+    : path === `/dining/sessions/${dinner.id}/reservations` ? { session: dinner, activePlaces: 3, seatsLeft: 247, items: [{
+      id: 'res-1', createdBy: { givenName: 'Ada', surname: 'Fictional' }, manager: { givenName: 'Faye', surname: 'Fictional' }, seats: 3,
+      attendees: [{ givenName: 'Ada', surname: 'Fictional', minor: false }, { givenName: 'Faye', surname: 'Fictional', minor: false },
+        { givenName: 'Gus', surname: 'Fictional', minor: true }] }] }
+      : base()(path, 'GET'));
+  show(`#/restaurants/${coral.id}?voyage=${voyage.id}&date=${tomorrow}`);
+  const link = await screen.findByRole('link', { name: 'Reservations, Dinner, 18:00–19:45' });
+  expect(link).toHaveAttribute('href', `#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
+  cleanup();
+  show(`#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Dinner, 18:00–19:45' })).toBeInTheDocument();
+  const row = screen.getByRole('row', { name: /Faye Fictional/u });
+  expect(row).toHaveTextContent('Ada Fictional, Faye Fictional, Gus Fictional (minor)');
+  expect(row).toHaveTextContent('Ada Fictional');
+  expect(screen.getByText('247 of 250')).toBeInTheDocument();
+});
+
+it('R-07: hides the reservations link without access and explains a denied page', async () => {
+  serve(path => path === `/dining/sessions/${dinner.id}/reservations` ? new api.StaffApiError('ACCESS_DENIED', 'No access.', 403) : base()(path, 'GET'));
+  show(`#/restaurants/${coral.id}?voyage=${voyage.id}&date=${tomorrow}`);
+  await screen.findByRole('link', { name: 'Dinner, 18:00–19:45' });
+  expect(screen.queryByRole('link', { name: /^Reservations/u })).not.toBeInTheDocument();
+  cleanup();
+  show(`#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
+  expect(await screen.findByText(/You need a restaurant role with reservation access/u)).toBeInTheDocument();
+});
