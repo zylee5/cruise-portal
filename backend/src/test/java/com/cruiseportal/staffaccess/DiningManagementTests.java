@@ -70,7 +70,8 @@ class DiningManagementTests extends StaffManagementTestSupport {
         assertThat(visible.size()).isEqualTo(1);
         assertThat(visible.get(0).path("id").asString()).isEqualTo(restaurant);
         assertThat(visible.get(0).propertyNames()).containsExactlyInAnyOrder("id", "name", "priceType", "defaultAdmissionType",
-                "defaultSeats", "revision", "reservationsAccess");
+                "defaultSeats", "revision", "sessionsManage", "reservationsAccess");
+        assertThat(visible.get(0).path("sessionsManage").asBoolean()).isTrue();
         assertThat(visible.get(0).path("reservationsAccess").asBoolean()).isFalse();
 
         withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
@@ -473,6 +474,77 @@ class DiningManagementTests extends StaffManagementTestSupport {
     }
 
     @Test
+    void reservationOnlyStaffCanReadTheirRestaurantButCannotWriteSessions() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String cookie = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        String otherRestaurant = restaurant();
+        var reservationRole = role(admin, "dining.reservations.access");
+        assertThat(read("/dining/restaurants", cookie).body().path("items")).isEmpty();
+        assertThat(read("/dining/voyages", cookie).status()).isEqualTo(403);
+        assertThat(assign(admin, staff, restaurant, reservationRole.path("id").asString(), 0).status()).isEqualTo(200);
+        var visible = read("/dining/restaurants", cookie).body().path("items");
+        assertThat(visible).hasSize(1);
+        assertThat(visible.get(0).path("id").asString()).isEqualTo(restaurant);
+        assertThat(visible.get(0).path("sessionsManage").asBoolean()).isFalse();
+        assertThat(visible.get(0).path("reservationsAccess").asBoolean()).isTrue();
+
+        String sessionStaff = permanent(false);
+        String sessionCookie = login(sessionStaff, PASSWORD);
+        assertThat(assign(admin, sessionStaff, restaurant, role(admin, "dining.sessions.manage").path("id").asString(), 0).status())
+                .isEqualTo(200);
+        withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
+            String sessions = "/dining/restaurants/" + restaurant + "/sessions";
+            var created = write("POST", sessions, sessionCookie, diningSessionRequest(voyage, day, "12:00", "13:00"));
+            assertThat(created.status()).isEqualTo(201);
+            String session = created.body().path("id").asString();
+            String path = "/dining/sessions/" + session;
+            long auditBefore = jdbc.queryForObject("SELECT count(*) FROM audit_event", Long.class);
+            var voyages = read("/dining/voyages", cookie);
+            assertThat(voyages.status()).isEqualTo(200);
+            assertThat(voyages.body().path("items")).extracting(item -> item.path("id").asString()).contains(voyage.toString());
+            var listed = request("GET", sessions, cookie, null, Map.of("voyageId", voyage));
+            assertThat(listed.status()).isEqualTo(200);
+            assertThat(listed.body().path("items")).containsExactly(created.body());
+            assertThat(read(path + "/reservations", cookie).status()).isEqualTo(200);
+            assertThat(read(path + "/reservations", sessionCookie).status()).isEqualTo(403);
+            assertThat(request("GET", "/dining/restaurants/" + otherRestaurant + "/sessions", cookie, null,
+                    Map.of("voyageId", voyage)).status()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Long.class)).isEqualTo(auditBefore);
+
+            var create = write("POST", sessions, cookie, diningSessionRequest(voyage, day, "14:00", "15:00"));
+            assertThat(create.status()).isEqualTo(403);
+            assertThat(create.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+            var edit = diningSessionRequest(voyage, day, "12:00", "13:00");
+            edit.put("expectedRevision", 0);
+            edit.put("seats", 200);
+            assertThat(write("PUT", path, cookie, edit).status()).isEqualTo(403);
+            assertThat(write("POST", path + "/delete", cookie,
+                    Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "confirmed", true)).status()).isEqualTo(403);
+            var copy = Map.of("voyageId", voyage, "items", List.of(diningBatchItem(day.plusDays(1), "12:00", "13:00")),
+                    "mutationId", UUID.randomUUID());
+            assertThat(write("POST", sessions + "/batch-preview", cookie, copy).status()).isEqualTo(403);
+            assertThat(write("POST", sessions + "/batch", cookie, copy).status()).isEqualTo(403);
+            assertThat(jdbc.queryForList("""
+                    SELECT action FROM audit_event WHERE actor_staff_id=? AND outcome='DENIED' AND reason_code='ACCESS_DENIED'
+                    """, String.class, staff)).containsExactlyInAnyOrder("DINING_SESSION_CREATE", "DINING_SESSION_CREATE",
+                            "DINING_SESSION_CHANGE", "DINING_SESSION_DELETE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Long.class)).isEqualTo(auditBefore + 4);
+            assertThat(readDiningCount(restaurant)).isEqualTo(1);
+            assertThat(request("GET", sessions, cookie, null, Map.of("voyageId", voyage)).body().path("items"))
+                    .containsExactly(created.body());
+
+            jdbc.update("DELETE FROM staff_role_permission WHERE role_id=?::uuid AND permission='dining.reservations.access'",
+                    reservationRole.path("id").asString());
+            assertThat(read("/dining/restaurants", cookie).body().path("items")).isEmpty();
+            assertThat(read("/dining/voyages", cookie).status()).isEqualTo(403);
+            assertThat(request("GET", sessions, cookie, null, Map.of("voyageId", voyage)).status()).isEqualTo(403);
+            assertThat(read(path + "/reservations", cookie).status()).isEqualTo(403);
+        });
+    }
+
+    @Test
     void sessionReservationsRequireTheCurrentPermissionAtTheSessionsRestaurant() {
         String admin = diningAdmin();
         String staff = permanent(false);
@@ -483,10 +555,13 @@ class DiningManagementTests extends StaffManagementTestSupport {
         var reservationRole = role(admin, "dining.reservations.access");
         assertThat(assign(admin, staff, restaurant, sessionRole.path("id").asString(), 0).status()).isEqualTo(200);
         assertThat(assign(admin, staff, otherRestaurant, reservationRole.path("id").asString(), 1).status()).isEqualTo(200);
-        // Reservation access alone does not change the R-01 list visibility rule.
         var visible = read("/dining/restaurants", cookie).body().path("items");
-        assertThat(visible).extracting(item -> item.path("id").asString()).containsExactly(restaurant);
-        assertThat(visible.get(0).path("reservationsAccess").asBoolean()).isFalse();
+        assertThat(visible).extracting(item -> item.path("id").asString()).containsExactlyInAnyOrder(restaurant, otherRestaurant);
+        assertThat(visible).allSatisfy(item -> {
+            boolean sessionsManage = item.path("id").asString().equals(restaurant);
+            assertThat(item.path("sessionsManage").asBoolean()).isEqualTo(sessionsManage);
+            assertThat(item.path("reservationsAccess").asBoolean()).isEqualTo(!sessionsManage);
+        });
         withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
             String session = write("POST", "/dining/restaurants/" + restaurant + "/sessions", cookie,
                     diningSessionRequest(voyage, day, "12:00", "13:00")).body().path("id").asString();
@@ -505,7 +580,10 @@ class DiningManagementTests extends StaffManagementTestSupport {
             assertThat(result.body().path("activePlaces").asInt()).isZero();
             assertThat(result.body().path("seatsLeft").asInt()).isEqualTo(150);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Long.class)).isEqualTo(auditBefore);
-            assertThat(read("/dining/restaurants", cookie).body().path("items")).isEmpty();
+            assertThat(read("/dining/restaurants", cookie).body().path("items")).hasSize(2).allSatisfy(item -> {
+                assertThat(item.path("sessionsManage").asBoolean()).isFalse();
+                assertThat(item.path("reservationsAccess").asBoolean()).isTrue();
+            });
             assertThat(assign(admin, staff, restaurant, sessionRole.path("id").asString(), 3).status()).isEqualTo(200);
             assertThat(read(path, cookie).status()).isEqualTo(403);
             assertThat(read("/dining/sessions/" + UUID.randomUUID() + "/reservations", cookie).status()).isEqualTo(404);
@@ -526,9 +604,12 @@ class DiningManagementTests extends StaffManagementTestSupport {
         assertThat(assign(admin, staff, restaurant, sessionRole.path("id").asString(), 0).status()).isEqualTo(200);
         jdbc.update("INSERT INTO staff_role_permission(role_id,venue_type,permission) VALUES (?::uuid,'RESTAURANT','dining.reservations.access')",
                 sessionRole.path("id").asString());
+        assertThat(read("/dining/restaurants", cookie).body().path("items").get(0).path("sessionsManage").asBoolean()).isTrue();
         assertThat(read("/dining/restaurants", cookie).body().path("items").get(0).path("reservationsAccess").asBoolean()).isTrue();
-        assertThat(read("/dining/restaurants", admin).body().path("items")).allSatisfy(item ->
-                assertThat(item.path("reservationsAccess").asBoolean()).isFalse());
+        assertThat(read("/dining/restaurants", admin).body().path("items")).allSatisfy(item -> {
+            assertThat(item.path("sessionsManage").asBoolean()).isFalse();
+            assertThat(item.path("reservationsAccess").asBoolean()).isFalse();
+        });
         withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
             var created = write("POST", "/dining/restaurants/" + restaurant + "/sessions", cookie,
                     diningSessionRequest(voyage, day, "12:00", "13:00"));

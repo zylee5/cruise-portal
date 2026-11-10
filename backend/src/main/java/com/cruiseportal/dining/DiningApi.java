@@ -46,7 +46,7 @@ class DiningApi implements StaffRouteHandler {
             DiningRequest request, UUID id, byte[] digest) {}
     private record Receipt(String operation, byte[] digest, UUID restaurant, int status, String body) {}
     private record RestaurantView(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats,
-            long revision, boolean reservationsAccess) {}
+            long revision, boolean sessionsManage, boolean reservationsAccess) {}
 
     private final StaffAccess access;
     private final VoyageDirectory voyages;
@@ -113,23 +113,30 @@ class DiningApi implements StaffRouteHandler {
         if (RESTAURANTS.equals(path)) {
             boolean all = access.hasAdministrativePermission(RESTAURANT_PERMISSION)
                     || access.hasAdministrativePermission(StaffVenueDirectory.ASSIGNMENT_PERMISSION);
-            var visible = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
+            var sessions = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
             var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningReservationQueries.RESERVATIONS_PERMISSION));
-            return store.restaurants().stream().filter(restaurant -> all || visible.contains(restaurant.id()))
+            return store.restaurants().stream()
+                    .filter(restaurant -> all || sessions.contains(restaurant.id()) || reservations.contains(restaurant.id()))
                     .map(restaurant -> new RestaurantView(restaurant.id(), restaurant.name(), restaurant.priceType(),
                             restaurant.defaultAdmissionType(), restaurant.defaultSeats(), restaurant.revision(),
-                            reservations.contains(restaurant.id()))).toList();
+                            sessions.contains(restaurant.id()), reservations.contains(restaurant.id()))).toList();
         }
         if ("/dining/voyages".equals(path)) {
             if (!access.hasAdministrativePermission(RESTAURANT_PERMISSION)
-                    && access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION).isEmpty()) {
+                    && access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION).isEmpty()
+                    && access.venuesWithPermission(VenueType.RESTAURANT, DiningReservationQueries.RESERVATIONS_PERMISSION).isEmpty()) {
                 throw new AccessDeniedException("Access denied");
             }
             return voyages.list();
         }
         UUID restaurantId = UUID.fromString(path.split("/")[3]);
         restaurant(restaurantId, false);
-        access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), SESSION_PERMISSION);
+        var venue = new VenueRef(VenueType.RESTAURANT, restaurantId);
+        try {
+            access.requireVenuePermission(venue, SESSION_PERMISSION);
+        } catch (AccessDeniedException denied) {
+            access.requireVenuePermission(venue, DiningReservationQueries.RESERVATIONS_PERMISSION);
+        }
         Schedule voyage = voyage(DiningRequest.uuid(input.get("voyageId"), "voyageId"));
         Instant now = now();
         return store.sessions(restaurantId, voyage.id()).stream().map(session -> store.view(session, voyage, now)).toList();

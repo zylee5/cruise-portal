@@ -6,7 +6,9 @@ export type VoyageStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED';
 
 export type Restaurant = { id: string; name: string; priceType: PriceType; defaultAdmissionType: AdmissionType; defaultSeats: number; revision: number;
   /** R-07: the staff member holds dining.reservations.access here. It shows the link only. */
-  reservationsAccess?: boolean };
+  reservationsAccess?: boolean;
+  /** R-07.1: the staff member holds dining.sessions.manage here. It hides controls only. */
+  sessionsManage?: boolean };
 export type Voyage = { id: string; name: string; startDate: string; endDate: string; status: VoyageStatus; shipTimezone: string };
 export type Session = {
   id: string; restaurantId: string; voyageId: string; sessionDate: string; mealPeriod: MealPeriod; localStart: string; localEnd: string;

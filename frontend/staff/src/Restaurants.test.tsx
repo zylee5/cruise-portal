@@ -362,3 +362,14 @@ it('R-07: hides the reservations link without access and explains a denied page'
   show(`#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
   expect(await screen.findByText(/You need a restaurant role with reservation access/u)).toBeInTheDocument();
 });
+
+it('R-07.1: a staff member with reservation access only reads sessions without edit controls', async () => {
+  serve(path => path === '/dining/restaurants' ? { items: [{ ...coral, reservationsAccess: true, sessionsManage: false }] } : base()(path, 'GET'));
+  show(`#/restaurants/${coral.id}?voyage=${voyage.id}&date=${tomorrow}`);
+  expect(await screen.findByText(/You can view the sessions and their reservations\./u)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Reservations, Dinner, 18:00–19:45' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Dinner, 18:00–19:45' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add session' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy this day' })).not.toBeInTheDocument();
+  expect(screen.getAllByText('Dinner')).toHaveLength(2);
+});
