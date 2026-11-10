@@ -16,12 +16,12 @@ This contract extends the F-05 session rules. Login, logout, CSRF, account disab
 Out of scope:
 
 - Session viewing and individual revocation. These are deferred indefinitely (PRD §15.8). Do not add their APIs or screens.
-- Passenger sessions. Their inactivity duration is an open TDD §10 decision.
+- Passenger sessions. Their inactivity duration and renewal rules are defined in [F-09](F-09-passenger-login.md).
 - An expiry warning, countdown, or "stay signed in" control. The sources do not require them.
 
 Work split under `AGENTS.md`: Codex implements the backend. Claude does the frontend step (if there is one), integration, final verification, the report, and delivery.
 
-### Current behavior (found on 7 November 2026)
+### Pre-implementation baseline (7 November 2026)
 
 - Login writes `lastForegroundActionAt`. No request writes it again. A session therefore ends 30 minutes after login, whatever the user does.
 - The expiry check compares `lastForegroundActionAt` with the JVM clock. Login writes the value from the PostgreSQL clock.

@@ -29,7 +29,7 @@ Out of scope:
 
 Work split under `AGENTS.md`: Claude does the frontend first. Codex does the backend. Claude does integration, final verification, the report, and delivery.
 
-### Current state (found on 7 November 2026)
+### Pre-implementation baseline (7 November 2026)
 
 - The Dining and Activity modules contain no tables, routes, or code. No restaurant or activity-venue record exists.
 - `staff_admin_permission` allows only `audit.read` and `staff.accounts.manage`. Only the local setup command grants them. No screen grants them.

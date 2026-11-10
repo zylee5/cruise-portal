@@ -30,7 +30,7 @@ R-01 does not deliver:
 - Menus (D-01, D-02).
 - Ship-local timezone changes (N-07).
 
-### Current state (found on 8 November 2026)
+### Pre-implementation baseline (8 November 2026)
 
 - The `restaurant` table has `id` and a unique `name` only (V7). The staff loader adds two fictional restaurants.
 - `GET /api/v1/staff/dining/restaurants` returns `{id, name}` and needs `staff.assignments.manage`.
