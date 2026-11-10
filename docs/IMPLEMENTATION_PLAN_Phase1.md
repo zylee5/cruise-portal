@@ -292,7 +292,16 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Decision gate:** The [R-07 contract](contracts/R-07-dining-itinerary-and-managed-reservations.md) is approved (10 November 2026).
 - **References:** PRD 7.4; TDD 2.1, 7.3.
 
-## M3. REMAINING DINING FUNCTIONS
+### R-07.1 — Let reservation-only staff reach their restaurant
+
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-07.1.md).
+- **Result:** A staff member who holds only `dining.reservations.access` at a restaurant sees it, reads its sessions without edit controls, and opens the session reservations.
+- **Acceptance checks:** Either permission shows the restaurant. Session writes still need `dining.sessions.manage`. The two permissions stay separate.
+- **Developer decision, 10 November 2026:** The developer selected the rule in chat after reviewing the R-07 gap, and rejected a merge of the two permissions. See [R-07 contract Amendment 1](contracts/R-07-dining-itinerary-and-managed-reservations.md).
+- **Dependencies:** R-07.
+- **References:** R-01 Decision 5; R-07 Decision 6; F-08 Decision 8.
+
+
 
 ### D-01 — Publish structured dining menus
 
