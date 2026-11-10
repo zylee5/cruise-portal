@@ -192,12 +192,16 @@ test('a session manager repeats a session on another date and copies it to a thi
   // Copy only this session of the first date to the third voyage date.
   await page.getByRole('button', { name: 'Copy this day', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Copy sessions from / })).toBeVisible();
+  // The heading shows before the sessions load. Wait for this project's session, then count the list.
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^Breakfast, ${time}`) })).toBeChecked();
   const sources = page.locator('.source-list').getByRole('checkbox');
   for (let index = 0; index < await sources.count(); index++) {
     const source = sources.nth(index);
     const label = await source.locator('xpath=ancestor::label').innerText();
     if (!label.includes(time)) await source.uncheck();
   }
+  // Other projects can add breakfast sessions to this date at the same time. Only this project's session stays selected.
+  await expect(page.locator('.source-list').getByRole('checkbox', { checked: true })).toHaveCount(1);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review 0 copies', exact: true })).toBeDisabled();
   // Copy-to lists the later voyage dates. The second one is the third voyage date.
