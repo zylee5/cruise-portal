@@ -185,6 +185,91 @@ class DiningReservationConcurrencyTests {
                 .hasSize(2).isSorted().doesNotHaveDuplicates();
     }
 
+    @Test
+    void simultaneousTransferRetriesReturnOneSavedResultAfterNonAttendingManagerLosesAccess() throws Exception {
+        UUID session = session("18:00", "20:00", 5);
+        var created = transactions.execute(status -> service(ada).create(mapper.writeValueAsString(
+                Map.of("mutationId", UUID.randomUUID(), "sessionId", session, "attendeeIds", List.of(ben)))));
+        UUID reservation = UUID.fromString(mapper.valueToTree(created.body()).path("id").asString());
+        UUID mutation = UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var one = executor.submit(() -> transfer(start, reservation, mutation));
+            var two = executor.submit(() -> transfer(start, reservation, mutation));
+            start.countDown();
+            var first = one.get(30, TimeUnit.SECONDS);
+            var second = two.get(30, TimeUnit.SECONDS);
+            assertThat(first.status()).isEqualTo(200);
+            assertThat(second.status()).isEqualTo(200);
+            assertThat(mapper.writeValueAsString(first.body())).isEqualTo(mapper.writeValueAsString(second.body()));
+            var result = mapper.valueToTree(first.body());
+            assertThat(result.path("viewer").path("manager").asBoolean()).isFalse();
+            assertThat(result.path("viewer").path("attendee").asBoolean()).isFalse();
+        }
+        assertThat(jdbc.queryForObject("SELECT revision FROM dining_reservation WHERE id=?", Long.class, reservation)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, reservation)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(2);
+        assertThat(store.activePlaces(session)).isEqualTo(1);
+        assertThatThrownBy(() -> service(ada).read(reservation, ada, service(ada).now()))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("RESERVATION_NOT_FOUND"));
+    }
+
+    @Test
+    void transferChecksRevisionAfterWaitingForTheReservationLock() throws Exception {
+        UUID session = session("18:00", "20:00", 5);
+        var created = transactions.execute(status -> service(ada).create(mapper.writeValueAsString(
+                Map.of("mutationId", UUID.randomUUID(), "sessionId", session, "attendeeIds", List.of(ada, ben)))));
+        UUID reservation = UUID.fromString(mapper.valueToTree(created.body()).path("id").asString());
+        UUID mutation = UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var locked = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var started = new CountDownLatch(1);
+            var holder = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM dining_reservation WHERE id=? FOR UPDATE", reservation);
+                jdbc.update("UPDATE dining_reservation SET revision=revision+1 WHERE id=?", reservation);
+                locked.countDown();
+                try {
+                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(failure);
+                }
+            }));
+            try {
+                assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+                var pending = executor.submit(() -> {
+                    started.countDown();
+                    return transfer(new CountDownLatch(0), reservation, mutation);
+                });
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> pending.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+                release.countDown();
+                holder.get(10, TimeUnit.SECONDS);
+                var result = pending.get(10, TimeUnit.SECONDS);
+                assertThat(result.status()).isEqualTo(409);
+                assertThat(code(result)).isEqualTo("REVISION_CONFLICT");
+                assertThat(mapper.valueToTree(result.body()).path("reservation").path("revision").asLong()).isEqualTo(1);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT manager_id FROM dining_reservation WHERE id=?", UUID.class, reservation)).isEqualTo(ada);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, reservation)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isZero();
+    }
+
+    private Response transfer(CountDownLatch start, UUID reservation, UUID mutation) throws InterruptedException {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            return transactions.execute(status -> service(ada).transfer(reservation, mapper.writeValueAsString(
+                    Map.of("mutationId", mutation, "expectedRevision", 0, "newManagerId", ben))));
+        } catch (DiningProblem problem) {
+            var response = problem.response(UUID.randomUUID());
+            return new Response(response.status(), response.body());
+        }
+    }
+
     private List<Response> race(UUID firstActor, UUID firstSession, UUID secondActor, UUID secondSession) throws Exception {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);

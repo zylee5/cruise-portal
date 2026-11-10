@@ -42,6 +42,7 @@ class PassengerApi extends OncePerRequestFilter {
         DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200"),
         DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201"),
         DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200"),
+        DINING_TRANSFER("POST", "/dining/reservations/{reservationId}/transfer", "Transfer dining reservation management", "200"),
         OPENAPI("GET", "/openapi", "Read the passenger API description", "200");
 
         final String method;
@@ -58,9 +59,7 @@ class PassengerApi extends OncePerRequestFilter {
 
         static Route find(HttpServletRequest request) {
             for (Route route : values()) {
-                boolean matches = route == DINING_RESERVATION
-                        ? request.getRequestURI().matches(PREFIX + "/dining/reservations/[^/]+")
-                        : (PREFIX + route.path).equals(request.getRequestURI());
+                boolean matches = request.getRequestURI().matches(PREFIX + route.path.replace("{reservationId}", "[^/]+"));
                 if (route.method.equals(request.getMethod()) && matches) {
                     return route;
                 }
@@ -143,7 +142,7 @@ class PassengerApi extends OncePerRequestFilter {
                         throw new IllegalArgumentException("Invalid login input");
                     }
                     input = new Input(json.path("bookingReference").asString(), json.path("pin").asString());
-                } else if (route == Route.DINING_RESERVE) {
+                } else if (route == Route.DINING_RESERVE || route == Route.DINING_TRANSFER) {
                     moduleBody = new String(body, StandardCharsets.UTF_8);
                 } else if (body.length != 0) {
                     throw new IllegalArgumentException("Logout requires an empty body");
@@ -207,7 +206,7 @@ class PassengerApi extends OncePerRequestFilter {
                 yield new Result(200, state.passenger.summary(), null);
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION -> moduleRoute(state);
+            case DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER -> moduleRoute(state);
         };
     }
 
