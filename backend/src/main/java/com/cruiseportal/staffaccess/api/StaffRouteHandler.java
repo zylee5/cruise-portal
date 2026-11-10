@@ -1,0 +1,13 @@
+package com.cruiseportal.staffaccess.api;
+
+import java.util.Map;
+import java.util.UUID;
+
+/** Handles module routes after staff authentication and CSRF checks. */
+public interface StaffRouteHandler {
+    record Response(int status, Object body) {}
+
+    String prefix();
+
+    Response handle(String method, String path, Map<String, String> input, UUID requestId);
+}

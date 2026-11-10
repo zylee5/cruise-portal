@@ -4,11 +4,13 @@ import { PasswordChange } from './PasswordChange';
 import { AuthFrame, StaffShell } from './PortalFrame';
 import type { StaffSection } from './PortalFrame';
 import { Roles } from './Roles';
+import { Restaurants } from './Restaurants';
+import { staffApi } from './staffApi';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
 const hashSection = (): StaffSection | null => window.location.hash.startsWith('#/roles') ? 'roles'
-  : window.location.hash.startsWith('#/accounts') ? 'accounts' : null;
+  : window.location.hash.startsWith('#/accounts') ? 'accounts' : window.location.hash.startsWith('#/restaurants') ? 'restaurants' : null;
 
 export function App() {
   const [staffId, setStaffId] = useState('');
@@ -25,6 +27,8 @@ export function App() {
   // Until the session check answers, do not draw the sign-in form: a signed-in administrator would see it flash.
   const [checking, setChecking] = useState(true);
   const [message, setMessage] = useState('');
+  // R-01 Decision 5: staff see Restaurants when the restaurant list has an item for them. Visibility is not authorization.
+  const [diningFor, setDiningFor] = useState<{ staffId: string; visible: boolean } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const authenticationRequired = useCallback(() => {
@@ -134,9 +138,20 @@ export function App() {
   }
 
   const permanent = Boolean(actor && !passwordChange);
+  const seesAllRestaurants = permissions.includes('dining.restaurants.manage') || permissions.includes('staff.assignments.manage');
+  useEffect(() => {
+    if (!permanent || !actor || seesAllRestaurants) return;
+    let active = true;
+    staffApi('/dining/restaurants').then(result => { if (active) setDiningFor({ staffId: actor, visible: Array.isArray(result?.items) && result.items.length > 0 }); })
+      .catch(() => { if (active) setDiningFor({ staffId: actor, visible: false }); });
+    return () => { active = false; };
+  }, [permanent, actor, seesAllRestaurants]);
+  const diningVisible = seesAllRestaurants ? true : diningFor?.staffId === actor ? diningFor.visible : null;
   const sections: StaffSection[] = [];
   if (permanent && permissions.includes('staff.accounts.manage')) sections.push('accounts');
   if (permanent && permissions.includes('staff.roles.manage')) sections.push('roles');
+  if (permanent && diningVisible) sections.push('restaurants');
+  const waitingForDining = permanent && diningVisible === null && (requested === 'restaurants' || sections.length === 0);
   // Open the requested area when the user may use it. Otherwise open the first permitted area.
   const section = requested && sections.includes(requested) ? requested : sections[0] ?? null;
   const status = <p ref={feedback} tabIndex={-1} role={message ? 'alert' : 'status'} aria-live={message ? 'assertive' : 'polite'} className="feedback">
@@ -147,7 +162,9 @@ export function App() {
       <main className="shell-main">
         {section === 'accounts' ? <StaffAccounts onAuthenticationRequired={authenticationRequired} currentStaffId={actor}
           canManageAssignments={permissions.includes('staff.assignments.manage')} />
-          : section === 'roles' ? <Roles onAuthenticationRequired={authenticationRequired} /> : <>
+          : section === 'roles' ? <Roles onAuthenticationRequired={authenticationRequired} />
+          : section === 'restaurants' ? <Restaurants permissions={permissions} onAuthenticationRequired={authenticationRequired} />
+          : waitingForDining ? <p role="status" className="sr-only">Loading…</p> : <>
           <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>
           <p>You are signed in. Your account doesn't have access to any portal functions yet.</p>
         </>}

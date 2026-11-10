@@ -65,7 +65,8 @@ public final class PassengerFixtureLoader {
                     FROM passenger_booking_group g
                     JOIN passenger_passenger p ON p.booking_group_id = g.id
                     JOIN (VALUES ('FICTIONAL-NOV-001','Ada'), ('FICTIONAL-NOV-001','Ben'), ('FICTIONAL-NOV-001','Cy'),
-                        ('FICTIONAL-DEC-001','Dee'), ('FICTIONAL-DEC-001','Eli')) AS fixture(reference, given_name)
+                        ('FICTIONAL-DEC-001','Dee'), ('FICTIONAL-DEC-001','Eli'),
+                        ('FICTIONAL-NOV-001','Faye'), ('FICTIONAL-NOV-001','Gus')) AS fixture(reference, given_name)
                       ON g.booking_reference = fixture.reference AND p.given_name = fixture.given_name
                     WHERE p.surname = 'Fictional'
                     ORDER BY p.given_name
@@ -86,7 +87,7 @@ public final class PassengerFixtureLoader {
                     issued.add(new IssuedPin(rows.getString("booking_reference"),
                             givenName + " " + rows.getString("surname"), pin));
                 }
-                if (!names.equals(List.of("Ada", "Ben", "Cy", "Dee", "Eli"))) {
+                if (!names.equals(List.of("Ada", "Ben", "Cy", "Dee", "Eli", "Faye", "Gus"))) {
                     throw new IllegalStateException("The F-04 fictional passengers are required");
                 }
                 return issued;

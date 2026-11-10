@@ -28,7 +28,7 @@ export function AuthFrame({ session, children }: {
 
 const focusable = 'a[href], button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 
-export type StaffSection = 'accounts' | 'roles';
+export type StaffSection = 'accounts' | 'roles' | 'restaurants';
 
 export function StaffShell({ staffId, name, roleLabel, sections, active, signingOut, onSignOut, children }: {
   staffId: string; name: string | null; roleLabel: string | null; sections: StaffSection[]; active: StaffSection | null;
@@ -37,7 +37,15 @@ export function StaffShell({ staffId, name, roleLabel, sections, active, signing
   const [open, setOpen] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
+  // The Menu button is inside the inert page body while the drawer is open. Focus it after React removes inert.
+  const restoreFocus = useRef(false);
   const monogram = initials(name);
+
+  useEffect(() => {
+    if (open || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    menu.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,8 +56,8 @@ export function StaffShell({ staffId, name, roleLabel, sections, active, signing
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
+      restoreFocus.current = true;
       setOpen(false);
-      window.setTimeout(() => menu.current?.focus(), 0);
     };
     sidebar.current?.querySelector<HTMLElement>(focusable)?.focus();
     wide?.addEventListener('change', close);
@@ -62,8 +70,8 @@ export function StaffShell({ staffId, name, roleLabel, sections, active, signing
   }, [open]);
 
   function closeDrawer() {
+    restoreFocus.current = true;
     setOpen(false);
-    window.setTimeout(() => menu.current?.focus(), 0);
   }
 
   return <div className={open ? 'shell drawer-open' : 'shell'}>
@@ -82,7 +90,7 @@ export function StaffShell({ staffId, name, roleLabel, sections, active, signing
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>Close</button>
       </div>
-      {sections.length > 0 && <nav className="sidebar-nav" aria-label="Administration">
+      {sections.some(section => section !== 'restaurants') && <nav className="sidebar-nav" aria-label="Administration">
         <p className="sidebar-group" aria-hidden="true">Administration</p>
         {sections.includes('accounts') && <a className="nav-item" href="#/accounts" aria-current={active === 'accounts' ? 'page' : undefined} onClick={() => { if (open) closeDrawer(); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
@@ -92,6 +100,13 @@ export function StaffShell({ staffId, name, roleLabel, sections, active, signing
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" focusable="false">
             <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" />
           </svg>Roles</a>}
+      </nav>}
+      {sections.includes('restaurants') && <nav className="sidebar-nav" aria-label="Dining">
+        <p className="sidebar-group" aria-hidden="true">Dining</p>
+        <a className="nav-item" href="#/restaurants" aria-current={active === 'restaurants' ? 'page' : undefined} onClick={() => { if (open) closeDrawer(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <path d="M7 3v8M4.5 3v5a2.5 2.5 0 005 0V3M7 11v10M17 21V3c-2.2 0-4 2.7-4 6.5V14h4" />
+          </svg>Restaurants</a>
       </nav>}
       <div className="sidebar-foot">
         <button type="button" className="sign-out" disabled={signingOut} onClick={onSignOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>

@@ -103,6 +103,15 @@
         ],
         "createdAt": "2026-11-07T12:52:06.267Z",
         "reason": "Claude triage: L67 .pin-boxes .box.filled::after is the centred 10px round PIN dot (inset:0; margin:auto) from the approved F-09 PIN field, not a side stripe; same exception as the F-09 mockup"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "docs/design/R-01-dining-mockup/dining.css"
+        ],
+        "createdAt": "2026-11-09T04:23:56.452Z",
+        "reason": "Claude: false positive; .day-tab sets border-radius: 0 on the same rule (L149), so the 3px bottom underline is on a square tab, not a rounded card"
       }
     ]
   }

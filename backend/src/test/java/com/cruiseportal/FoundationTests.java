@@ -86,21 +86,37 @@ class FoundationTests {
 
     private String assignment(String name) {
         return "INSERT INTO passenger_cabin_assignment (passenger_id, cabin_id, assigned_at) VALUES ("
-                + passenger(name) + ", " + cabin("DEMO-103") + ", '2026-11-04T00:00:00Z')";
+                + passenger(name) + ", " + cabin("DEMO-103") + ", clock_timestamp() + interval '2 days')";
     }
 
     @Test
     void fixturesRepresentVoyagesGroupsIndependentStatesAndCabinHistory() throws Exception {
         try (var connection = connect(url)) {
             assertThat(scalar(connection, "SELECT count(*) FROM voyage_ship")).isEqualTo("1");
-            assertThat(scalar(connection, "SELECT count(*) FROM voyage_voyage")).isEqualTo("2");
-            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("5");
+            assertThat(scalar(connection, "SELECT count(*) FROM voyage_voyage")).isEqualTo("3");
+            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("7");
+            assertThat(scalar(connection, """
+                    SELECT count(*) FROM voyage_voyage WHERE
+                        (status = 'ACTIVE' AND start_date = (now() AT TIME ZONE ship_timezone)::date - 1
+                         AND end_date = start_date + 4)
+                        OR (status = 'PLANNED' AND start_date = (now() AT TIME ZONE ship_timezone)::date + 25
+                            AND end_date = start_date + 4)
+                        OR (status = 'COMPLETED' AND start_date = (now() AT TIME ZONE ship_timezone)::date - 35
+                            AND end_date = start_date + 4
+                            AND NOT EXISTS (SELECT 1 FROM passenger_booking_group g WHERE g.voyage_id = voyage_voyage.id))
+                    """)).isEqualTo("3");
+            assertThat(scalar(connection, """
+                    SELECT count(*) FROM passenger_passenger p JOIN passenger_booking_group g ON g.id = p.booking_group_id
+                    JOIN voyage_voyage v ON v.id = g.voyage_id
+                    WHERE v.status = 'ACTIVE' AND p.participation_active AND p.onboard
+                      AND (p.given_name = 'Faye' OR (p.given_name = 'Gus' AND extract(year FROM age(v.start_date, p.birth_date)) = 10))
+                    """)).isEqualTo("2");
             assertThat(scalar(connection, "SELECT count(*) FROM (SELECT booking_group_id FROM passenger_passenger "
                     + "GROUP BY booking_group_id HAVING count(*) > 1) groups")).isEqualTo("2");
             assertThat(scalar(connection, "SELECT count(DISTINCT g.voyage_id) FROM passenger_passenger p "
                     + "JOIN passenger_booking_group g ON g.id = p.booking_group_id")).isEqualTo("2");
             assertThat(scalar(connection, "SELECT count(*) FROM voyage_voyage v JOIN pg_timezone_names t "
-                    + "ON v.ship_timezone = t.name")).isEqualTo("2");
+                    + "ON v.ship_timezone = t.name")).isEqualTo("3");
             assertThat(scalar(connection, "SELECT participation_active AND onboard FROM passenger_passenger "
                     + "WHERE given_name = 'Ada'")).isEqualTo("t");
             assertThat(scalar(connection, "SELECT participation_active AND NOT onboard FROM passenger_passenger "
@@ -123,7 +139,7 @@ class FoundationTests {
                     + "JOIN voyage_voyage v ON v.id = g.voyage_id JOIN voyage_cabin c ON c.id = a.cabin_id "
                     + "WHERE c.ship_id <> v.ship_id")).isEqualTo("0");
             assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger "
-                    + "WHERE substring(id::text, 15, 1) = '7'")).isEqualTo("5");
+                    + "WHERE substring(id::text, 15, 1) = '7'")).isEqualTo("7");
             execute(connection, "UPDATE passenger_passenger SET participation_active = false WHERE given_name = 'Ada'");
             assertThat(scalar(connection, "SELECT onboard FROM passenger_passenger WHERE given_name = 'Ada'"))
                     .isEqualTo("t");
@@ -210,13 +226,13 @@ class FoundationTests {
     void transferKeepsHistoryAndFailedReplacementRollsBack() throws Exception {
         try (var connection = connect(url)) {
             connection.setAutoCommit(false);
-            execute(connection, "UPDATE passenger_cabin_assignment SET ended_at = '2026-11-04T00:00:00Z' "
+            execute(connection, "UPDATE passenger_cabin_assignment SET ended_at = assigned_at + interval '1 day' "
                     + "WHERE passenger_id = " + passenger("Ada") + " AND ended_at IS NULL");
             execute(connection, assignment("Ada"));
             connection.commit();
             assertThat(scalar(connection, "SELECT count(*) FROM passenger_cabin_assignment WHERE passenger_id = "
                     + passenger("Ada") + " AND ended_at IS NOT NULL")).isEqualTo("2");
-            execute(connection, "UPDATE passenger_cabin_assignment SET ended_at = '2026-11-05T00:00:00Z' "
+            execute(connection, "UPDATE passenger_cabin_assignment SET ended_at = assigned_at + interval '1 day' "
                     + "WHERE passenger_id = " + passenger("Ada") + " AND ended_at IS NULL");
             assertThatThrownBy(() -> execute(connection, assignment("Ada").replace(cabin("DEMO-103"), "uuidv7()")))
                     .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23503"));
@@ -275,9 +291,9 @@ class FoundationTests {
                         assertThat(error.getMessage()).contains("empty foundation dataset");
                     });
             connection.rollback();
-            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("5");
+            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("7");
             execute(connection, "TRUNCATE passenger_credential, passenger_cabin_assignment, passenger_passenger, passenger_booking_group, "
-                    + "voyage_cabin, voyage_voyage, voyage_ship");
+                    + "dining_session, voyage_cabin, voyage_voyage, voyage_ship");
             connection.commit();
             assertThatThrownBy(() -> execute(connection, fixtures()
                     .replace("'FICTIONAL-DEC-001'", "'FICTIONAL-NOV-001'")))
@@ -286,7 +302,7 @@ class FoundationTests {
             assertThat(scalar(connection, "SELECT count(*) FROM voyage_ship")).isEqualTo("0");
             execute(connection, fixtures());
             connection.commit();
-            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("5");
+            assertThat(scalar(connection, "SELECT count(*) FROM passenger_passenger")).isEqualTo("7");
         }
     }
 }

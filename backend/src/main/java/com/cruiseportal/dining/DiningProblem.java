@@ -1,0 +1,44 @@
+package com.cruiseportal.dining;
+
+import com.cruiseportal.staffaccess.api.StaffRouteHandler.Response;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
+
+final class DiningProblem extends RuntimeException {
+    private final int status;
+    private final String code;
+    private final String field;
+
+    DiningProblem(int status, String code, String message) {
+        this(status, code, message, null);
+    }
+
+    private DiningProblem(int status, String code, String message, String field) {
+        super(message);
+        this.status = status;
+        this.code = code;
+        this.field = field;
+    }
+
+    static DiningProblem field(String field) {
+        return new DiningProblem(400, "INVALID_REQUEST", "Enter a valid value.", field);
+    }
+
+    static void require(boolean valid, String field) {
+        if (!valid) {
+            throw field(field);
+        }
+    }
+
+    Response response(UUID requestId) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("code", code);
+        body.put("message", getMessage());
+        body.put("requestId", requestId);
+        if (field != null) {
+            body.put("fields", List.of(field));
+        }
+        return new Response(status, body);
+    }
+}

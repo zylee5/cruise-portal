@@ -28,7 +28,7 @@ public final class StaffFixtureSupport {
             audit(jdbc, "STAFF_LOCAL_IDENTITY_COMPLETE", staffId);
         }
         if (grantAdmin) {
-            for (String permission : List.of("staff.accounts.manage", "staff.roles.manage", "staff.assignments.manage")) {
+            for (String permission : List.of("staff.accounts.manage", "staff.roles.manage", "staff.assignments.manage", "dining.restaurants.manage")) {
                 if (jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,?) "
                         + "ON CONFLICT DO NOTHING", accountId, permission) == 1) {
                     jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);

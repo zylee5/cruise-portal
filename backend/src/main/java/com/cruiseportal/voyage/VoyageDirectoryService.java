@@ -1,7 +1,10 @@
 package com.cruiseportal.voyage;
 
 import com.cruiseportal.voyage.api.VoyageDirectory;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,6 +16,22 @@ class VoyageDirectoryService implements VoyageDirectory {
 
     VoyageDirectoryService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Override
+    public List<Schedule> list() {
+        return jdbc.query("SELECT * FROM voyage_voyage ORDER BY start_date DESC,id", VoyageDirectoryService::schedule);
+    }
+
+    @Override
+    public Optional<Schedule> find(UUID voyageId) {
+        return jdbc.query("SELECT * FROM voyage_voyage WHERE id=?", VoyageDirectoryService::schedule, voyageId)
+                .stream().findFirst();
+    }
+
+    private static Schedule schedule(ResultSet rs, int row) throws SQLException {
+        return new Schedule(rs.getObject("id", UUID.class), rs.getString("name"), rs.getObject("start_date", LocalDate.class),
+                rs.getObject("end_date", LocalDate.class), rs.getString("status"), rs.getString("ship_timezone"));
     }
 
     @Override

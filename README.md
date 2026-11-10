@@ -85,8 +85,9 @@ bash tests/local/load-staff-data.sh
 
 The loader privately prompts for two passwords you supply and prints the generated Staff IDs.
 It creates a designated administrator and an ordinary staff account with fictional identities.
-The administrator can read audit events and manage accounts, roles, and venue assignments.
-The loader also adds two fictional restaurants and two fictional activity venues.
+The administrator can read audit events and manage accounts, roles, venue assignments, and restaurants.
+The loader adds two fictional restaurants and two fictional activity venues.
+The ordinary staff account can manage sessions at Fictional Coral Dining.
 It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
 Use a printed Staff ID and its supplied password to sign in.
 
@@ -97,7 +98,7 @@ bash tests/local/complete-staff-data.sh AUDIT_READER_STAFF_ID ORDINARY_STAFF_ID
 ```
 
 The command adds missing fictional identities and demo venues.
-It grants account, role, and venue assignment management to the selected audit reader.
+It grants account, role, venue assignment, and restaurant management to the selected audit reader.
 It preserves Staff IDs, credentials, existing permissions, and history. Repeating it does not replace completed identities.
 It does not run at application startup or through production migrations.
 
@@ -126,7 +127,9 @@ bash tests/local/load-fictional-data.sh
 
 This loader uses the local Compose database, refuses a nonempty foundation dataset, and rolls back failed loads.
 Do not delete existing records to repeat it. These passenger records do not include login credentials.
-See the [F-04 report](docs/reviews/F-04.md#manual-verification) for inspection and expected records.
+The active voyage begins yesterday and ends three days from today. The planned voyage begins 25 days from today.
+A completed voyage ended 31 days ago. It has no passengers.
+The loader uses each voyage's ship-local date.
 
 #### Passenger PINs
 
@@ -137,8 +140,21 @@ docker compose run --rm passenger-loader
 ```
 
 The loader gives each fictional passenger a random 6-digit PIN and shows the PINs once in the terminal. It stores only hashes.
-It refuses to run when passenger PINs already exist. Ada and Ben can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
+The loader requires the current fictional passenger records. It stops if passenger PINs already exist.
+Ada, Ben, Faye, and Gus can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
 Sign in at the passenger portal with the booking reference and a printed PIN.
+
+#### Dining sessions
+
+Load the fictional voyage and staff data first. Then run:
+
+```sh
+bash tests/local/load-dining-data.sh
+```
+
+The loader adds breakfast, lunch, and dinner at Fictional Coral Dining for each day of the active voyage.
+It adds dinner at Fictional Harbor Grill, and past sessions at Fictional Coral Dining on the completed voyage.
+The loader stops if dining sessions already exist.
 
 ### Everyday commands
 

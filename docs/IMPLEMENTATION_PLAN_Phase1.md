@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.9
+**Document version:** 1.10
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -216,9 +216,11 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-01 — Manage a restaurant and its dining sessions
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 10 November 2026. See [review record](reviews/R-01.md).
 - **Result:** Authorized staff can manage the restaurant and voyage-specific dining sessions needed for reservations.
 - **Acceptance checks:** Session times, capacity, and booking settings are saved and shown correctly. Sessions for the same restaurant cannot overlap. Unauthorized staff cannot change a restaurant. The application uses the correct ship-local schedule context.
+- **Developer decisions, 8 November 2026:** Each restaurant has a complimentary or paid setting and a default access type. A session has a meal period and can replace the access type (PRD 9.1-9.2). A new administrative permission controls restaurant creation and change. The existing venue permission controls sessions. Staff cannot change the time of a session or delete it after it has active reserved places. Those changes need notifications (PRD 13.5). N-05.1 adds them.
+- **Fixture change:** Set fictional voyage dates relative to the load date. Add one eligible minor and one more adult to the active booking group. Add restaurant and session fixtures.
 - **Decision gate:** Approve the final session schema, API, and overlap rule in the feature contract.
 - **References:** PRD 3, 8.1, 9.1; TDD 3.2-3.3, 5.
 
@@ -226,22 +228,23 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 - [ ] **Task complete**
 - **Result:** A logged-in passenger can see the applicable dining sessions and their reservation availability.
-- **Acceptance checks:** The list uses the current ship-local day and the next two days. It does not extend beyond the voyage end. The display distinguishes available, closed, and non-reservable sessions. An unapproved timezone change does not shift existing schedules.
+- **Acceptance checks:** The list uses the current ship-local day and the next two days. It does not extend beyond the voyage end. The display distinguishes open, full, not-yet-open, closed, and walk-in-only sessions. It shows the number of remaining places. An unapproved timezone change does not shift existing schedules.
 - **References:** PRD 7.2, 8.1, 9.1-9.2; TDD 3.3, 5.
 
 ### R-03 — Create an individual dining reservation
 
 - [ ] **Task complete**
 - **Result:** An eligible adult passenger can reserve one place in a complimentary dining session and see the saved result.
-- **Acceptance checks:** The backend checks login identity, adult eligibility, voyage participation, onboard state, reservation time, and capacity. Duplicate active places are rejected across reservation records. Concurrent requests cannot exceed capacity. A failed write does not leave partial records. The system records the applicable state history.
-- **Decision gate:** Approve the adult age threshold and reference date in the PRD. Approve the reservation and retry contract before coding.
+- **Acceptance checks:** The backend checks login identity, adult eligibility, voyage participation, voyage status, reservation time, and capacity. Duplicate active places are rejected across reservation records. The backend applies the dining reservation limits: no overlapping places, and one complimentary place for each meal period on each date (PRD 8.2). Concurrent requests cannot exceed capacity. A failed write does not leave partial records. The system records the applicable state history.
+- **Decision gate:** The adult age threshold and reference date are approved in PRD 8.2 (8 November 2026). Approve the reservation and retry contract before coding.
+- **Developer decision, 8 November 2026:** Passenger reservation writes use the existing `mutationId` receipt pattern for retries. Do not add an `Idempotency-Key` header.
 - **References:** PRD 7.3, 8.1-8.2, 9.4, 22.1; TDD 3.2-3.3, 4.1, 5.
 
 ### R-04 — Create a group dining reservation
 
 - [ ] **Task complete**
 - **Result:** An eligible adult can reserve places for eligible passengers in the same booking group.
-- **Acceptance checks:** The backend checks each selected passenger. One reservation has individual attendee records. The system saves the original creator and current manager. Duplicate places and over-capacity requests fail safely. A passenger from another booking group cannot be added.
+- **Acceptance checks:** The backend checks each selected passenger. One reservation has individual attendee records. The system saves the original creator and current manager. Duplicate places, dining-limit failures, and over-capacity requests fail safely. A failure for one attendee rejects the complete request. A passenger from another booking group cannot be added.
 - **Dependencies:** R-03 and the approved adult eligibility decision.
 - **References:** PRD 8.2, 8.4; TDD 3.2, 4.1, 5.
 
@@ -249,7 +252,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 - [ ] **Task complete**
 - **Result:** A reservation manager can transfer management to an eligible adult attendee.
-- **Acceptance checks:** The original creator remains in history. Only an eligible adult attendee can become the new manager. A minor cannot become the manager. Unauthorized transfers fail.
+- **Acceptance checks:** The original creator remains in history. Only an eligible adult attendee can become the new manager. A minor cannot become the manager. Unauthorized transfers and transfers after the scheduled start fail.
 - **Scope limit:** Integrate automatic succession caused by permanent early disembarkation when Phase 2 implements that workflow.
 - **References:** PRD 8.2, 8.4; TDD 3.2-3.3.
 
@@ -258,14 +261,15 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - [ ] **Task complete**
 - **Result:** An authorized manager can add or remove eligible attendees and cancel a reservation. An adult attendee can remove themselves.
 - **Acceptance checks:** The system applies the approved cutoff rules, capacity rules, permissions, and state changes. If the manager withdraws, the system applies the PRD successor rule. If no eligible adult remains, the reservation becomes staff-managed and keeps its other attendees. Freed places become available correctly. A cancellation does not erase required history. Two concurrent changes cannot exceed capacity.
-- **Decision gate:** Approve cancellation and attendee-modification cutoffs in the PRD before completing this task. Do not use booking closure as the assumed cutoff.
+- **Decision gate:** The complimentary dining cutoffs are approved in PRD 8.3 (8 November 2026). The paid-dining cutoff belongs to the payment tasks.
+- **Notifications:** N-01 adds the notifications for removal by a manager and for cancellation (PRD 13.5). R-06 does not wait for N-01.
 - **References:** PRD 8.3-8.4; TDD 3.2-3.3, 4.1, 10.
 
 ### R-07 — Show dining reservations and the passenger itinerary
 
 - [ ] **Task complete**
-- **Result:** A passenger can view their own confirmed dining items and the dining reservations that they manage.
-- **Acceptance checks:** My Itinerary shows only the passenger's own confirmed attendance items. Managed Reservations is a separate view. A manager who is not an attendee does not appear as an attendee. The passenger cannot see an unrelated group's private reservations.
+- **Result:** A passenger can view their own confirmed dining items and the dining reservations that they manage. Authorized restaurant staff can view the reservations of a session.
+- **Acceptance checks:** My Itinerary shows only the passenger's own confirmed attendance items. Managed Reservations is a separate view. A manager who is not an attendee does not appear as an attendee. The passenger cannot see an unrelated group's private reservations. The staff view is read-only and needs `dining.reservations.access` at the restaurant.
 - **References:** PRD 7.4; TDD 2.1, 7.3.
 
 ## M3. REMAINING DINING FUNCTIONS
@@ -296,7 +300,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 - [ ] **Task complete**
 - **Result:** Restaurant staff can admit a permitted walk-in and use the same session capacity as reservations.
-- **Acceptance checks:** The system distinguishes reservable, permitted-walk-in, and walk-in-only service. Reserved attendees are not counted a second time as walk-ins. Concurrent admissions and reservations cannot exceed capacity. A staff member cannot admit a walk-in at an unauthorized restaurant.
+- **Acceptance checks:** The system distinguishes reservable, permitted-walk-in, and walk-in-only service. Reserved attendees are not counted a second time as walk-ins. Concurrent admissions and reservations cannot exceed capacity. A staff member cannot admit a walk-in at an unauthorized restaurant. A complimentary walk-in counts toward the meal-period limit in PRD 8.2. A paid walk-in does not.
 - **References:** PRD 9.2-9.4; TDD 3.2, 4.1.
 
 ### D-05 — Apply dining no-show and late-admission rules
@@ -369,7 +373,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The system can save and deliver a passenger notification through a durable PostgreSQL job. The passenger can view the message.
-- **Acceptance checks:** The worker uses the approved polling, batch, retry, and failure settings. Duplicate execution does not create duplicate effects. Jobs survive application restart. Message history remains available as required. Phase 1 does not add SMS, push delivery, or passenger email.
+- **Acceptance checks:** The worker uses the approved polling, batch, retry, and failure settings. Duplicate execution does not create duplicate effects. Jobs survive application restart. Message history remains available as required. Phase 1 does not add SMS, push delivery, or passenger email. The system sends the dining reservation notifications in PRD 13.5 for removal by a manager and for cancellation.
 - **References:** PRD 13, 22.1; TDD 2.1, 7.1.
 
 ### N-02 — Publish announcements and important banners
@@ -390,7 +394,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** Authorized restaurant staff can mark a menu change as significant. The system notifies affected reservation attendees.
-- **Acceptance checks:** Only affected attendees receive the message. A routine menu change does not send an automatic notification. Authorized staff can apply the approved late cancellation exception to selected attendees. These actions keep the required audit and reservation history.
+- **Acceptance checks:** Only affected attendees receive the message. A routine menu change does not send an automatic notification. Authorized staff can apply the approved late cancellation exception to selected attendees. Complimentary dining has no cutoff before the start, so the exception applies to paid dining (PRD 9.7). These actions keep the required audit and reservation history.
 - **Dependencies:** D-01 or D-02, N-01, and the approved cancellation rules.
 - **References:** PRD 9.6-9.7, 13.5; TDD 3.6, 7.1.
 
@@ -401,6 +405,16 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 - **Acceptance checks:** Rescheduling keeps valid reservations and updates cutoffs, reminders, and notices. Cancellation cancels the session's reservations and notifies affected attendees. Restoration does not restore old reservations and informs previously affected passengers. An actual-time correction does not trigger a schedule change.
 - **Dependencies:** A-01, A-03, N-01, and N-03.
 - **References:** PRD 10.4-10.6, 13.5; TDD 3.4, 4.2, 7.1.
+
+### N-05.1 — Change the time of or cancel a booked dining session
+
+- [ ] **Task complete**
+- **Result:** Authorized restaurant staff can change the time of a dining session that has active reserved places, or cancel the session.
+- **Acceptance checks:** The backend checks `dining.sessions.manage` at the restaurant. A time change keeps the restaurant overlap rule. The system notifies each affected attendee (PRD 13.5). Changes keep the required reservation history and audit records. Concurrent reservation changes cannot create invalid results.
+- **Decision gate:** Approve these rules in the PRD before coding: the effect on an attendee whose place conflicts with the dining reservation limits after a time change, the state of the reservations of a cancelled session, and whether a cancelled session still blocks its time in the restaurant.
+- **Developer decision, 8 November 2026:** Added because PRD 13.5 requires notifications for these changes. R-01 blocks them until this task.
+- **Dependencies:** R-01, R-03, N-01, and N-03.
+- **References:** PRD 8.2, 9.1, 13.5; TDD 3.2, 4.1, 7.1.
 
 ### N-06 — Transfer an activity session to another venue
 
@@ -485,14 +499,15 @@ Do not create another decision log. Record an approved product decision in the P
 
 | Gate | Required before | Authority |
 |---|---|---|
-| Adult age threshold and reference date | R-03, R-04, A-03, A-04 | PRD |
-| Reservation cancellation and attendee-modification cutoffs | R-06, A-04, N-04 | PRD |
+| Adult age threshold and reference date. Approved on 8 November 2026 (PRD 8.2). | R-03, R-04, A-03, A-04 | PRD |
+| Reservation cancellation and attendee-modification cutoffs. Complimentary dining approved on 8 November 2026 (PRD 8.3). Activities and paid dining remain open. | R-06, A-04, N-04 | PRD |
 | Effect of ship-local timezone changes on existing schedules and reminders | N-07 | PRD |
 | Passenger PIN creation, collision handling, and failed-attempt attribution | F-09 | TDD or feature contract |
 | Passenger session inactivity time | F-09 | TDD or feature contract |
 | Qualifying staff foreground actions | F-07 | Feature contract |
 | Final schemas, constraints, API requests, responses, permissions, and retry behavior | Each affected feature task | Feature contract |
 | Dining and activity interval constraints | R-01 and A-01 | Feature contract |
+| Effect of a time change or cancellation of a booked dining session on its reservations | N-05.1 | PRD |
 | Same-origin Cloudflare proxy and cookie/header forwarding | F-10 | TDD or deployment contract |
 | Dashboard query definitions | C-01 | Feature contract |
 

@@ -215,7 +215,7 @@ test('task heading, linked errors, readable access, and browser navigation stay 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Staff accounts' }).click();
   await page.getByRole('link', { name: 'STAFF-000001', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Administrative permissions' }).getByRole('listitem')).toHaveText(
-    ['View audit records', 'Manage staff accounts', 'Manage venue assignments', 'Manage roles']);
+    ['View audit records', 'Manage restaurants', 'Manage staff accounts', 'Manage venue assignments', 'Manage roles']);
   await expect(page.getByRole('heading', { name: 'Administrative permissions', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Venue access', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account controls', exact: true })).toBeVisible();
@@ -326,6 +326,9 @@ test('staff navigation opens as a keyboard-contained drawer on narrow screens', 
   await expect(link).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(roles).toBeFocused();
+  await page.keyboard.press('Tab');
+  // R-01: the administrator manages restaurants, so the Dining group follows Administration.
+  await expect(sidebar.getByRole('navigation', { name: 'Dining' }).getByRole('link', { name: 'Restaurants', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Tab');

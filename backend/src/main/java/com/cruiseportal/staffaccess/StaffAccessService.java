@@ -126,6 +126,25 @@ class StaffAccessService implements StaffAccess {
         }
         return current;
     }
+    @Override
+    public boolean hasAdministrativePermission(String permission) {
+        return permitted(currentActor(), permission);
+    }
+
+    @Override
+    public List<UUID> venuesWithPermission(VenueType type, String permission) {
+        if (!VenuePermissions.CATALOG.getOrDefault(type, List.of()).contains(permission)) {
+            throw new IllegalArgumentException("Invalid venue permission");
+        }
+        return jdbc.query("""
+                SELECT coalesce(a.restaurant_id,a.activity_venue_id)
+                FROM staff_venue_assignment a
+                JOIN staff_role_permission p ON p.role_id=a.role_id
+                WHERE a.staff_account_id=? AND a.venue_type=? AND p.permission=?
+                ORDER BY 1
+                """, (rs, n) -> rs.getObject(1, UUID.class), currentActor().accountId(), type.name(), permission);
+    }
+
     public StaffActor requireAdministrativePermission(String permission) {
         var actor = currentActor();
         if (actor == null || !permitted(actor, permission)) {
@@ -227,7 +246,7 @@ class StaffAccessService implements StaffAccess {
     }
 
     Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request,
-            Supplier<?> directory) {
+            Supplier<Result> moduleRoute) {
         return transaction.execute(status -> {
             lock();
             var session = session(cookie);
@@ -238,7 +257,7 @@ class StaffAccessService implements StaffAccess {
                         + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
                 actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
             }
-            var result = handle(route.method(), path, session, actor, temporary, input, request, directory);
+            var result = handle(route.method(), path, session, actor, temporary, input, request, moduleRoute);
             if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result)
                     && jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId())) {
                 renewActivity(session);
@@ -266,7 +285,7 @@ class StaffAccessService implements StaffAccess {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
     private Result handle(String method, String path, org.springframework.session.Session session,
-            StaffActor actor, boolean temporary, Map<String, String> input, UUID request, Supplier<?> directory) {
+            StaffActor actor, boolean temporary, Map<String, String> input, UUID request, Supplier<Result> moduleRoute) {
         if (actor != null && !temporary) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(actor, null, java.util.List.of()));
@@ -388,9 +407,9 @@ class StaffAccessService implements StaffAccess {
         if (temporary) {
             return error(403, "PASSWORD_CHANGE_REQUIRED", request);
         }
-        if (directory != null) {
+        if (moduleRoute != null) {
             try {
-                return new Result(200, Map.of("items", directory.get()), null, null);
+                return moduleRoute.get();
             } catch (AccessDeniedException denied) {
                 return error(403, "ACCESS_DENIED", request);
             }

@@ -60,7 +60,7 @@ class MigrationTests {
     @Test
     void migratesPostgres18OnceWithEmptyFoundationTables() throws Exception {
         var first = flyway("classpath:db/migration").migrate();
-        assertThat(first.migrationsExecuted).isEqualTo(8);
+        assertThat(first.migrationsExecuted).isEqualTo(9);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var version = statement.executeQuery("SHOW server_version_num");
             version.next();
@@ -78,7 +78,8 @@ class MigrationTests {
                     "staff_identity_version", "staff_mutation_receipt", "staff_status_change", "restaurant", "activity_venue",
                     "staff_role", "staff_role_permission", "staff_role_version", "staff_venue_assignment",
                     "passenger_credential", "passenger_login_guard", "passenger_login_failure",
-                    "passenger_session", "passenger_session_attributes");
+                    "passenger_session", "passenger_session_attributes", "dining_session", "dining_session_version",
+                    "dining_restaurant_version", "dining_mutation_receipt");
             for (String table : names) {
                 if (!table.equals("flyway_schema_history")) {
                     var count = statement.executeQuery("SELECT count(*) FROM " + table);
@@ -89,19 +90,46 @@ class MigrationTests {
         }
         var restarted = flyway("classpath:db/migration");
         assertThat(restarted.migrate().migrationsExecuted).isZero();
-        assertThat(restarted.info().applied()).hasSize(8);
+        assertThat(restarted.info().applied()).hasSize(9);
+    }
+
+    @Test
+    void v9PreservesExistingRestaurantIdsAndSetsApprovedDefaults() throws Exception {
+        Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").target("8").load().migrate();
+        UUID id;
+        try (var connection = connect(url); var statement = connection.createStatement()) {
+            var row = statement.executeQuery("INSERT INTO restaurant(name) VALUES ('Fictional Existing') RETURNING id");
+            row.next();
+            id = row.getObject(1, UUID.class);
+        }
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(1);
+        try (var connection = connect(url); var statement = connection.createStatement()) {
+            var row = statement.executeQuery("""
+                    SELECT r.id,r.name,r.price_type,r.default_admission_type,r.default_seats,r.revision,v.snapshot
+                    FROM restaurant r JOIN dining_restaurant_version v ON v.restaurant_id=r.id AND v.revision=r.revision
+                    """);
+            assertThat(row.next()).isTrue();
+            assertThat(row.getObject(1, UUID.class)).isEqualTo(id);
+            assertThat(row.getString(2)).isEqualTo("Fictional Existing");
+            assertThat(row.getString(3)).isEqualTo("COMPLIMENTARY");
+            assertThat(row.getString(4)).isEqualTo("RESERVATION_ONLY");
+            assertThat(row.getInt(5)).isEqualTo(250);
+            assertThat(row.getLong(6)).isZero();
+            assertThat(row.getString(7)).contains("Fictional Existing");
+            assertThat(row.next()).isFalse();
+        }
     }
 
     @Test
     void invalidSqlRollsBackAndDoesNotRecordCompletion() throws Exception {
         flyway("classpath:db/migration").migrate();
-        Files.writeString(migrations.resolve("V9__invalid.sql"),
+        Files.writeString(migrations.resolve("V10__invalid.sql"),
                 "CREATE TABLE must_rollback (id integer); SELECT missing_column FROM must_rollback;");
         var invalid = flyway("classpath:db/migration", "filesystem:" + migrations);
         assertThatThrownBy(invalid::migrate).isInstanceOf(FlywayException.class);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var result = statement.executeQuery("SELECT to_regclass('public.must_rollback'), "
-                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '9')");
+                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '10')");
             result.next();
             assertThat(result.getString(1)).isNull();
             assertThat(result.getInt(2)).isZero();
@@ -131,7 +159,7 @@ class MigrationTests {
             statement.execute("INSERT INTO staff_credential(staff_account_id,password_hash) SELECT id,'disposable-unusable-hash' FROM staff_account");
             statement.execute("INSERT INTO staff_admin_permission(staff_account_id,permission) SELECT id,'audit.read' FROM staff_account");
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(6);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var migrated = statement.executeQuery("SELECT a.staff_id,a.current_identity_id,a.activated_at=a.created_at,c.password_hash,c.kind,p.permission "
                     + "FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id JOIN staff_admin_permission p ON p.staff_account_id=a.id");

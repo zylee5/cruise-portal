@@ -1145,14 +1145,14 @@ class StaffAccountManagementTests {
                 assertThatThrownBy(() -> access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, UUID.fromString(unassigned)),
                         "dining.attendance.scan")).isInstanceOf(AccessDeniedException.class);
                 assertThatThrownBy(() -> access.requireVenuePermission(first, "activity.sessions.manage")).isInstanceOf(IllegalArgumentException.class);
-                return List.of();
+                return new StaffAccessService.Result(200, null, null, null);
             });
             var change = previewedChange(admin, scan, "Updated " + UUID.randomUUID(), "dining.sessions.manage");
             assertThat(write("PUT", "/roles/" + scan.get("id").asString(), admin, change).status()).isEqualTo(200);
             access.execute(route, route.path(), session, Map.of(), UUID.randomUUID(), () -> {
                 assertThatThrownBy(() -> access.requireVenuePermission(first, "dining.attendance.scan")).isInstanceOf(AccessDeniedException.class);
                 assertThat(access.requireVenuePermission(first, "dining.sessions.manage").staffId()).isEqualTo(staff);
-                return List.of();
+                return new StaffAccessService.Result(200, null, null, null);
             });
             jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?", staff);
             assertThatThrownBy(() -> access.requireVenuePermission(first, "dining.sessions.manage")).isInstanceOf(AccessDeniedException.class);
@@ -1226,7 +1226,7 @@ class StaffAccountManagementTests {
         String accountAdminId = permanent(true);
         String accountAdmin = login(accountAdminId, PASSWORD);
         assertThat(read("/roles", accountAdmin).status()).isEqualTo(403);
-        assertThat(read("/dining/restaurants", accountAdmin).status()).isEqualTo(403);
+        assertThat(read("/dining/restaurants", accountAdmin).body().get("items").size()).isZero();
         assertThat(read("/activity/venues", admin).body().get("items").toString()).contains(activity.toString());
         assertThat(read("/dining/restaurants", admin).body().get("items").toString()).contains(venue);
         assertThat(read("/roles", admin).body().get("permissionCatalog").get("RESTAURANT").size()).isEqualTo(5);
@@ -1446,6 +1446,219 @@ class StaffAccountManagementTests {
 
     private long accountRevision(String staff) {
         return jdbc.queryForObject("SELECT revision FROM staff_account WHERE staff_id=?", Long.class, staff);
+    }
+
+    @Test
+    void diningRestaurantChangesEnforceAdminPermissionNameAndDefaults() {
+        String staff = permanent(false);
+        String ordinary = login(staff, PASSWORD);
+        String admin = diningAdmin();
+        String name = "Fictional " + UUID.randomUUID();
+        var request = restaurantRequest(" " + name + " ", 250);
+        assertThat(write("POST", "/dining/restaurants", ordinary, request).status()).isEqualTo(403);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit_event WHERE actor_staff_id=? AND action='DINING_RESTAURANT_CREATE'
+                    AND outcome='DENIED' AND reason_code='ACCESS_DENIED'
+                """, Integer.class, staff)).isEqualTo(1);
+        assertThat(request("POST", "/dining/restaurants", admin, null, request).body().path("code").asString())
+                .isEqualTo("CSRF_INVALID");
+        var created = write("POST", "/dining/restaurants", admin, request);
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.body().path("name").asString()).isEqualTo(name);
+        assertThat(write("POST", "/dining/restaurants", admin, request).body()).isEqualTo(created.body());
+
+        var taken = write("POST", "/dining/restaurants", admin, restaurantRequest(name.toUpperCase(java.util.Locale.ROOT), 100));
+        assertThat(taken.status()).isEqualTo(409);
+        assertThat(taken.body().path("code").asString()).isEqualTo("RESTAURANT_NAME_TAKEN");
+        var invalid = restaurantRequest(name, 1001);
+        assertThat(write("POST", "/dining/restaurants", admin, invalid).body().path("fields").get(0).asString())
+                .isEqualTo("defaultSeats");
+        invalid.put("defaultSeats", 1000);
+        invalid.put("priceType", "PAID");
+        assertThat(write("POST", "/dining/restaurants", admin, invalid).body().path("fields").get(0).asString())
+                .isEqualTo("priceType");
+
+        var change = restaurantRequest(name, 175);
+        change.put("expectedRevision", 0);
+        String id = created.body().path("id").asString();
+        var saved = write("PUT", "/dining/restaurants/" + id, admin, change);
+        assertThat(saved.status()).isEqualTo(200);
+        assertThat(saved.body().path("defaultSeats").asInt()).isEqualTo(175);
+        assertThat(saved.body().path("revision").asLong()).isEqualTo(1);
+        change.put("mutationId", UUID.randomUUID());
+        assertThat(write("PUT", "/dining/restaurants/" + id, admin, change).body().path("code").asString())
+                .isEqualTo("REVISION_CONFLICT");
+        assertThat(jdbc.queryForList("SELECT (snapshot->>'default_seats')::int FROM dining_restaurant_version "
+                + "WHERE restaurant_id=?::uuid ORDER BY revision", Integer.class, id)).containsExactly(250, 175);
+    }
+
+    @Test
+    void diningSessionWritesKeepScopeTimeHistoryAndReceipts() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String manager = login(staff, PASSWORD);
+        String unassigned = restaurant();
+        String restaurant = restaurant();
+        var role = role(admin, "dining.sessions.manage");
+        assertThat(assign(admin, staff, restaurant, role.path("id").asString(), 0).status()).isEqualTo(200);
+        var visible = read("/dining/restaurants", manager).body().path("items");
+        assertThat(visible.size()).isEqualTo(1);
+        assertThat(visible.get(0).path("id").asString()).isEqualTo(restaurant);
+
+        withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
+            var session = diningSessionRequest(voyage, day, "12:00", "13:00");
+            String sessions = "/dining/restaurants/" + restaurant + "/sessions";
+            assertThat(write("POST", sessions, admin, session).status()).isEqualTo(403);
+            assertThat(write("POST", "/dining/restaurants/" + unassigned + "/sessions", manager, session).status()).isEqualTo(403);
+            var created = write("POST", sessions, manager, session);
+            assertThat(created.status()).as(created.body().toString()).isEqualTo(201);
+            assertThat(created.body().path("startsAt").asString()).isEqualTo(day + "T04:00:00Z");
+            assertThat(created.body().path("localStart").asString()).isEqualTo("12:00");
+            assertThat(created.body().path("effectiveBookingOpensLocal").asString()).isEqualTo(day.minusDays(2) + "T00:00");
+            assertThat(created.body().path("effectiveBookingClosesLocal").asString()).isEqualTo(day + "T11:30");
+            assertThat(write("POST", sessions, manager, session).body()).isEqualTo(created.body());
+            session.put("seats", 70);
+            assertThat(write("POST", sessions, manager, session).body().path("code").asString()).isEqualTo("REQUEST_ID_REUSED");
+
+            var changeRestaurant = restaurantRequest("Fictional renamed " + UUID.randomUUID(), 400);
+            changeRestaurant.put("expectedRevision", 0);
+            changeRestaurant.put("defaultAdmissionType", "WALK_IN_ONLY");
+            assertThat(write("PUT", "/dining/restaurants/" + restaurant, admin, changeRestaurant).status()).isEqualTo(200);
+            assertThat(request("GET", sessions, manager, null, Map.of("voyageId", voyage)).body().path("items").get(0))
+                    .isEqualTo(created.body());
+
+            var edit = diningSessionRequest(voyage, day, "12:00", "13:00");
+            edit.remove("voyageId");
+            edit.put("seats", 200);
+            edit.put("expectedRevision", 0);
+            edit.put("bookingClosesLocal", day + "T11:55");
+            String id = created.body().path("id").asString();
+            String path = "/dining/sessions/" + id;
+            var edited = write("PUT", path, manager, edit);
+            assertThat(edited.status()).isEqualTo(200);
+            assertThat(edited.body().path("effectiveBookingClosesLocal").asString()).isEqualTo(day + "T11:55");
+
+            var delete = Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 1, "confirmed", true);
+            assertThat(write("POST", path + "/delete", manager, delete).status()).isEqualTo(204);
+            assertThat(write("POST", path + "/delete", manager, delete).status()).isEqualTo(204);
+            assertThat(jdbc.queryForList("SELECT deleted FROM dining_session_version WHERE session_id=?::uuid ORDER BY revision",
+                    Boolean.class, id)).containsExactly(false, false, true);
+            assertThat(jdbc.queryForList("""
+                    SELECT action FROM audit_event WHERE target_id=? AND outcome='SUCCESS' ORDER BY target_revision
+                    """, String.class, id)).containsExactly("DINING_SESSION_CREATE", "DINING_SESSION_CHANGE", "DINING_SESSION_DELETE");
+        });
+    }
+
+    @Test
+    void diningScheduleRejectsOverlapsAndInvalidFieldsAndRollsBackWhenAuditFails() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String manager = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        String secondRestaurant = restaurant();
+        String role = role(admin, "dining.sessions.manage").path("id").asString();
+        assertThat(assign(admin, staff, restaurant, role, 0).status()).isEqualTo(200);
+        assertThat(assign(admin, staff, secondRestaurant, role, 1).status()).isEqualTo(200);
+        withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
+            String sessions = "/dining/restaurants/" + restaurant + "/sessions";
+            String otherSessions = "/dining/restaurants/" + secondRestaurant + "/sessions";
+            try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var start = new java.util.concurrent.CountDownLatch(1);
+                var create = (java.util.concurrent.Callable<Response>) () -> {
+                    start.await();
+                    return write("POST", sessions, manager, diningSessionRequest(voyage, day, "12:00", "13:00"));
+                };
+                var first = executor.submit(create);
+                var second = executor.submit(create);
+                start.countDown();
+                var outcomes = List.of(first.get(30, java.util.concurrent.TimeUnit.SECONDS), second.get(30, java.util.concurrent.TimeUnit.SECONDS));
+                assertThat(outcomes).extracting(Response::status).containsExactlyInAnyOrder(201, 409);
+                assertThat(outcomes.stream().filter(result -> result.status() == 409).findFirst().orElseThrow().body().path("code").asString())
+                        .isEqualTo("SESSION_OVERLAP");
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+            assertThat(write("POST", sessions, manager, diningSessionRequest(voyage, day, "13:00", "14:00")).status()).isEqualTo(201);
+            assertThat(write("POST", otherSessions, manager, diningSessionRequest(voyage, day, "12:30", "13:30")).status()).isEqualTo(201);
+
+            assertDiningField(sessions, manager, diningSessionRequest(voyage, day, "12:00", "11:00"), "localEnd");
+            assertDiningField(sessions, manager, diningSessionRequest(voyage, day.plusDays(7), "15:00", "16:00"), "sessionDate");
+            var invalid = diningSessionRequest(voyage, day, "15:00", "16:00");
+            invalid.put("seats", 0);
+            assertDiningField(sessions, manager, invalid, "seats");
+            invalid.put("seats", 1);
+            invalid.put("bookingClosesLocal", day + "T15:01");
+            assertDiningField(sessions, manager, invalid, "bookingClosesLocal");
+            invalid.put("bookingClosesLocal", null);
+            invalid.put("bookingOpensLocal", day.minusDays(3) + "T00:00");
+            assertDiningField(sessions, manager, invalid, "bookingOpensLocal");
+            assertThat(write("POST", sessions, manager, diningSessionRequest(voyage, day.minusDays(4), "15:00", "16:00"))
+                    .body().path("code").asString()).isEqualTo("SESSION_STARTED");
+
+            var pending = diningSessionRequest(voyage, day, "15:00", "16:00");
+            jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT r01_test_audit_failure CHECK(action <> 'DINING_SESSION_CREATE') NOT VALID");
+            try {
+                assertThat(write("POST", sessions, manager, pending).status()).isEqualTo(503);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_session WHERE restaurant_id=?::uuid", Integer.class, restaurant))
+                        .isEqualTo(2);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_mutation_receipt WHERE client_request_id=?",
+                        Integer.class, pending.get("mutationId"))).isZero();
+            } finally {
+                jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT r01_test_audit_failure");
+            }
+            assertThat(write("POST", sessions, manager, pending).status()).isEqualTo(201);
+            jdbc.update("UPDATE voyage_voyage SET status='COMPLETED' WHERE id=?", voyage);
+            assertThat(write("POST", sessions, manager, diningSessionRequest(voyage, day, "17:00", "18:00")).body().path("code").asString())
+                    .isEqualTo("VOYAGE_NOT_SCHEDULABLE");
+            assertThat(request("GET", sessions, manager, null, Map.of("voyageId", voyage)).body().path("items").get(0).path("editable").asBoolean())
+                    .isFalse();
+        });
+    }
+
+    private String diningAdmin() {
+        String admin = venueAdmin();
+        String actor = read("/auth/session", admin).body().path("staffId").asString();
+        jdbc.update("""
+                INSERT INTO staff_admin_permission(staff_account_id,permission)
+                SELECT id,'dining.restaurants.manage' FROM staff_account WHERE staff_id=?
+                """, actor);
+        return admin;
+    }
+
+    private static Map<String, Object> restaurantRequest(String name, int seats) {
+        return new LinkedHashMap<>(Map.of("mutationId", UUID.randomUUID(), "name", name, "defaultSeats", seats,
+                "priceType", "COMPLIMENTARY", "defaultAdmissionType", "RESERVATION_ONLY"));
+    }
+
+    private static Map<String, Object> diningSessionRequest(UUID voyage, LocalDate day, String start, String end) {
+        return new LinkedHashMap<>(Map.of("mutationId", UUID.randomUUID(), "voyageId", voyage, "sessionDate", day.toString(),
+                "mealPeriod", "LUNCH", "localStart", start, "localEnd", end, "seats", 150, "admissionType", "RESERVATION_ONLY"));
+    }
+
+    private void assertDiningField(String sessions, String manager, Map<String, Object> input, String field) {
+        var rejected = write("POST", sessions, manager, input);
+        assertThat(rejected.status()).isEqualTo(400);
+        assertThat(rejected.body().path("fields").get(0).asString()).isEqualTo(field);
+    }
+
+    private void withDiningVoyage(String timezone, java.util.function.BiConsumer<UUID, LocalDate> test) {
+        var addedShips = jdbc.queryForList("INSERT INTO voyage_ship(name) VALUES ('Dining test ship') "
+                + "ON CONFLICT (singleton) DO NOTHING RETURNING id", UUID.class);
+        UUID ship = jdbc.queryForObject("SELECT id FROM voyage_ship", UUID.class);
+        LocalDate day = jdbc.queryForObject("SELECT (now() AT TIME ZONE ?)::date + 2", LocalDate.class, timezone);
+        UUID voyage = jdbc.queryForObject("""
+                INSERT INTO voyage_voyage(ship_id,name,start_date,end_date,status,ship_timezone)
+                VALUES (?,'Dining test voyage',?,?,'ACTIVE',?) RETURNING id
+                """, UUID.class, ship, day.minusDays(4), day.plusDays(2), timezone);
+        try {
+            test.accept(voyage, day);
+        } finally {
+            jdbc.update("DELETE FROM dining_session WHERE voyage_id=?", voyage);
+            jdbc.update("DELETE FROM voyage_voyage WHERE id=?", voyage);
+            if (!addedShips.isEmpty()) {
+                jdbc.update("DELETE FROM voyage_ship WHERE id=?", ship);
+            }
+        }
     }
 
     private String venueAdmin() {
