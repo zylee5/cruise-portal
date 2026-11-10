@@ -111,3 +111,23 @@ test('R-03: a minor sees sessions without a Reserve button', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Fictional Coral Dining' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Reserve/u })).toHaveCount(0);
 });
+
+test('R-04: an adult reserves for herself and a minor in the same booking group', async ({ page }) => {
+  const meal = mealFor(test.info().project.name);
+  await signIn(page, pins.ada);
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(2).click();
+  const row = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) })
+    .locator('.sess').filter({ hasText: meal });
+  await row.getByRole('button', { name: new RegExp(`^Reserve ${meal.toLowerCase()}`, 'u') }).click();
+  const sheet = page.getByRole('dialog', { name: `Reserve ${meal.toLowerCase()}` });
+  await expect(sheet).toContainText('Choose from your booking group.');
+  await expect(sheet.getByRole('checkbox', { name: /Ben Fictional/u })).toHaveAccessibleName(/Ashore now/u);
+  await expect(sheet.getByRole('checkbox', { name: /Cy Fictional/u })).toHaveCount(0);
+  await sheet.getByRole('checkbox', { name: /Gus Fictional/u }).check();
+  await page.screenshot({ path: `test-results/passenger-group-${test.info().project.name}.png` });
+  await sheet.getByRole('button', { name: 'Reserve 2 seats' }).click();
+  const result = page.getByRole('dialog', { name: '2 seats reserved' });
+  await expect(result).toContainText('Ada Fictional (you), Gus Fictional');
+  await result.getByRole('button', { name: 'Done' }).click();
+  await expect(row.getByText('You and Gus have seats.')).toBeVisible();
+});

@@ -32,6 +32,8 @@ final class PassengerApiDescription {
                 case LOGIN, SESSION -> GIVEN_NAME;
                 case VOYAGE -> voyageSummary();
                 case DINING_SESSIONS -> diningWindow();
+                case DINING_GROUP -> object(Map.of("items", array(object(Map.of("passengerId", UUID_SCHEMA,
+                        "givenName", STRING, "surname", STRING, "minor", BOOLEAN, "onboard", BOOLEAN, "viewer", BOOLEAN)))));
                 case DINING_RESERVE, DINING_RESERVATION -> reservation();
                 default -> null;
             };
@@ -50,7 +52,7 @@ final class PassengerApiDescription {
             if (route == PassengerApi.Route.DINING_RESERVE) {
                 operation.put("requestBody", Map.of("required", true, "content", json(object(Map.of(
                         "mutationId", UUID_SCHEMA, "sessionId", UUID_SCHEMA,
-                        "attendeeIds", Map.of("type", "array", "minItems", 1, "maxItems", 1, "items", UUID_SCHEMA))))));
+                        "attendeeIds", Map.of("type", "array", "minItems", 1, "maxItems", 20, "uniqueItems", true, "items", UUID_SCHEMA))))));
             }
             if (route == PassengerApi.Route.LOGIN) {
                 operation.put("requestBody", Map.of("required", true, "content", json(Map.of("type", "object",
@@ -61,7 +63,7 @@ final class PassengerApiDescription {
             }
             if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
                     || route == PassengerApi.Route.DINING_SESSIONS || route == PassengerApi.Route.DINING_RESERVE
-                    || route == PassengerApi.Route.DINING_RESERVATION) {
+                    || route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_GROUP) {
                 operation.put("security", List.of(Map.of("passengerSession", List.of())));
             }
             @SuppressWarnings("unchecked")

@@ -27,7 +27,11 @@ type Reply = { status: number; body?: unknown } | Error;
 function server(routes: Record<string, Reply[]>) {
   const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
     const key = `${options.method ?? 'GET'} ${url.replace('/api/v1/passenger', '')}`;
-    const queue = routes[key] ?? (key === 'GET /auth/csrf' ? [{ status: 200, body: { token: 'test-csrf' } }] : undefined);
+    const defaults: Record<string, Reply[]> = {
+      'GET /auth/csrf': [{ status: 200, body: { token: 'test-csrf' } }],
+      'GET /dining/group': [{ status: 200, body: { items: [{ ...ada, onboard: true, viewer: true }] } }],
+    };
+    const queue = routes[key] ?? defaults[key];
     if (!queue) throw new Error(`Unexpected request: ${key}`);
     const reply = queue.length > 1 ? queue.shift()! : queue[0];
     if (reply instanceof Error) throw reply;
@@ -52,7 +56,7 @@ describe('R-03 reserve one seat', () => {
     });
     showDining();
     fireEvent.click(await screen.findByRole('button', { name: 'Reserve lunch, Fictional Coral Dining, 12:00' }));
-    const sheet = screen.getByRole('dialog', { name: 'Reserve lunch' });
+    const sheet = await screen.findByRole('dialog', { name: 'Reserve lunch' });
     expect(sheet).toHaveTextContent('Fictional Coral Dining · Tue 10 Nov, 12:00–14:00');
     expect(within(sheet).getByRole('checkbox', { name: /Ada Fictional/u })).toBeChecked();
     expect(sheet).toHaveTextContent('1 seat · 205 left');
@@ -72,12 +76,12 @@ describe('R-03 reserve one seat', () => {
     });
     showDining();
     fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve 1 seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reserve 1 seat' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The connection failed.');
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve 1 seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reserve 1 seat' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was reserved.No seats are left now.');
     expect(screen.getByRole('dialog')).toHaveTextContent('1 seat · 0 left');
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve 1 seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reserve 1 seat' }));
     await screen.findByRole('dialog', { name: 'You have a seat' });
     const ids = posts(fetch).map(body => body.mutationId);
     expect(ids[0]).toBe(ids[1]);
@@ -91,7 +95,7 @@ describe('R-03 reserve one seat', () => {
     });
     showDining();
     fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve 1 seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reserve 1 seat' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Booking for this lunch closed at 11:30.');
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to dining' }));
@@ -106,7 +110,7 @@ describe('R-03 reserve one seat', () => {
     });
     showDining();
     fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve 1 seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reserve 1 seat' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('You have a lunch reservation at 12:30, Fictional Harbor Grill.');
   });
 
@@ -116,7 +120,7 @@ describe('R-03 reserve one seat', () => {
     showDining();
     expect(await screen.findByText('You already have a lunch reservation today, at 12:30.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Reserve lunch/u }));
-    expect(screen.getByRole('checkbox', { name: /Ada Fictional/u })).toBeDisabled();
+    expect(await screen.findByRole('checkbox', { name: /Ada Fictional/u })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reserve 0 seats' })).toBeDisabled();
   });
 
@@ -136,6 +140,60 @@ describe('R-03 reserve one seat', () => {
     expect(mineLine({ ...mine, attending: false })).toBe('You manage seats for Faye and Gus.');
     const conflict = { reason: 'OVERLAP', restaurantName: 'Fictional Harbor Grill', mealPeriod: 'DINNER', localStart: '18:30', sessionDate: '2026-11-11' };
     expect(conflictLine({ ...lunch, sessionDate: '2026-11-11', ownConflict: conflict }, '2026-11-10')).toBe('You already have a reservation at 18:30, Fictional Harbor Grill.');
+  });
+});
+
+describe('R-04 reserve for the group', () => {
+  const ben = { passengerId: 'p-ben', givenName: 'Ben', surname: 'Fictional', minor: false };
+  const group = { status: 200, body: { items: [{ ...ada, onboard: true, viewer: true }, { ...ben, onboard: false, viewer: false },
+    { ...faye, onboard: true, viewer: false }, { ...gus, onboard: true, viewer: false }] } };
+
+  it('lists the booking group, lets the adult reserve for others only, and shows the manager', async () => {
+    const fetch = server({
+      'GET /dining/sessions': [{ status: 200, body: windowOf([lunch]) }], 'GET /dining/group': [group],
+      'POST /dining/reservations': [{ status: 201, body: reservation({ attendees: [faye, gus] }) }],
+    });
+    showDining();
+    fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
+    const sheet = await screen.findByRole('dialog', { name: 'Reserve lunch' });
+    expect(sheet).toHaveTextContent('Choose from your booking group.');
+    expect(within(sheet).getByRole('checkbox', { name: /Ben Fictional/u })).toHaveAccessibleName(/Ashore now/u);
+    expect(within(sheet).getByRole('checkbox', { name: /Gus Fictional/u })).toHaveAccessibleName(/Minor/u);
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Ada Fictional/u }));
+    expect(within(sheet).getByRole('button', { name: 'Reserve 0 seats' })).toBeDisabled();
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u }));
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Gus Fictional/u }));
+    expect(sheet).toHaveTextContent('2 seats · 205 left');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Reserve 2 seats' }));
+    const result = await screen.findByRole('dialog', { name: '2 seats reserved' });
+    expect(result).toHaveTextContent('Faye Fictional, Gus Fictional');
+    expect(result).toHaveTextContent('ManagerYou');
+    expect(posts(fetch)[0].attendeeIds).toEqual(['p-faye', 'p-gus']);
+  });
+
+  it('keeps the picker and names each person after a dining-limit failure', async () => {
+    server({
+      'GET /dining/sessions': [{ status: 200, body: windowOf([lunch]) }], 'GET /dining/group': [group],
+      'POST /dining/reservations': [error(409, 'DINING_LIMIT', { attendees: [{ passengerId: 'p-faye', reason: 'MEAL_LIMIT',
+        conflict: { restaurantName: 'Fictional Harbor Grill', mealPeriod: 'LUNCH', localStart: '12:30', sessionDate: '2026-11-10' } }] })],
+    });
+    showDining();
+    fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
+    const sheet = await screen.findByRole('dialog', { name: 'Reserve lunch' });
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Reserve 2 seats' }));
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(
+      'Nothing was reserved.Faye has a lunch reservation at 12:30, Fictional Harbor Grill. Clear Faye to reserve for the others.');
+    expect(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u })).toHaveAccessibleDescription('Has a lunch reservation at 12:30, Fictional Harbor Grill');
+  });
+
+  it('falls back to the passenger alone when the group cannot load', async () => {
+    server({ 'GET /dining/sessions': [{ status: 200, body: windowOf([lunch]) }], 'GET /dining/group': [new TypeError('Network error')] });
+    showDining();
+    fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
+    const sheet = await screen.findByRole('dialog', { name: 'Reserve lunch' });
+    expect(sheet).toHaveTextContent('Your booking group could not load. You can reserve for yourself.');
+    expect(within(sheet).getAllByRole('checkbox')).toHaveLength(1);
   });
 });
 

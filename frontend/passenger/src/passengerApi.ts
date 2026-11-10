@@ -40,6 +40,9 @@ export type Reservation = {
   leavePreview?: { successor: Person | null; cancels: boolean; losing: Person[] } | null;
 };
 
+/** R-04: an eligible member of the viewer's booking group. */
+export type GroupMember = Person & { minor: boolean; onboard: boolean; viewer: boolean };
+
 const base = '/api/v1/passenger';
 const timeout = () => AbortSignal.timeout(15000);
 

@@ -39,7 +39,8 @@ class PassengerApi extends OncePerRequestFilter {
         LOGOUT("POST", "/auth/logout", "End the current passenger session", "204"),
         VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200"),
         DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200"),
-        DINING_RESERVE("POST", "/dining/reservations", "Create an individual dining reservation", "201"),
+        DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200"),
+        DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201"),
         DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200"),
         OPENAPI("GET", "/openapi", "Read the passenger API description", "200");
 
@@ -206,7 +207,7 @@ class PassengerApi extends OncePerRequestFilter {
                 yield new Result(200, state.passenger.summary(), null);
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case DINING_SESSIONS, DINING_RESERVE, DINING_RESERVATION -> moduleRoute(state);
+            case DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION -> moduleRoute(state);
         };
     }
 
