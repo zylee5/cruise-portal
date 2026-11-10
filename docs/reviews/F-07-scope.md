@@ -1,6 +1,8 @@
 # F-07-scope — Retain inactivity timers and defer session management
 
 **Status:** Approved
+
+**Historical task record:** Results apply to the recorded verification dates and revisions. Later approved tasks can supersede implementation details. Use authoritative documents for current requirements.
 **Date:** 2026-11-06
 **Approval:** Developer approved this documentation update in chat on 6 November 2026.
 
@@ -25,5 +27,6 @@ Compare the referenced sections. Confirm that the timer remains required and tha
 
 ## Issues / Review Notes
 
-Timer implementation remains incomplete. Qualifying foreground actions still require an approved feature contract.
-The current implementation expires staff sessions 30 minutes after login, including during active use.
+At this review on 6 November 2026, timer implementation was incomplete. Qualifying foreground actions still required an approved feature contract.
+The implementation then expired staff sessions 30 minutes after login, including during active use.
+The later [F-07 report](F-07.md) records the completed timer implementation and its verification.

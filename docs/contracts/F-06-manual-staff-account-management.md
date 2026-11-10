@@ -23,7 +23,8 @@ Preserve the approved Staff ID generator, authentication controls, module bounda
 Exclude CSV import, approximate duplicate review, employee return/restoration, scheduled document-expiration warnings, acknowledgments, and identity-document image uploads.
 Include the approved passport-expiration warning during account creation.
 Do not provide account archiving or archived-account restoration. Retain the existing `ARCHIVED` state and its preservation constraints.
-Session listing and individual revocation remain F-07. Shared roles, venue assignments, and permission management remain F-08.
+Session listing and individual revocation are deferred indefinitely under the [approved scope decision](../reviews/F-07-scope.md).
+[F-07](F-07-staff-sessions.md) defines inactivity timers. [F-08](F-08-venue-scoped-access.md) defines shared roles, venue assignments, and permission management.
 
 ## 2. Feature Decisions
 
@@ -105,7 +106,7 @@ Disabling and reviewed reactivation remain in scope.
 
 The developer approved these rules on 4 November 2026. See PRD §15.3.
 
-- Reject attempts to disable the acting administrator's own account. F-06.1 amendment: also reject a temporary-password issue for that account.
+- Reject attempts to disable the acting administrator's own account. Also reject a temporary-password issue for that account.
 - Prevent disabling the last `ACTIVE` administrator with `staff.accounts.manage` permission.
 - Enforce these checks atomically during concurrent requests.
 - Preserve the existing requirement to revoke all active sessions when disabling an account.
@@ -115,10 +116,9 @@ The developer approved these rules on 4 November 2026. See PRD §15.3.
 The developer approved this flow on 4 November 2026. See PRD §15.3.
 
 - Show the account's current administrative permissions before reactivation.
-- Until F-08 introduces venue assignments, show “No venue assignments configured.”
 - Require explicit confirmation that the administrator reviewed access.
 - Preserve existing permissions. Require the reactivated staff member to sign in again.
-- Include venue assignments in the same review when F-08 introduces them.
+- Include venue assignments and their review rules from [F-08](F-08-venue-scoped-access.md).
 
 ### Approved fictional account completion
 
@@ -156,7 +156,8 @@ Algorithms, key-file configuration, and failure handling appear in §3.
 
 ### Approved F-06.1 decisions: generated temporary passwords and safer actions
 
-These rules replace the earlier rules that let an administrator type a temporary password and that combined reactivation with password reset. Each replaced rule carries an "F-06.1 amendment" note. PRD §§15.5 and 15.7 do not conflict with these rules. They do not say who chooses a temporary password. The rules below add no new product rule that those sections forbid. See "PRD record" below.
+The developer approved these rules on 6 November 2026. PRD §§15.3 and 15.7 record the own-account safeguards and generated-password rules.
+The [F-06.1 report](../reviews/F-06.1.md) preserves implementation and verification history.
 
 **Generation**
 
@@ -194,7 +195,7 @@ These rules replace the earlier rules that let an administrator type a temporary
 
 - Reactivation restores the account state and revokes sessions. It does not change credentials or expiry.
 - The status API rejects `resetPassword` and `temporaryPassword` in every status request with `400 INVALID_REQUEST`.
-- The reactivation dialog has no password option. The earlier checkbox `Also issue a new temporary password` is removed.
+- The reactivation dialog has no password option.
 - After reactivation, a reactivated pending account with an expired credential needs `Replace temporary password`. A reactivated active account can use `Reset password`.
 - The recovery API still permits issue for disabled accounts. The interface still hides the standalone password action for disabled accounts. The administrator reactivates first, then issues a password.
 
@@ -208,31 +209,17 @@ An administrator cannot reset their own password through the interface. F-06.1 a
 - It applies to an existing `PENDING_ACTIVATION`, `ACTIVE`, or `DISABLED` account. It rejects an unknown or `ARCHIVED` account. It preserves the account state.
 - It replaces the credential, revokes all sessions for the account, and increments the account revision. All of these changes commit together.
 - It takes the shared staff advisory lock before any account lock, as in the F-06 local setup commands.
-- It writes one audit event, `STAFF_LOCAL_PASSWORD_RESET`, with a null actor, the `STAFF_ACCOUNT` target, and a `SUCCESS` outcome. This needs a narrow extension of the database action-combination checks in a new Flyway migration. No other schema change is needed.
+- It writes one audit event, `STAFF_LOCAL_PASSWORD_RESET`, with a null actor, the `STAFF_ACCOUNT` target, and a `SUCCESS` outcome. Migration V5 extends the database action-combination checks for this event.
 - The README documents the command.
-
-**PRD record**
-
-After approval, add a short record to PRD §15.3 (own-account disable and reset) and PRD §15.7 (server-generated temporary passwords, shown one time). Use the same "approved on" format as the other F-06 records. Do not change other PRD text.
-
-**Decisions**
-
-The developer made these decisions on 6 November 2026. The developer approved the complete amendment on 6 November 2026.
-
-1. Generation format: 20 characters, 31-character set, hyphen groups. Accepted.
-2. A retry after an ambiguous failure returns no password (Option A). Accepted. A receipt never holds a secret.
-3. `403 ACCESS_DENIED` for own-account disable and reset, with both actions hidden. Accepted.
-4. F-06.1 adds the local reset command above. Accepted.
-5. The PRD receives the short record above. Accepted.
 
 ### Approved F-06.2 decisions: sign-in status, account record, and identity timeline
 
 **Status: approved on 6 November 2026.** Sources: the [F-06.2 plan entry](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) and PRD 15.3, 15.8, 21.3.
-PRD 15.3, 15.8, and 21 do not define the items below. They add no rule that the PRD forbids. Each item marked **Decision** was a product choice for the developer. The developer made the choices listed at the end of this section.
+The [F-06.2 report](../reviews/F-06.2.md) preserves implementation and verification history.
 
 **Sign-in status (Decision 1)**
 
-The account detail shows one sign-in status. The server derives it when the detail is read. It uses the account state and the credential already stored. It uses no session data. Session lists and revocation stay in F-07.
+The account detail shows one sign-in status. The server derives it when the detail is read. It uses the account state and the credential already stored. It uses no session data. Session listing and individual revocation remain deferred. Existing account-wide revocation controls remain required.
 
 | Condition | `signInStatus` | Label |
 |---|---|---|
@@ -247,7 +234,7 @@ The account detail shows one sign-in status. The server derives it when the deta
 - The detail also returns `temporaryPasswordExpiresAt` for every account with a temporary credential. The interface shows "Temporary password expires …" or "Temporary password expired …" with that time. This covers pending accounts as the plan requires. It also covers an active account after a password reset. For other accounts the value is null.
 - The interface shows the label as text. It does not use color alone.
 - **Signed in now** (developer addition, 6 November 2026): the detail also returns `signedInNow`, a boolean. It is true when the account has at least one stored staff session that has not reached its expiry time. A restricted password-change session counts. The interface shows `Signed in now` or `Not signed in now` as text beside the sign-in status.
-  - The server reads the `spring_session` rows of the account. It returns the boolean only. It returns no session identifier, count, address, or time. Session lists and revocation stay in F-07.
+  - The server reads the `spring_session` rows of the account. It returns the boolean only. It returns no session identifier, count, address, or time. Session listing and individual revocation remain deferred. Existing account-wide revocation controls remain required.
   - The read does not change any session, including its inactivity timer. It uses the database clock. A session is expired at exactly its expiry time.
   - A disabled account has no sessions, so the value is false.
 
@@ -258,15 +245,13 @@ The account detail shows one sign-in status. The server derives it when the deta
 - Last sign-in is the time of the newest `STAFF_LOGIN` audit event with outcome `SUCCESS` for that Staff ID. A sign-in with a temporary password counts. If none exists, the detail returns null. The interface shows `Never signed in`.
 - Staff & Access reads these events through the audit module API. It adds one query method to `AuditTrail`: the newest event for a given action, target ID, and outcome. It does not read the `audit_event` table directly. The read needs `staff.accounts.manage` only. It does not need `audit.read` and does not give the administrator that permission.
 - A new index on `audit_event(action, target_id, id DESC)` in V6 supports the query. No column is added to `staff_account` and the sign-in path writes no new data.
-- Option B (not recommended): add `created_by` and `last_signed_in_at` columns. This writes to the account on every sign-in and cannot backfill creators.
 
 **Disable reason and last status change (Decision 3)**
 
-- Disabling requires `reason`. The reason is 1–500 Unicode code points after a nonblank check. Reject control characters. Preserve the entered text. Reactivation takes no reason. The status API rejects `reason` in a reactivation request with `400 INVALID_REQUEST`.
+- Disabling requires a single-line `reason`. The reason is 1–500 Unicode code points after a nonblank check. Reject control characters. Preserve the entered text. Reactivation takes no reason. The status API rejects `reason` in a reactivation request with `400 INVALID_REQUEST`.
 - Add the table `staff_status_change`, owned by Staff & Access (see Persistence below). The server writes one row for each successful disable or reactivation, in the same transaction as the state change, the revision increment, the session revocation, and the mutation receipt.
 - The detail returns `lastStatusChange` with `fromState`, `toState`, `reason` (null for reactivation), `changedBy` (Staff ID), and `changedAt`. It returns null if no row exists. The interface shows `No status change recorded`. No row is created for earlier changes.
 - The reason is stored as plain text. Only holders of `staff.accounts.manage` can read it, through the account detail. The server never puts it in audit events, mutation receipts, logs, error messages, or URLs. The disabled staff member never sees it. The dialog tells the administrator: Do not enter personal or medical details.
-- Option B: encrypt the reason with the identity key, as for the duplicate justification. This protects the text more but adds key and nonce handling for a short operational note.
 - The own-account check (`403 ACCESS_DENIED`) still comes before reason validation. A request that fails the check never reveals reason rules.
 - The mutation fingerprint includes `reason`. A retry with the same `mutationId` and the same reason returns the committed result. A different reason with the same `mutationId` returns `409 REQUEST_ID_REUSED`.
 
@@ -277,11 +262,10 @@ The account detail shows one sign-in status. The server derives it when the deta
 - The existing `identity` snapshot stays in each item. The interface shows the timeline from `changes` and no longer shows a full snapshot for each version.
 - The server computes `changes` while it reads a page. It reads one extra older version for the last item of the page. Pages, cursors, limits, and the audit event `STAFF_IDENTITY_HISTORY_READ` do not change.
 - The interface shows the newest change first. Each entry shows `Changed by`, `Recorded at`, and a list of changed fields with the old and new value. Version 1 reads `Account created`. The interface masks old and new document numbers until the user shows them, as in UI-02. It keeps the `Verification justification` line where one exists.
-- Option B: show only the field names that changed, without values. This reduces exposure but hides what changed.
 
 **Persistence and interfaces**
 
-- Add Flyway migration `V6__staff_status_change_and_audit_lookup.sql`.
+- Migration `V6__staff_status_change_and_audit_lookup.sql` defines the status history and audit lookup index.
 - `staff_status_change`: `id uuid` UUIDv7 primary key, `staff_account_id uuid NOT NULL` (`NO ACTION` foreign key), `from_state text NOT NULL`, `to_state text NOT NULL`, `reason text`, `changed_by uuid NOT NULL` (`NO ACTION` foreign key), `changed_at timestamptz NOT NULL DEFAULT clock_timestamp()`. Use named constraints.
   - Allow only `ACTIVE→DISABLED` and `PENDING_ACTIVATION→DISABLED` with a reason of 1–500 code points, and `DISABLED→ACTIVE` and `DISABLED→PENDING_ACTIVATION` with a null reason.
   - Index `(staff_account_id, id DESC)`.
@@ -299,21 +283,14 @@ The account detail shows one sign-in status. The server derives it when the deta
 - Disable dialog: add a required `Reason` field with a live character count (500 maximum), linked validation, and the personal-data text above. Initial focus stays on Cancel. Dismissal clears the reason. A pending request disables the field.
 - Reactivation and password dialogs do not change.
 
-**Decisions for the developer**
-
-1. Sign-in status: derived labels in the table above, plus the `signedInNow` indicator. Approved.
-2. Created by and last sign-in: read from audit events. Approved.
-3. Disable reason: plain text with permission-limited access, 500 code points, single line, no reason for reactivation. Approved.
-4. Timeline: changed fields with old and new values. Approved.
-
 ### F-06.3 decisions: find staff accounts
 
 **Status: approved on 6 November 2026.** Sources: the [F-06.3 plan entry](../IMPLEMENTATION_PLAN_Phase1.md#f-063--find-staff-accounts), PRD 15.2, 15.3, 15.4, 15.9, and the F-06.2 sign-in status rules.
-PRD 15 does not define search, filters, or attention marks. The items below add no rule that the PRD forbids. Each item marked **Decision** is a product or technical choice for the developer. The developer chose the recommended option for each decision, and added the archived filter to Decision 3. The rest of this section applies these choices.
+The rules below include the approved review corrections. The [F-06.3 report](../reviews/F-06.3.md) preserves their dates and verification history.
 
 **Boundaries**
 
-- The attention marks are on-demand. They show in the list, with no separate view. They send no notification, runs no schedule, and stores no acknowledgment. PRD 15.9 scheduled warnings and acknowledgments stay outside F-06.
+- The attention marks are on-demand. They show in the list, with no separate view. They send no notification, run no schedule, and store no acknowledgment. PRD 15.9 scheduled warnings and acknowledgments stay outside F-06.
 - Document expiration still never blocks activation and never disables access.
 - No schema change and no migration. No new stored personal data.
 - The list never returns document numbers, dates of birth, or document expiration dates.
@@ -340,7 +317,7 @@ PRD 15 does not define search, filters, or attention marks. The items below add 
 
 **Attention marks (Decision 4)**
 
-**Wording change, 6 November 2026:** the developer approved the name "attention marks" in place of "Attention view". The interface has no control that lists only these accounts. The server field `attention` stays for a later control. The plan result and PRD 15.9 use the new wording.
+The interface has no control that lists only accounts with attention reasons. The server retains the `attention` request field. PRD 15.9 records the approved attention marks.
 
 `attention: true` returns accounts with at least one attention reason. Each reason has a code:
 
@@ -354,7 +331,7 @@ PRD 15 does not define search, filters, or attention marks. The items below add 
 - A document with a null expiration date (a non-expiring national ID) never has a document reason.
 - A disabled account has none of these reasons. It cannot sign in, and reactivation has its own review. The account detail still shows the document expiration.
 - Each list item gains `attention`, a list of reason codes. It is empty when none applies. This applies to every list request, so the interface can show the reasons beside each account.
-- **Review correction 3, 6 November 2026:** each list item also gains `lastSignInAt`. It is the time of the latest `STAFF_LOGIN` audit event with outcome `SUCCESS` for the account (permanent or temporary password), or `null` when the account never signed in. A failed or restricted attempt does not count. The list reads this value for the returned items only (at most `limit` items), with the same lookup as the account detail, and adds no audit event. The list item has no `createdAt` and no sign-in status. The list response still holds no document number, date of birth, or expiration date.
+- Each list item also gains `lastSignInAt`. It is the time of the latest `STAFF_LOGIN` audit event with outcome `SUCCESS` for the account (permanent or temporary password), or `null` when the account never signed in. A failed or restricted attempt does not count. The list reads this value for the returned items only (at most `limit` items), with the same lookup as the account detail, and adds no audit event. The list item has no `createdAt` and no sign-in status. The list response still holds no document number, date of birth, or expiration date.
 
 **Transport (Decision 5)**
 
@@ -373,68 +350,66 @@ PRD 15 does not define search, filters, or attention marks. The items below add 
 **Interface**
 
 - Above the list, add a form with a text field labelled `Search by name or Staff ID`, a `Status` select (`All statuses`, `Pending activation`, `Active`, `Disabled`, `Archived`). Add a `Search` button and a `Clear` button. The form spans the full width of the list.
-- **Review correction, 6 November 2026:** the developer removed the `Attention` toggle from the form. The server keeps the `attention` request field. The list keeps the reason chips. No interface control sets `attention` now.
+- The form has no `Attention` toggle. No interface control sets the retained `attention` request field. The list shows reasons as defined below.
 - The search runs when the administrator submits the form. It does not run on each key press. This sends one request, and one audit event, for each search.
 - The select applies on submit with the search text. Do not put `q` in the hash route. Keep the filter values in component memory, so Back from an account restores them. Do not store them in browser storage.
-- **Review correction 3, 6 November 2026 (replaces the layout rules above for the reasons, the columns, and the search form):**
-  - The search form is one row that spans the width of the list: the text field takes the free width, then the `Status` select, `Search`, and `Clear`. The row wraps below 900 px and stacks below 640 px.
-  - The table has four columns: `Staff ID`, `Name`, `Last sign-in`, `Status`. The `Status` column is left-aligned and wide enough for `Pending activation`. `Last sign-in` shows the date and time in the UI-02 format, or `Never signed in`.
-  - An account with attention reasons shows a red triangle alert icon after the name. The icon is decorative (`aria-hidden`). It has the role `img` and can take keyboard focus. Its accessible name is `Needs attention: ` followed by the reasons. It also has a tooltip that shows each reason on its own line on hover and on keyboard focus. The tooltip never holds the only copy of the reasons: the accessible name has them too.
-  - Below 640 px, the card shows the Staff ID and the state chip, the name, the reasons as red text lines with the triangle, and a `Last sign-in: …` line. The cards show the reasons as text because touch devices have no hover.
-  - **Review correction 5, 6 November 2026 (replaces the caption rule above):** the search form, the result message, and the table share one card with the UI-01 radius and shadow. The form and the message form a toolbar at the top of the card. A hairline divider separates the toolbar from the table. There is no gap between two cards. The result message (live region, `role="status"`) sits under the form row inside the toolbar. It has no height and no margin when it is empty. When a search has no match, the card shows the toolbar and the message only. Below 640 px, the form stacks inside the same card and the rows stay as cards.
-  - **Review correction 6, 6 November 2026:** the `Clear` button shows only when the field holds text, the `Status` select has a value, or a search is active. It has no disabled resting state. It is enabled while it shows, except during a request. After `Clear`, focus moves to the search field, because the button leaves the row.
-  - **Review correction 7, 6 November 2026:** the toolbar has two layouts, set by the width of the card, not of the window. When the card is narrower than 700 px, the field has the first row, and `Status`, `Search`, and `Clear` share the second row. Otherwise all four sit on one row. This stops the buttons from wrapping alone with a gap above them.
-  - **Review correction 8, 6 November 2026 (busy states cause no layout shift):**
-    - A list request (search, `Clear`, `Load more accounts`, `Refresh accounts`) does not show the page-level `Loading staff records…` line and does not hide the list. The toolbar message shows `Searching…`, `Loading accounts…`, `Loading more…`, or `Refreshing…`. It shows only if the request takes more than 250 ms, and then for at least 400 ms. The old rows stay and show at reduced opacity, with `aria-busy` on the table. `Search`, `Clear`, and `Create account` stay enabled. A second request cannot start while one runs. The page-level line remains for the first load and for opening an account, an edit form, or the history.
-    - `Load more history` keeps the history list on screen. The button shows `Loading more…`. After the load, a hidden live region says how many entries loaded, and focus moves to the first new entry.
-    - The form shows no `Saving…` status box. The button label, the disabled fieldset, and `aria-busy` show the busy state. A hidden live region says `Saving…`. Error and success messages stay as they are.
-    - A button that changes its label while busy (`Create account`, `Save identity`, `Load more accounts`, `Load more history`) keeps the width of the longer label, so nothing beside it moves.
-  - **Review correction 9, 6 November 2026 (page changes cause no glitch):**
-    - Opening an account, `Edit identity`, `View identity history`, or `Create account`, and going back or forward, show the right heading from the first frame. The interface takes the name from the row or the page that the administrator just used, so the heading does not change while the data loads. Until the data arrives, the page shows grey placeholder blocks in the shape of the content, and a hidden live region says `Loading staff records…`.
-    - These actions fetch only the data that is missing. They fetch the account again each time, so an edit never starts from stale data. They fetch the list only when the administrator returns to it, or when the page opens directly on an address and no country list or ship date is known yet. `Create account` makes no request when the country list and ship date are known.
-    - Returning to the list, and the first load, draw the toolbar and the card at once. The list shows placeholder rows when it has no rows yet. The empty message `No staff accounts to display. Create an account to begin.` shows only when no list request is running. If it has rows, they stay at reduced opacity and the toolbar message follows the rules above. `Create account`, `Search`, and `Clear` do not turn faded during the load.
-    - After a save (`Create account`, `Save identity`, `Disable`, `Reactivate`, `Issue recovery password`), the interface fetches the account while the form or dialog stays on screen with its busy state. It then changes to the account page once, with the success message. A failed fetch shows the error on the form.
-    - On a page load, while the session check runs, the page draws no sign-in page at all: not the form, and not its frame (the brand panel, the illustration, and the card). It shows a blank page in the page background, with a hidden live region that says `Checking your session…`. If the check fails or takes more than 8 seconds, the sign-in page shows with the existing message. A signed-in administrator never sees the sign-in page flash.
+
+**List layout and attention marks**
+
+- The table has four columns: `Staff ID`, `Name`, `Last sign-in`, `Status`. The `Status` column is left-aligned and wide enough for `Pending activation`. `Last sign-in` shows the date and time in the UI-02 format, or `Never signed in`.
+- An account with attention reasons shows a red triangle alert icon after the name. The triangle graphic is decorative (`aria-hidden`). Its wrapper has the role `img` and can take keyboard focus. The wrapper's accessible name is `Needs attention: ` followed by the reasons. It also has a tooltip that shows each reason on its own line on hover and on keyboard focus. The tooltip never holds the only copy of the reasons: the accessible name has them too.
+- Below 640 px, the card shows the Staff ID and the state chip, the name, the reasons as red text lines with the triangle, and a `Last sign-in: …` line. The cards show the reasons as text because touch devices have no hover.
+- The search form, the result message, and the table share one card with the UI-01 radius and shadow. The form and the message form a toolbar at the top of the card. A hairline divider separates the toolbar from the table. There is no gap between two cards. The result message (live region, `role="status"`) sits under the form row inside the toolbar. It has no height and no margin when it is empty. When a search has no match, the card shows the toolbar and the message only. The form follows the card-width rule below. Below 640 px, the account rows remain cards.
+- The `Clear` button shows only when the field holds text, the `Status` select has a value, or a search is active. It has no disabled resting state. It stays enabled while it shows. Repeated submissions follow the busy-state rules below. After `Clear`, focus moves to the search field, because the button leaves the row.
+- The toolbar has two layouts, set by the width of the card, not of the window. When the card is narrower than 700 px, the field has the first row, and `Status`, `Search`, and `Clear` share the second row. Otherwise all four sit on one row. This stops the buttons from wrapping alone with a gap above them.
+
+**Busy states without layout shifts**
+
+- A list request (search, `Clear`, `Load more accounts`, `Refresh accounts`) does not show the page-level `Loading staff records…` line and does not hide the list. The toolbar message shows `Searching…`, `Loading accounts…`, `Loading more…`, or `Refreshing…`. It shows only if the request takes more than 250 ms, and then for at least 400 ms. The old rows stay and show at reduced opacity, with `aria-busy` on the table. `Search`, `Clear`, and `Create account` stay enabled. A second request cannot start while one runs. The page-level line remains for the first load and for opening an account, an edit form, or the history.
+- `Load more history` keeps the history list on screen. The button shows `Loading more…`. After the load, a hidden live region says how many entries loaded, and focus moves to the first new entry.
+- The form shows no `Saving…` status box. The button label, the disabled fieldset, and `aria-busy` show the busy state. A hidden live region says `Saving…`. Error and success messages stay as they are.
+- A button that changes its label while busy (`Create account`, `Save identity`, `Load more accounts`, `Load more history`) keeps the width of the longer label, so nothing beside it moves.
+
+**Page transitions**
+
+- Opening an account, `Edit identity`, `View identity history`, or `Create account`, and going back or forward, show the right heading from the first frame. The interface takes the name from the row or the page that the administrator just used, so the heading does not change while the data loads. Until the data arrives, the page shows grey placeholder blocks in the shape of the content, and a hidden live region says `Loading staff records…`.
+- These actions fetch only the data that is missing. They fetch the account again each time, so an edit never starts from stale data. They fetch the list only when the administrator returns to it, or when the page opens directly on an address and no country list or ship date is known yet. `Create account` makes no request when the country list and ship date are known.
+- Returning to the list, and the first load, draw the toolbar and the card at once. The list shows placeholder rows when it has no rows yet. The empty message `No staff accounts to display. Create an account to begin.` shows only when no list request is running. If it has rows, they stay at reduced opacity and the toolbar message follows the rules above. `Create account`, `Search`, and `Clear` do not turn faded during the load.
+- After a save (`Create account`, `Save identity`, `Disable`, `Reactivate`, `Issue recovery password`), the interface fetches the account while the form or dialog stays on screen with its busy state. It then changes to the account page once, with the success message. A failed fetch shows the error on the form.
+- On a page load, while the session check runs, the page draws no sign-in page at all: not the form, and not its frame (the brand panel, the illustration, and the card). It shows a blank page in the page background, with a hidden live region that says `Checking your session…`. If the check fails or takes more than 8 seconds, the sign-in page shows with the existing message. A signed-in administrator never sees the sign-in page flash.
+
+**Search feedback**
+
 - Show these states: loading, empty (`No staff accounts match.`), validation error linked to the field, denied, and service failure. Announce the result in a live region (for example `Showing 3 accounts` and `No staff accounts match`). Move no focus on a successful search.
 - A cleared form returns to the unfiltered list. `Load more` keeps the active filters.
 - Keep the layout from UI-01 and UI-02, including cards below 640 px. Add no dashboard content.
-
-**PRD record (Decision 6)**
-
-Add a short record to PRD 15.9 that states the on-demand attention marks and their three-calendar-month window. Use the "approved on" format of the other records. Do not change other PRD text.
-
-**Decisions for the developer**
-
-1. Matching: substring of the normalized name or the Staff ID, accents kept. Approved.
-2. Mechanism: decrypt and filter on the server, with no new stored data. Approved.
-3. Status filter: the three live states, plus an explicit `ARCHIVED` filter for future use. Approved. Archived accounts stay out of the default list.
-4. Attention: expired temporary password, and a document that is expired or expires within three calendar months, for pending and active accounts. Approved.
-5. Transport: `POST /accounts/search`, with the name kept out of URLs. Approved.
-6. PRD 15.9 receives the short record above. Approved.
 
 ### Approved technical details
 
 - Add `staff.accounts.manage` as a separate PostgreSQL administrative permission. It does not grant `audit.read` or venue access.
 - Require this permission for account lists, protected identity reads, identity changes, status changes, and recovery issue.
 - Reuse F-05 HTTPS, cookies, CSRF, request IDs, error envelopes, and `Cache-Control: no-store`.
-- Store temporary passwords only as Argon2id hashes using the approved parameters. ~~Accept administrator-supplied values over HTTPS.~~ F-06.1 amendment: the server generates the password. Reject any client-supplied temporary password.
-- Never return a password after submission. Never store credentials in URLs, browser storage, audit events, or logs.
+- Store temporary passwords only as Argon2id hashes using the approved parameters. The server generates the password. Reject any client-supplied temporary password.
+- Return a generated temporary password only in the initial creation or recovery response, as specified above.
+- Never store credentials in URLs, browser storage, audit events, or logs.
 - At temporary login, create a restricted session. Permit only CSRF, session status, logout, and password change.
 - Reject temporary credentials at exactly their expiry time. Their restricted sessions cannot outlive that deadline.
 - On successful password change, replace the hash and consume the temporary credential atomically. Revoke all sessions and require fresh login.
 - Recovery issue replaces any earlier recovery credential and revokes all existing sessions. It does not enable disabled or archived accounts.
-- Keep F-05's 30-minute timer unchanged. Do not introduce new qualifying foreground actions before F-07 approval.
+- Apply the 30-minute inactivity timer and qualifying foreground actions from [F-07](F-07-staff-sessions.md).
 
 ### Approved interface flow
 
 The developer approved this screen flow on 4 November 2026.
 
-UI-01 amendment: use the visual system in [DESIGN.md](../../DESIGN.md) in Operate mode. The Clear Wayfinding design no longer applies. Use sentence case for headings and dialog titles.
+Use the approved visual system in [DESIGN.md](../../DESIGN.md). Use sentence case for headings and dialog titles.
 The audience is an authorized administrator handling individual fictional staff accounts.
 
-- Add a Staff accounts entry after sign-in only when authorized. Keep the existing login identity and Sign out action. UI-01 amendment: put this entry in the sidebar.
-- Present a paginated Staff ID/name/status list, a Create account action, and a separate account-detail view.
-  UI-02 amendment: the Staff ID links to the account. Remove the separate View details column. Below 640 px, show each account as a card. Edit and History show a breadcrumb, the staff name in the heading, and one route back to the account. Identity forms have Cancel. Mask document numbers until the user shows them. Show an Expired chip for an expired document.
+- Show Staff accounts in the sidebar after sign-in only when authorized. Keep the login identity and Sign out action.
+- Use the paginated list and columns defined in the F-06.3 rules above, with a Create account action and a separate account-detail view.
+- The Staff ID links to the account. Show no separate View details column. Below 640 px, show each account as a card.
+- Edit and History show a breadcrumb, the staff name in the heading, and one route back to the account. Identity forms have Cancel.
+- Mask document numbers until the user shows them. Show an Expired chip for an expired document.
 - Group account identity, protected document details, and status/recovery actions. Load identity history only after an explicit request.
 - Require explicit confirmation for disabling, reactivation, and recovery issue. Show the target Staff ID and session consequences.
 - Provide a separate staff-facing Change password screen for restricted sessions. This screen is not an administrator account-management screen.
@@ -448,8 +423,8 @@ The workflow is approved. No rendered layout verification or accessibility confo
 
 The developer approved these critique corrections on 4 November 2026:
 
-- Put Staff ID and Sign out in the portal header. Use the current administrator task as the page's H1.
-  UI-01 amendment: show the Staff ID in the user area at the top right of the page. Put Sign out at the bottom of the sidebar. At narrow widths, Sign out is in the sidebar drawer.
+- Use the current administrator task as the page's H1. Show the Staff ID in the user area at the top right.
+- Put Sign out at the bottom of the sidebar. At narrow widths, Sign out is in the sidebar drawer.
 - Keep a meaningful Staff portal heading for staff without account-management access.
 - Show linked validation summaries and inline messages. Associate invalid fields with their messages without exposing submitted values.
 - Use readable names for the existing countries, document types, and administrative permissions in detail and history views.
@@ -470,11 +445,11 @@ The developer approved modal confirmations for disabling, recovery, and reactiva
 
 - Use native modal dialogs with a visible staff name, Staff ID, action-specific title, and explicit submit label.
 - Keep the background inert and keyboard focus inside the dialog. Restore focus to the opening control after idle dismissal.
-- Initially focus Cancel for disabling, the password input for recovery, and the review checkbox for reactivation. F-06.1 amendment: focus Cancel for recovery, because the dialog has no password input.
+- Initially focus Cancel for disabling and recovery, and the review checkbox for reactivation.
 - Allow Cancel and Escape before submission. Do not dismiss through the backdrop.
 - While a request is pending, disable form controls and dismissal. Keep operation-specific progress visible and prevent duplicate submissions.
-- Keep validation and service feedback inside the active dialog. Clear feedback and temporary-password input on dismissal.
-- Retain the recovery request after an ambiguous failure so the existing mutation identifier can support an explicit identical retry. F-06.1 amendment: the retry cannot show the password. See the F-06.1 decisions.
+- Keep validation and service feedback inside the active dialog. Clear feedback and dialog inputs on dismissal.
+- Retain the recovery request after an ambiguous failure so the existing mutation identifier can support an explicit identical retry. The retry cannot show the password. See the F-06.1 decisions.
 - Show current administrative permissions and the venue-assignment review inside the reactivation dialog. Require its acknowledgment before submission.
 - Preserve all existing account-state, credential-expiry, authorization, revision, audit, and session-revocation rules.
 
@@ -482,15 +457,15 @@ The developer approved status-specific password dialogs on 5 November 2026:
 
 - For pending accounts, label the action `Replace temporary password` and the dialog `Replace temporary password?`. Explain replacement of a lost or expired onboarding password. Replacement does not activate the account.
 - For active accounts, label the action `Reset password` and the dialog `Reset password?`. Explain password replacement, session revocation, and the required permanent-password change.
-- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review. ~~Add an optional, initially unchecked `Also issue a new temporary password` checkbox (UI-02 wording).~~ F-06.1 amendment: the dialog has no password option.
-- ~~Selecting the checkbox reveals a required temporary-password field. Deselecting it clears the password and related feedback. Dismissal clears all dialog inputs. Preserve an unchanged request after an uncertain failure for an explicit retry.~~ F-06.1 amendment: removed with the checkbox. Dismissal clears all dialog inputs.
-- ~~Complete reactivation and an optional reset in one transaction.~~ F-06.1 amendment: reactivation is one operation and password issue is another. Reactivation preserves existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.
-- The existing recovery API remains available under its approved permission and state rules. ~~This change removes its standalone disabled-account UI action; the combined status API is the UI path for reactivation with reset.~~ F-06.1 amendment: the standalone disabled-account UI action stays hidden. Reactivate first, then issue a password.
+- Hide the standalone password action for disabled accounts. In `Reactivate account?`, retain the required access review. The dialog has no password option.
+- Dismissal clears all dialog inputs.
+- Reactivation is one operation and password issue is another. Reactivation preserves existing credentials and expiry. Continue to restore pending or active status according to `activated_at`.
+- The existing recovery API remains available under its approved permission and state rules. The standalone disabled-account UI action stays hidden. Reactivate first, then issue a password.
 
 The developer approved these presentation refinements on 5 November 2026:
 
-- State the permanent-password requirement once in each password dialog. Keep password length and expiry beside the field.
-- Remove the optional-reset explanation beneath its checkbox. Use separate sentences in the reactivation description.
+- State the permanent-password requirement once in each password dialog. Show temporary-password expiry with the generated password.
+- Use separate sentences in the reactivation description.
 - Inset native-select indicators from the right border while retaining native selection behavior and a forced-colors fallback.
 - Show the Staff ID alone above identity history. Omit the introductory and immutability sentences.
 - Present each version's actor and timestamp as labelled `Changed by` and `Recorded at` fields. Preserve the timestamp value and actor attribution.
@@ -499,7 +474,7 @@ The developer approved these presentation refinements on 5 November 2026:
 
 ### Persistence
 
-Use a new Flyway migration after V3. Keep Staff & Access ownership, UUIDv7 keys, named constraints, and `NO ACTION` application foreign keys.
+Migration V4 defines the F-06 schema after V3. Keep Staff & Access ownership, UUIDv7 keys, named constraints, and `NO ACTION` application foreign keys.
 
 | Record | Additions and constraints |
 |---|---|
@@ -576,10 +551,10 @@ Matching another account's current or historical document is a conflict. History
 
 - Permit `PENDING_ACTIVATION → DISABLED` and `ACTIVE → DISABLED` through the administrator status operation.
 - Permit reactivation only from `DISABLED`. If `activated_at` is null, return to `PENDING_ACTIVATION`. Otherwise return to `ACTIVE`.
-- Preserve permissions during reactivation. Preserve credentials and expiry unless the administrator explicitly selects the optional password reset. Reactivation without reset does not extend temporary expiry or clear login restrictions.
+- Preserve permissions, credentials, and expiry during reactivation. Reactivation does not extend temporary expiry or clear login restrictions. Password issue is separate.
 - Reject transitions to or from `ARCHIVED` through F-06 APIs. Treat other unsupported transitions as conflicts.
 - Set `activated_at` on the first successful permanent-password change. Never erase it when disabling an account.
-- Permit temporary credential issue for pending, active, or disabled accounts. Preserve the account's state and revoke its sessions. F-06.1 amendment: reject issue for the acting administrator's own account.
+- Permit temporary credential issue for pending, active, or disabled accounts. Preserve the account's state and revoke its sessions. Reject issue for the acting administrator's own account.
 - A disabled account still cannot sign in until reviewed reactivation. Temporary credentials never bypass this requirement.
 - An active account with temporary credentials receives only a restricted session until permanent-password change.
 - Check current credential kind and deadline on every restricted request. Password-change expiry ends its restricted session.
@@ -589,16 +564,16 @@ Matching another account's current or historical document is a conflict. History
 
 Use typed DTOs and validate JSON types for both POST and PUT. Limit F-06 mutation bodies to 8 KiB, preserving F-05 limits.
 Creation and identity replacement contain `identity` with the six identity fields above.
-~~Creation also contains `temporaryPassword`.~~ F-06.1 amendment: creation contains no password. The `201` response returns the generated `temporaryPassword` one time. Do not accept client-supplied Staff IDs, account UUIDs, actors, or timestamps.
+Creation contains no password. The `201` response returns the generated `temporaryPassword` one time. Do not accept client-supplied Staff IDs, account UUIDs, actors, or timestamps.
 On a name/birth-date match, return `409 DUPLICATE_REVIEW_REQUIRED` without exposing other accounts' identity values.
 An explicit retry must provide `identityVerified: true` and `duplicateJustification` of 1–1,000 nonblank code points.
 Use a new client mutation UUID when adding this confirmation, because the request payload changes.
 This permits creation for a verified different person. It never overrides a matching document.
 The UI shows the nonblocking passport warning before submission. The server also returns `warnings` on creation for the current calculation.
 Status requests require `confirmedStaffId` matching the target. Reactivation also requires `accessReviewed: true` and the displayed account revision.
-~~Status requests can include the boolean `resetPassword` during reactivation. When true, require a valid `temporaryPassword`. When absent or false, reject a supplied `temporaryPassword`. Reject a password reset during disabling or any unsupported transition. Apply the combined operation and its mutation receipt atomically.~~ F-06.1 amendment: reject `resetPassword` and `temporaryPassword` in every status request with `400 INVALID_REQUEST`.
-Recovery requests require `confirmedStaffId` and contain no password. ~~They return the expiry timestamp and new account revision without any password.~~ F-06.1 amendment: they return the generated `temporaryPassword` one time, with the expiry timestamp and new account revision. Reject a recovery request for the acting administrator's own account with `403 ACCESS_DENIED`.
-Increment the account revision on identity, credential, or state changes. Extend this rule to access changes when F-08 implements them.
+Reject `resetPassword` and `temporaryPassword` in every status request with `400 INVALID_REQUEST`.
+Recovery requests require `confirmedStaffId` and contain no password. They return the generated `temporaryPassword` one time, with the expiry timestamp and new account revision. Reject a recovery request for the acting administrator's own account with `403 ACCESS_DENIED`.
+Increment the account revision on identity, credential, or state changes. Access-change revision rules follow [F-08](F-08-venue-scoped-access.md).
 The developer approved unchanged-save handling on 5 November 2026. After authorization, validation, and the revision check, compare all six accepted identity fields with the current version.
 When all six values match, return success without a new identity version, account revision, or identity-change audit event. Preserve the mutation receipt for safe retries.
 Ignore duplicate-review metadata for this comparison. Preserve exact accepted display values; do not use duplicate-matching normalization to suppress a display change.
@@ -638,10 +613,10 @@ Account mutations also require `expectedRevision`, except creation. The target i
 | `GET /accounts` | Exclusive `before` UUID cursor and `limit` 1–100, default 20. Return `{items,nextCursor}` ordered by descending account UUID. Items contain UUID, Staff ID, name, state, revision, and an activation indicator. Include country options and the current ship-local date. Exclude archived accounts by default. |
 | `GET /accounts/{staffId}` | Return current identity, state, revision, and current administrative permissions. Never return password hashes or matching digests. |
 | `GET /accounts/{staffId}/identity-history` | Paginated protected versions using the same cursor rules. Attribute each change to its actor and time. |
-| `POST /accounts` | Identity fields. F-06.1 amendment: no password in the request. Return `201` with Staff ID, state, revision, and the generated `temporaryPassword` one time. |
+| `POST /accounts` | Identity fields. No password in the request. Return `201` with Staff ID, state, revision, and the generated `temporaryPassword` one time. |
 | `PUT /accounts/{staffId}/identity` | Complete replacement identity and expected revision. Return the new revision. Append an immutable identity version. |
-| `POST /accounts/{staffId}/status` | Target state, expected revision, and explicit confirmation. Reactivation also confirms the displayed access review. F-06.1 amendment: no password fields. Return updated state and revision. |
-| `POST /accounts/{staffId}/recovery` | Confirmed Staff ID and expected revision. F-06.1 amendment: return the generated `temporaryPassword` one time, with expiry and revision. Reject the acting administrator's own account. |
+| `POST /accounts/{staffId}/status` | Target state, expected revision, and explicit confirmation. Reactivation also confirms the displayed access review. No password fields. Return updated state and revision. |
+| `POST /accounts/{staffId}/recovery` | Confirmed Staff ID and expected revision. Return the generated `temporaryPassword` one time, with expiry and revision. Reject the acting administrator's own account. |
 | `POST /auth/password` | Restricted session, `temporaryPassword`, `newPassword`, and `confirmPassword`. Return `204` and clear the revoked session cookie. |
 
 Extend login/session responses with `passwordChangeRequired`. Permanent-session status also returns current `administrativePermissions` for navigation visibility.
@@ -666,7 +641,7 @@ The implementation details above specify document fields, confirmations, and add
 - Ensure concurrent login cannot create a surviving session after disabling or recovery. Never recreate a revoked session from a stale request.
 - After current authorization, repeat an identical account mutation with its committed result metadata. Reject a reused mutation UUID with different input.
 - Use keyed payload fingerprints for sensitive inputs. Do not store credential request bodies in receipts.
-- After an ambiguous account-mutation response, retry with the same mutation UUID. Do not generate another temporary password or another Staff ID automatically. F-06.1 amendment: the retry returns the committed result without the password. The administrator issues a new temporary password explicitly.
+- After an ambiguous account-mutation response, retry with the same mutation UUID. Do not generate another temporary password or another Staff ID automatically. The retry returns the committed result without the password. The administrator issues a new temporary password explicitly.
 - Password change is session-bound and consumes its temporary credential. It has no mutation receipt or unauthenticated replay endpoint.
 - After an ambiguous password-change response, check session status. If the session ended, try the new password explicitly. Do not resubmit automatically.
 - Audit account creation, protected identity reads/history reads, identity changes, status changes, recovery issue, and password change.
@@ -696,7 +671,7 @@ The implementation details above specify document fields, confirmations, and add
 - The list response contains no document number, date of birth, or expiration date. The search changes no account, session, or revision.
 - Last sign-in: a permanent-password sign-in and a temporary-password sign-in each set `lastSignInAt` on the list item. A failed attempt, a restricted attempt, and a never-used account give `null`. The list adds no audit event. The list item has no `createdAt` and no sign-in status.
 - Interface: submit-only search, `Clear`, filters kept after Back (the interface has no `Attention` toggle), `Load more` with filters, the alert icon with accessible name and tooltip (text lines on cards), the four columns, `Never signed in`, the caption, the empty state, the live-region announcement, keyboard operation, and cards below 640 px.
-- API documentation checks include `POST /accounts/search`. Existing F-05, F-06, F-06.1, and F-06.2 regression checks pass. Test changes are limited to the list view and the new route.
+- API documentation checks include `POST /accounts/search`. Existing F-05, F-06, F-06.1, and F-06.2 regression checks pass.
 
 **F-06.2 checks:**
 
@@ -711,7 +686,7 @@ The implementation details above specify document fields, confirmations, and add
 - The reason appears in no audit event, mutation receipt, log, error body, or URL. An identical retry returns the committed result. A retry with a different reason returns `409 REQUEST_ID_REUSED`.
 - Identity timeline: a first version, a single-field change, a multi-field change, a restoration of older values, a null-to-date and date-to-null expiration change, and a page boundary where the older version is on the next page. Unchanged saves add no entry.
 - The timeline masks document numbers until the user shows them, keeps the verification justification, and leaves history pagination and audit events unchanged.
-- Existing F-05, F-06, and F-06.1 regression checks pass. Test changes are limited to the disable dialog, the new detail group, and the timeline.
+- Existing F-05, F-06, and F-06.1 regression checks pass.
 
 Verify through Docker Compose, real PostgreSQL, and applicable browser tests:
 
@@ -736,6 +711,6 @@ Verify through Docker Compose, real PostgreSQL, and applicable browser tests:
 - Separate reactivation: the status API rejects `resetPassword` and `temporaryPassword`. Reactivation leaves the credential and expiry unchanged. Password issue after reactivation works for pending and active accounts.
 - Retry after an ambiguous failure returns the committed result without a password, and the interface offers a new issue.
 - Local reset command: success for each allowed state, rejection of unknown and archived accounts, session revocation, revision increment, one null-actor audit event, no password in the database, audit, or logs, and no startup or migration execution.
-- Existing F-05 and F-06 regression checks pass. Test changes are limited to the removed password input, the removed checkbox, the one-time display, and the own-account rules.
+- Existing F-05 and F-06 regression checks pass.
 
-Run applicable [local checks](../../README.md#run-checks-locally) sequentially. Record executed results in [the F-06 report](../reviews/F-06.md).
+Run applicable [local checks](../../README.md#run-checks-locally) sequentially. Record executed results in the report for the task being verified.

@@ -13,7 +13,9 @@ Task completion approval remains separate under the implementation plan.
 ## 1. Scope
 
 Implement fictional staff login/logout, database sessions, and an administrative audit-read API.
-Account management and recovery remain F-06. Session listing/revocation controls remain F-07. Venue roles and assignments remain F-08.
+Account management and recovery are defined in [F-06](F-06-manual-staff-account-management.md). Venue roles and assignments are defined in [F-08](F-08-venue-scoped-access.md).
+Session listing and individual revocation are deferred indefinitely under the [approved scope decision](../reviews/F-07-scope.md).
+[F-07](F-07-staff-sessions.md) defines independent inactivity timers. Existing logout and account-wide revocation controls remain required.
 Do not add passenger authentication, a dashboard, recovery links, registration, or cloud deployment.
 F-05 uses active fictional accounts with permanent credentials. It does not implement temporary-password recovery or mandatory password change.
 
@@ -30,9 +32,9 @@ F-05 uses active fictional accounts with permanent credentials. It does not impl
 - The fifth failure starts a fixed 15-minute restriction. Success clears failures. Restricted attempts do not extend restriction.
 - Exclude failures exactly 15 minutes old. Permit login at exactly the restriction end. Malformed requests do not count as credential failures.
 - Use equivalent dummy-hash work when no usable account hash exists. Apply TDD §6.1's Argon2id parameters and shared-Wi-Fi protection.
-- Login starts each session's 30-minute inactivity timer. F-05 reads do not reset it. Logout ends only the current session.
+- Login starts each session's 30-minute inactivity timer. Qualifying foreground actions follow [F-07](F-07-staff-sessions.md). Logout ends only the current session.
 
-F-06 must use the same Staff ID generator. F-07 must approve additional qualifying foreground actions before implementing them.
+F-06 uses the same Staff ID generator.
 
 ### Login UI
 
@@ -58,8 +60,8 @@ Mount ignored `.local/tls/` read-only and exclude it from builds/images.
 The developer authorized development-only CA/certificate generation. SANs: `localhost`, `staff`, `127.0.0.1`, `::1`.
 Do not overwrite keys or change system trust stores. Document browser trust as a developer-controlled prerequisite.
 Only disposable Playwright tests may bypass self-signed-certificate errors. Separately test CA-chain and hostname verification.
-Keep the passenger HTTP health workflow unchanged. Delete the backend's published host-port mapping and retain internal health access.
-Require HTTPS for staff authentication. The trusted proxy overwrites forwarding headers. Cloud proxy selection remains F-10.
+Passenger HTTPS and authentication follow [F-09](F-09-passenger-login.md). Keep the backend without a published host port and retain internal health access.
+Require HTTPS for staff authentication. The trusted proxy overwrites forwarding headers. Cloud deployment follows milestone M6 of the implementation plan.
 
 Load fictional staff explicitly, outside production migrations/artifacts, in one transaction. Refuse a nonempty staff dataset.
 Allocate Staff IDs through the generator. Use developer-supplied passwords through a private terminal prompt and store only Argon2id hashes.

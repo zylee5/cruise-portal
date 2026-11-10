@@ -11,6 +11,11 @@ slug: frontend-staff-src
 ---
 Method: dual-agent (A: design review · B: detector + browser evidence)
 
+**Historical critique (5 November 2026):** Findings describe that revision, not the current interface.
+Later [UI-02](../../docs/reviews/UI-02.md), [F-06.1](../../docs/reviews/F-06.1.md), [F-06.2](../../docs/reviews/F-06.2.md), and [F-06.3](../../docs/reviews/F-06.3.md) records cover subsequent corrections.
+These include wording and navigation, generated passwords and own-account safeguards, sign-in information, and account search.
+Recheck remaining findings against the current interface before using them as work instructions.
+
 ## Design Health Score
 | # | Heuristic | Score | Key issue |
 |---|---|---|---|

@@ -38,7 +38,7 @@ The implementation plan permits one task at a time. F-08 is in progress. Impleme
 
 Work split under `AGENTS.md`: Claude does the frontend, Codex does the backend, then Claude does integration, verification, the report, and delivery.
 
-### Current behavior (found on 7 November 2026)
+### Pre-implementation baseline (7 November 2026)
 
 - `passenger_passenger` and `passenger_booking_group` exist (V2). No credential table exists.
 - Booking references use exact, case-sensitive comparison. Fixture references are `FICTIONAL-NOV-001` and `FICTIONAL-DEC-001`.

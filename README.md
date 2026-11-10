@@ -3,9 +3,11 @@
 Cruise Portal provides passenger services and selected crew operations for one cruise ship across multiple voyages.
 Phase 1 uses fictional data only.
 
-The current application provides staff login/logout, manual staff account management, temporary-password activation/recovery, protected audit access, and a passenger connection-status screen.
+Passengers can sign in, view their own voyage summary, and sign out.
+Staff can manage accounts, temporary passwords, roles, venue access, restaurants, and dining sessions, including repeat and copy operations.
+Staff authentication and protected audit access are available.
 PostgreSQL stores application data with Flyway migrations.
-Planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, staff access, and manual payment records.
+Planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, and manual payment records.
 
 The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
 See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md) for technical design.
