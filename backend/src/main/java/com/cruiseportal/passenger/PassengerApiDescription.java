@@ -36,6 +36,7 @@ final class PassengerApiDescription {
                 case DINING_GROUP -> object(Map.of("items", array(object(Map.of("passengerId", UUID_SCHEMA,
                         "givenName", STRING, "surname", STRING, "minor", BOOLEAN, "onboard", BOOLEAN, "viewer", BOOLEAN)))));
                 case DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER -> reservation();
+                case DINING_ADD, DINING_REMOVE, DINING_CANCEL -> object(Map.of("reservation", nullable(reservation())));
                 default -> null;
             };
             if (body != null) {
@@ -44,21 +45,25 @@ final class PassengerApiDescription {
             var responses = new LinkedHashMap<String, Object>();
             responses.put(route.success, success);
             responses.put("default", ERROR);
-            if (route == PassengerApi.Route.DINING_TRANSFER) {
+            if (route == PassengerApi.Route.DINING_TRANSFER || changesReservation(route)) {
                 responses.put("409", Map.of("description",
-                        "REVISION_CONFLICT and MANAGER_NOT_ELIGIBLE include the current reservation. "
-                                + "Other conflicts are RESERVATION_CANCELLED, CHANGE_CLOSED, and REQUEST_ID_REUSED.",
+                        "REVISION_CONFLICT includes the current reservation as the actor can read it, or null. "
+                                + "MANAGER_NOT_ELIGIBLE includes the current reservation. Other conflicts include RESERVATION_CANCELLED, "
+                                + "CHANGE_CLOSED, ADD_CLOSED, ATTENDEE_NOT_ELIGIBLE, DINING_LIMIT, NOT_ENOUGH_SEATS, and REQUEST_ID_REUSED.",
                         "content", json(Map.of("type", "object", "required", List.of("code", "message", "requestId"),
                                 "properties", Map.of("code", STRING, "message", STRING, "requestId", UUID_SCHEMA,
-                                        "reservation", reservation())))));
+                                        "reservation", nullable(reservation()))))));
             }
             operation.put("responses", responses);
             var parameters = new ArrayList<Map<String, Object>>();
             if (route.method.equals("POST")) {
                 parameters.add(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true, "schema", STRING));
             }
-            if (route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_TRANSFER) {
+            if (route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_TRANSFER || changesReservation(route)) {
                 parameters.add(Map.of("name", "reservationId", "in", "path", "required", true, "schema", UUID_SCHEMA));
+            }
+            if (route == PassengerApi.Route.DINING_REMOVE) {
+                parameters.add(Map.of("name", "passengerId", "in", "path", "required", true, "schema", UUID_SCHEMA));
             }
             if (!parameters.isEmpty()) {
                 operation.put("parameters", parameters);
@@ -67,6 +72,16 @@ final class PassengerApiDescription {
                 operation.put("requestBody", Map.of("required", true, "content", json(object(Map.of(
                         "mutationId", UUID_SCHEMA, "expectedRevision", Map.of("type", "integer", "minimum", 0),
                         "newManagerId", UUID_SCHEMA)))));
+            }
+            if (changesReservation(route)) {
+                var fields = new LinkedHashMap<String, Object>();
+                fields.put("mutationId", UUID_SCHEMA);
+                fields.put("expectedRevision", Map.of("type", "integer", "minimum", 0));
+                if (route == PassengerApi.Route.DINING_ADD) {
+                    fields.put("attendeeIds", Map.of("type", "array", "minItems", 1, "maxItems", 20,
+                            "uniqueItems", true, "items", UUID_SCHEMA));
+                }
+                operation.put("requestBody", Map.of("required", true, "content", json(object(fields))));
             }
             if (route == PassengerApi.Route.DINING_RESERVE) {
                 operation.put("requestBody", Map.of("required", true, "content", json(object(Map.of(
@@ -83,7 +98,7 @@ final class PassengerApiDescription {
             if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
                     || route == PassengerApi.Route.DINING_SESSIONS || route == PassengerApi.Route.DINING_RESERVE
                     || route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_GROUP
-                    || route == PassengerApi.Route.DINING_TRANSFER) {
+                    || route == PassengerApi.Route.DINING_TRANSFER || changesReservation(route)) {
                 operation.put("security", List.of(Map.of("passengerSession", List.of())));
             }
             @SuppressWarnings("unchecked")
@@ -166,7 +181,17 @@ final class PassengerApiDescription {
         fields.put("viewer", object(Map.of("passengerId", UUID_SCHEMA, "manager", BOOLEAN, "attendee", BOOLEAN)));
         fields.put("addUntilLocal", Map.of("type", List.of("string", "null")));
         fields.put("changeUntilLocal", STRING);
-        return object(fields);
+        var required = List.copyOf(fields.keySet());
+        fields.put("leavePreview", object(Map.of("successor", nullable(object(person)), "cancels", BOOLEAN, "losing", array(object(person)))));
+        return Map.of("type", "object", "required", required, "properties", fields);
+    }
+
+    private static boolean changesReservation(PassengerApi.Route route) {
+        return route == PassengerApi.Route.DINING_ADD || route == PassengerApi.Route.DINING_REMOVE || route == PassengerApi.Route.DINING_CANCEL;
+    }
+
+    private static Map<String, Object> nullable(Map<String, Object> schema) {
+        return Map.of("anyOf", List.of(Map.of("type", "null"), schema));
     }
 
     private static Map<String, Object> object(Map<String, Object> properties) {

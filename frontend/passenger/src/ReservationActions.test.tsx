@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 import { ReservationPage } from './Reservation';
-import { ReservationActions } from './ReservationActions';
+import { Deadlines, ReservationActions, RowAction } from './ReservationActions';
 import type { DiningSession, Reservation } from './passengerApi';
 
 // Fictional people for these disposable tests only.
@@ -103,5 +103,106 @@ describe('R-05 transfer management', () => {
     show();
     await screen.findByRole('list', { name: 'People' });
     expect(screen.queryByRole('button', { name: 'Transfer management' })).not.toBeInTheDocument();
+  });
+});
+
+describe('R-06 change or cancel', () => {
+  function full(onGone = vi.fn()) {
+    render(<ReservationPage id="res-1" heading={createRef()} onSignedOut={vi.fn()} backHref="#/dining"
+      deadlines={value => <Deadlines reservation={value} />}
+      rowAction={(value, person, update) => <RowAction reservation={value} person={person} update={update} onGone={onGone} />}
+      actions={(value, update) => <ReservationActions reservation={value} update={update} onGone={onGone} />} />);
+    return onGone;
+  }
+  const bodyOf = (fetch: ReturnType<typeof server>, end: string) =>
+    JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith(end))![1]!.body));
+
+  it('shows the manager deadlines and actions, and removes an attendee after confirmation', async () => {
+    const fetch = server({
+      'GET /dining/reservations/res-1': [{ status: 200, body: reservation() }],
+      'POST /dining/reservations/res-1/attendees/p-gus/remove': [{ status: 200, body: { reservation: reservation({ attendees: [ada, faye], revision: 4 }) } }],
+    });
+    full();
+    expect(await screen.findByText(/Add people until/u)).toHaveTextContent('Add people until 16:00, when booking closes');
+    expect(screen.getByText(/^Leave, remove, transfer or cancel/u)).toHaveTextContent('Leave, remove, transfer or cancel until 20:00, when dinner starts');
+    expect(screen.getByRole('button', { name: 'Add people' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel reservation' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Gus' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Remove Gus from this dinner?' });
+    expect(dialog).toHaveTextContent('Their seat is released for other passengers.');
+    expect(within(dialog).getByRole('button', { name: 'Keep Gus' })).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Gus' }));
+    expect(await screen.findByText('Gus Fictional was removed.')).toBeInTheDocument();
+    expect(bodyOf(fetch, '/remove')).toEqual({ expectedRevision: 3, mutationId: expect.any(String) });
+  });
+
+  it('names the successor before the manager leaves, and the people who lose seats when leaving cancels', async () => {
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ leavePreview: { successor: faye, cancels: false, losing: [] } }) }] });
+    full();
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    expect(screen.getByRole('alertdialog', { name: 'Leave this dinner?' }))
+      .toHaveTextContent('You manage this reservation. After you leave, Faye Fictional will manage it. Faye and Gus keep their seats.');
+    cleanup();
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ attendees: [ada, gus], leavePreview: { successor: null, cancels: true, losing: [gus] } }) }],
+      'POST /dining/reservations/res-1/attendees/p-ada/remove': [{ status: 200, body: { reservation: null } }] });
+    const onGone = full();
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('No other adult is coming, so leaving cancels this reservation. Gus loses their seat too.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave and cancel' }));
+    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith('You left this dinner. The reservation is cancelled.'));
+  });
+
+  it('cancels after naming every seat, and returns to Dining', async () => {
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation() }],
+      'POST /dining/reservations/res-1/cancel': [{ status: 200, body: { reservation: reservation({ status: 'CANCELLED' }) } }] });
+    const onGone = full();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel reservation' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Cancel this reservation?' });
+    expect(dialog).toHaveTextContent('All 3 seats are released: you, Faye and Gus. You cannot undo this.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel reservation' }));
+    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith('Reservation cancelled.'));
+  });
+
+  it('adds people from the group with the people on the reservation locked', async () => {
+    const ben = { passengerId: 'p-ben', givenName: 'Ben', surname: 'Fictional', minor: false };
+    const fetch = server({
+      'GET /dining/reservations/res-1': [{ status: 200, body: reservation() }],
+      'GET /dining/group': [{ status: 200, body: { items: [{ ...ada, onboard: true, viewer: true }, { ...ben, onboard: false, viewer: false },
+        { ...faye, onboard: true, viewer: false }, { ...gus, onboard: true, viewer: false }] } }],
+      'POST /dining/reservations/res-1/attendees': [{ status: 200, body: { reservation: reservation({ attendees: [ada, faye, gus, { ...ben, canManage: true }], revision: 4 }) } }],
+    });
+    full();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add people' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add people' });
+    expect(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u })).toBeDisabled();
+    expect(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u })).toBeChecked();
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /Ben Fictional/u }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add 1 seat' }));
+    const result = await screen.findByRole('dialog', { name: '1 seat added' });
+    expect(result).toHaveTextContent('Ben Fictional');
+    expect(bodyOf(fetch, '/attendees')).toEqual({ mutationId: expect.any(String), expectedRevision: 3, attendeeIds: ['p-ben'] });
+    fireEvent.click(within(result).getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('People added.')).toBeInTheDocument();
+  });
+
+  it('gives an adult attendee one action, reloads after a revision conflict, and shows no actions after the start', async () => {
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ manager: faye, viewer: { passengerId: 'p-ada', manager: false, attendee: true },
+      leavePreview: { successor: null, cancels: false, losing: [] } }) }],
+    'POST /dining/reservations/res-1/attendees/p-ada/remove': [error(409, 'REVISION_CONFLICT', { reservation: reservation({ manager: faye, revision: 5,
+      viewer: { passengerId: 'p-ada', manager: false, attendee: true } }) })] });
+    full();
+    expect(await screen.findByText(/You can leave until/u)).toHaveTextContent('You can leave until 20:00, when dinner starts');
+    expect(screen.queryByRole('button', { name: /^Remove/u })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave this dinner' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByText('The reservation changed meanwhile, so nothing changed. Check it and try again.')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    cleanup();
+    const past = new Date(Date.now() - 600_000).toISOString();
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ session: { ...session, startsAt: past } }) }] });
+    full();
+    expect(await screen.findByText(/started at/u)).toHaveTextContent('Dinner started at 20:00. The reservation can no longer change.');
+    expect(screen.queryByRole('button', { name: /Remove|Leave|Cancel reservation|Add people/u })).not.toBeInTheDocument();
   });
 });

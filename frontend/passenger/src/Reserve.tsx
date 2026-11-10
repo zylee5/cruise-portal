@@ -65,14 +65,17 @@ export function problemFrom(error: unknown, session: DiningSession, people: Pers
 type SheetProps = {
   title: string; session: DiningSession; people: Choice[]; me: string; hint?: string;
   submitLabel: (count: number) => string; pendingLabel: string;
+  /** People checked when the sheet opens. The default is the viewer. */
+  initial?: string[];
   send: (attendeeIds: string[], mutationId: string) => Promise<Reservation | null>;
   onDone: (result: Reservation | null) => void; onClose: () => void; onBackToDining?: () => void;
   result: (reservation: Reservation) => ReactNode;
 };
 
 /** Bottom sheet that picks people and sends one write (mock 2.1–2.6, 5.1). */
-export function PeopleSheet({ title, session, people, me, hint, submitLabel, pendingLabel, send, onDone, onClose, onBackToDining, result }: SheetProps) {
-  const [selected, setSelected] = useState<string[]>(() => people.filter(person => !person.locked && !person.unavailable && person.viewer).map(person => person.passengerId));
+export function PeopleSheet({ title, session, people, me, hint, submitLabel, pendingLabel, initial, send, onDone, onClose, onBackToDining, result }: SheetProps) {
+  const [selected, setSelected] = useState<string[]>(() => initial
+    ?? people.filter(person => !person.locked && !person.unavailable && person.viewer).map(person => person.passengerId));
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [left, setLeft] = useState(session.seatsLeft);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiningPage } from './Dining';
 import { ReservationPage } from './Reservation';
-import { ReservationActions } from './ReservationActions';
+import { Deadlines, ReservationActions, RowAction } from './ReservationActions';
 import { HorizonArt } from './HorizonArt';
 import { Icon } from './icons';
 import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
@@ -76,6 +76,8 @@ export function App() {
   }, []);
 
   const signedOut = useCallback(() => endSession(true), [endSession]);
+  /** The viewer can no longer read or change the reservation: go to Dining with the message (R-05, R-06). */
+  const leaveReservation = (text: string) => { setFlash(text); window.location.hash = '#/dining'; };
 
   const loadVoyage = useCallback(async () => {
     setVoyageError('');
@@ -210,8 +212,9 @@ export function App() {
           {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
       </main> : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
-        onSignedOut={signedOut} backHref="#/dining" actions={(reservation, update) => <ReservationActions reservation={reservation} update={update}
-          onGone={text => { setFlash(text); window.location.hash = '#/dining'; }} />} /> : <>
+        onSignedOut={signedOut} backHref="#/dining" deadlines={reservation => <Deadlines reservation={reservation} />}
+        rowAction={(reservation, person, update) => <RowAction reservation={reservation} person={person} update={update} onGone={leaveReservation} />}
+        actions={(reservation, update) => <ReservationActions reservation={reservation} update={update} onGone={leaveReservation} />} /> : <>
         <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
         <DiningPage heading={summaryHeading} onSignedOut={signedOut} flash={flash} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
       </>}

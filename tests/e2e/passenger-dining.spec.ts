@@ -156,3 +156,34 @@ test('R-05: a manager transfers management to an adult attendee', async ({ page 
   await expect(page.getByText('Created by you')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Transfer management' })).toHaveCount(0);
 });
+
+test('R-06: a manager removes an attendee and cancels the reservation', async ({ page }) => {
+  const meal = mealFor(test.info().project.name);
+  const word = meal.toLowerCase();
+  await signIn(page, pins.ben);
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(2).click();
+  const row = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) })
+    .locator('.sess').filter({ hasText: meal });
+  await row.getByRole('button', { name: new RegExp(`^Reserve ${word}`, 'u') }).click();
+  const sheet = page.getByRole('dialog', { name: `Reserve ${word}` });
+  await sheet.getByRole('checkbox', { name: /Faye Fictional/u }).check();
+  await sheet.getByRole('button', { name: 'Reserve 2 seats' }).click();
+  await page.getByRole('dialog', { name: '2 seats reserved' }).getByRole('button', { name: 'Done' }).click();
+  await row.getByRole('link', { name: 'My reservation' }).click();
+
+  await expect(page.getByText(/^Add people until/u)).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Faye' }).click();
+  await page.getByRole('alertdialog', { name: `Remove Faye from this ${word}?` }).getByRole('button', { name: 'Remove Faye' }).click();
+  await expect(page.getByText('Faye Fictional was removed.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'People' }).getByRole('listitem')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Cancel reservation' }).click();
+  const cancel = page.getByRole('alertdialog', { name: 'Cancel this reservation?' });
+  await expect(cancel).toContainText('The seat is released: you. You cannot undo this.');
+  await page.screenshot({ path: `test-results/passenger-cancel-${test.info().project.name}.png` });
+  await cancel.getByRole('button', { name: 'Cancel reservation' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
+  await expect(page.getByText('Reservation cancelled.')).toBeVisible();
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(2).click();
+  await expect(row.getByRole('button', { name: new RegExp(`^Reserve ${word}`, 'u') })).toBeVisible();
+});

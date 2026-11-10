@@ -189,6 +189,11 @@ a.button.secondary:hover { background: var(--hover-mist); }
 .textbtn { width: auto; min-height: 44px; padding: 0 .25rem; color: var(--deep-channel); background: none; border: 0; font-size: .875rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 .textbtn:hover:not(:disabled) { background: none; color: var(--bridge-navy); border: 0; }
 .textbtn.danger { color: var(--distress-red); }
+button.secondary.warn { color: var(--distress-red); }
+button.secondary.warn:hover:not(:disabled) { background: var(--distress-tint); color: var(--distress-red); }
+.actions .textbtn { justify-self: center; }
+/* A text action stays text, also when it is a danger action (mock 3.3: "Cancel reservation"). */
+button.textbtn.danger, button.textbtn.danger:hover:not(:disabled) { color: var(--distress-red); background: none; border: 0; }
 button.danger { background: var(--distress-red); border-color: var(--distress-red); }
 button.danger:hover:not(:disabled) { background: var(--distress-deep); border-color: var(--distress-deep); }
 

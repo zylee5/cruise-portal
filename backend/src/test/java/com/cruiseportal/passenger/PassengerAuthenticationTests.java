@@ -276,7 +276,8 @@ class PassengerAuthenticationTests {
         assertThat(paths.propertyNames()).containsExactlyInAnyOrder(PREFIX + "/auth/csrf", PREFIX + "/auth/login",
                 PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/dining/sessions",
                 PREFIX + "/dining/group", PREFIX + "/dining/reservations", PREFIX + "/dining/reservations/{reservationId}",
-                PREFIX + "/dining/reservations/{reservationId}/transfer");
+                PREFIX + "/dining/reservations/{reservationId}/transfer", PREFIX + "/dining/reservations/{reservationId}/attendees",
+                PREFIX + "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", PREFIX + "/dining/reservations/{reservationId}/cancel");
         var login = paths.path(PREFIX + "/auth/login").path("post");
         assertThat(login.path("parameters").get(0).path("name").asString()).isEqualTo("X-CSRF-TOKEN");
         assertThat(login.path("requestBody").path("content").path("application/json").path("schema").path("required"))
@@ -324,6 +325,25 @@ class PassengerAuthenticationTests {
                 .path("schema").path("properties").has("reservation")).isTrue();
         assertThat(result.path("properties").path("attendees").path("items").path("required"))
                 .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage");
+        assertThat(result.path("properties").path("leavePreview").path("required")).extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder("successor", "cancels", "losing");
+        for (String suffix : List.of("/attendees", "/attendees/{passengerId}/remove", "/cancel")) {
+            var operation = paths.path(PREFIX + "/dining/reservations/{reservationId}" + suffix).path("post");
+            assertThat(operation.path("security").get(0).has("passengerSession")).isTrue();
+            assertThat(operation.path("parameters")).extracting(p -> p.path("name").asString())
+                    .contains("X-CSRF-TOKEN", "reservationId");
+            var schema = operation.path("requestBody").path("content").path("application/json").path("schema");
+            assertThat(schema.path("required")).extracting(JsonNode::asString).contains("mutationId", "expectedRevision");
+            if (suffix.equals("/attendees")) {
+                assertThat(schema.path("properties").path("attendeeIds").path("maxItems").asInt()).isEqualTo(20);
+            } else if (suffix.contains("{passengerId}")) {
+                assertThat(operation.path("parameters")).extracting(p -> p.path("name").asString()).contains("passengerId");
+            }
+            assertThat(operation.path("responses").path("200").path("content").path("application/json").path("schema")
+                    .path("required")).extracting(JsonNode::asString).containsExactly("reservation");
+            assertThat(operation.path("responses").path("409").path("content").path("application/json").path("schema")
+                    .path("properties").has("reservation")).isTrue();
+        }
         var insecure = new MockHttpServletRequest("GET", PREFIX + "/openapi");
         var refused = new MockHttpServletResponse();
         security.doFilter(insecure, refused, (req, res) -> { throw new AssertionError("Escaped the security chain"); });
@@ -579,7 +599,7 @@ class PassengerAuthenticationTests {
             assertThat(response.getStatus()).as(body(response).toString()).isEqualTo(201);
             var saved = body(response);
             assertThat(saved.propertyNames()).containsExactlyInAnyOrder("id", "status", "revision", "session", "createdBy",
-                    "manager", "attendees", "viewer", "addUntilLocal", "changeUntilLocal");
+                    "manager", "attendees", "viewer", "addUntilLocal", "changeUntilLocal", "leavePreview");
             assertThat(saved.path("status").asString()).isEqualTo("ACTIVE");
             assertThat(saved.path("revision").asLong()).isZero();
             assertThat(saved.path("createdBy")).isEqualTo(mapper.valueToTree(Map.of("passengerId", ada,
@@ -1364,6 +1384,414 @@ class PassengerAuthenticationTests {
             }
             assertThat(transfer(cookie, id, input).getStatus()).isEqualTo(200);
         });
+    }
+
+    @Test
+    void addAcceptsAnAshoreAdultAndClosesBeforeRemovalAndCancellation() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Add cutoff"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"))));
+            var added = change(ada, id, "/attendees", addRequest(0, passengerId("Ben")));
+            assertThat(added.getStatus()).isEqualTo(200);
+            assertThat(body(added).propertyNames()).containsExactly("reservation");
+            assertThat(body(added).path("reservation").path("attendees")).extracting(p -> p.path("givenName").asString())
+                    .containsExactly("Ada", "Ben");
+            assertThat(body(added).path("reservation").path("session").path("seatsLeft").asInt()).isEqualTo(40);
+            jdbc.update("UPDATE dining_session SET booking_closes_local=? WHERE id=?", now, slot);
+            var failed = addRequest(1, passengerId("Faye"));
+            assertError(change(ada, id, "/attendees", failed), 409, "ADD_CLOSED");
+            assertNoReceipt(failed);
+            assertThat(change(ada, id, removePath("Ben"), changeRequest(1)).getStatus()).isEqualTo(200);
+            assertThat(change(ada, id, "/cancel", changeRequest(2)).getStatus()).isEqualTo(200);
+            assertHistory(id, "CREATE", "ADD", "REMOVE", "CANCEL");
+        });
+    }
+
+    @Test
+    void removingAnAttendeeReleasesTheSeatAndReadAccessImmediately() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Remove"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Gus"))));
+            var response = change(ada, id, removePath("Gus"), changeRequest(0));
+            assertThat(response.getStatus()).isEqualTo(200);
+            var current = body(response).path("reservation");
+            assertThat(current.path("attendees")).extracting(p -> p.path("givenName").asString()).containsExactly("Ada");
+            assertThat(current.path("session").path("seatsLeft").asInt()).isEqualTo(41);
+            var listed = diningItem(body(call("GET", "/dining/sessions", gus, null, null)).path("items"), slot);
+            assertThat(listed.path("mine").isNull()).isTrue();
+            assertThat(listed.path("seatsLeft").asInt()).isEqualTo(41);
+            assertError(call("GET", "/dining/reservations/" + id, gus, null, null), 404, "RESERVATION_NOT_FOUND");
+            assertThat(jdbc.queryForObject("SELECT status FROM dining_reservation_attendee WHERE reservation_id=? AND passenger_id=?",
+                    String.class, id, passengerId("Gus"))).isEqualTo("REMOVED");
+            assertThat(jdbc.queryForObject("SELECT removed_at IS NOT NULL FROM dining_reservation_attendee WHERE reservation_id=? AND passenger_id=?",
+                    Boolean.class, id, passengerId("Gus"))).isTrue();
+            assertHistory(id, "CREATE", "REMOVE");
+        });
+    }
+
+    @Test
+    void adultAttendeesCanLeaveButMinorsAndNonManagersCannotChangeOthers() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Leave permissions"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Faye"), passengerId("Gus"))));
+            var preview = body(call("GET", "/dining/reservations/" + id, faye, null, null)).path("leavePreview");
+            assertThat(preview.path("successor").isNull()).isTrue();
+            assertThat(preview.path("cancels").asBoolean()).isFalse();
+            assertThat(preview.path("losing").isEmpty()).isTrue();
+            assertError(change(gus, id, removePath("Gus"), changeRequest(0)), 403, "ADULT_REQUIRED");
+            assertError(change(faye, id, removePath("Gus"), changeRequest(0)), 403, "NOT_MANAGER");
+            assertError(change(faye, id, "/attendees", addRequest(0, passengerId("Ben"))), 403, "NOT_MANAGER");
+            assertError(change(faye, id, "/cancel", changeRequest(0)), 403, "NOT_MANAGER");
+            var input = changeRequest(0);
+            var left = change(faye, id, removePath("Faye"), input);
+            assertThat(left.getStatus()).isEqualTo(200);
+            assertThat(body(left).has("reservation")).isTrue();
+            assertThat(body(left).path("reservation").isNull()).isTrue();
+            assertThat(change(faye, id, removePath("Faye"), input).getContentAsString()).isEqualTo(left.getContentAsString());
+            assertError(call("GET", "/dining/reservations/" + id, faye, null, null), 404, "RESERVATION_NOT_FOUND");
+            assertHistory(id, "CREATE", "LEAVE");
+        });
+    }
+
+    @Test
+    void managerLeaveSelectsTheEarliestAddedEligibleAdultAndKeepsMinorPlaces() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Succession"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            var created = reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Gus"), passengerId("Faye"), passengerId("Ben")));
+            UUID id = reservationId(created);
+            assertThat(body(created).path("leavePreview").path("successor").path("givenName").asString()).isEqualTo("Faye");
+            assertThat(body(created).path("leavePreview").path("cancels").asBoolean()).isFalse();
+            assertThat(body(created).path("leavePreview").path("losing").size()).isZero();
+            var result = change(ada, id, removePath("Ada"), changeRequest(0));
+            assertThat(result.getStatus()).isEqualTo(200);
+            assertThat(body(result).path("reservation").isNull()).isTrue();
+            var current = body(call("GET", "/dining/reservations/" + id, faye, null, null));
+            assertThat(current.path("manager").path("givenName").asString()).isEqualTo("Faye");
+            assertThat(current.path("createdBy").path("givenName").asString()).isEqualTo("Ada");
+            assertThat(current.path("attendees")).extracting(p -> p.path("givenName").asString()).containsExactly("Gus", "Faye", "Ben");
+            assertThat(current.path("revision").asLong()).isEqualTo(2);
+            assertHistory(id, "CREATE", "LEAVE", "SUCCESSION");
+            assertThat(jdbc.queryForList("SELECT actor_passenger_id FROM dining_reservation_history WHERE reservation_id=? ORDER BY revision",
+                    UUID.class, id)).containsOnly(passengerId("Ada"));
+            assertThat(jdbc.queryForList("SELECT snapshot->'header'->>'manager_id' FROM dining_reservation_history WHERE reservation_id=? ORDER BY revision",
+                    String.class, id)).containsExactly(passengerId("Ada").toString(), passengerId("Ada").toString(), passengerId("Faye").toString());
+        });
+    }
+
+    @Test
+    void managerLeavePrefersTheCreatorOverAnEarlierAddedEligibleAdult() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Creator first"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ben"), passengerId("Faye"), passengerId("Ada"))));
+            assertThat(transfer(ada, id, transferRequest(0, passengerId("Faye"))).getStatus()).isEqualTo(200);
+            var preview = body(call("GET", "/dining/reservations/" + id, faye, null, null)).path("leavePreview");
+            assertThat(preview.path("successor").path("givenName").asString()).isEqualTo("Ada");
+            assertThat(change(faye, id, removePath("Faye"), changeRequest(1)).getStatus()).isEqualTo(200);
+            assertThat(body(call("GET", "/dining/reservations/" + id, ada, null, null)).path("manager").path("givenName").asString()).isEqualTo("Ada");
+            assertHistory(id, "CREATE", "TRANSFER", "LEAVE", "SUCCESSION");
+        });
+    }
+
+    @Test
+    void managerLeaveSkipsIneligibleAdultsWhenSelectingTheSuccessor() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Eligible successor"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String ben = session(login(csrf(null), NOVEMBER, BEN_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Faye"), passengerId("Ben"), passengerId("Gus"))));
+            jdbc.update("UPDATE passenger_passenger SET participation_active=false WHERE id=?", passengerId("Faye"));
+            var preview = body(call("GET", "/dining/reservations/" + id, ada, null, null)).path("leavePreview");
+            assertThat(preview.path("successor").path("givenName").asString()).isEqualTo("Ben");
+            assertThat(change(ada, id, removePath("Ada"), changeRequest(0)).getStatus()).isEqualTo(200);
+            assertThat(body(call("GET", "/dining/reservations/" + id, ben, null, null)).path("manager").path("givenName").asString()).isEqualTo("Ben");
+        });
+    }
+
+    @Test
+    void managerLeaveWithoutASuccessorCancelsRemainingPlacesAndNamesThemInThePreview() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("No successor"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            var created = reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Gus")));
+            UUID id = reservationId(created);
+            var preview = body(created).path("leavePreview");
+            assertThat(preview.path("successor").isNull()).isTrue();
+            assertThat(preview.path("cancels").asBoolean()).isTrue();
+            assertThat(preview.path("losing")).extracting(p -> p.path("givenName").asString()).containsExactly("Gus");
+            var response = change(ada, id, removePath("Ada"), changeRequest(0));
+            assertThat(response.getStatus()).isEqualTo(200);
+            // The creator remains the manager of this cancelled reservation and can still read it.
+            assertThat(body(response).path("reservation").path("status").asString()).isEqualTo("CANCELLED");
+            var cancelled = body(call("GET", "/dining/reservations/" + id, gus, null, null));
+            assertThat(cancelled.path("status").asString()).isEqualTo("CANCELLED");
+            assertThat(cancelled.has("leavePreview")).isFalse();
+            assertThat(jdbc.queryForList("SELECT status FROM dining_reservation_attendee WHERE reservation_id=? ORDER BY added_order",
+                    String.class, id)).containsExactly("REMOVED", "CANCELLED");
+            assertThat(jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM dining_reservation WHERE id=?", Boolean.class, id)).isTrue();
+            assertThat(cancelled.path("session").path("seatsLeft").asInt()).isEqualTo(42);
+            assertHistory(id, "CREATE", "LEAVE", "AUTO_CANCEL");
+        });
+    }
+
+    @Test
+    void removingOrLeavingTheLastAttendeeCancelsAlsoWithANonAttendingManager() {
+        withPassengerDining((voyage, now) -> {
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            for (String mode : List.of("manager-remove", "attendee-leave", "manager-leave")) {
+                UUID slot = diningSession(diningRestaurant(mode), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                        now.toLocalDate().plusDays(1).atTime(20, 0));
+                String person = "manager-remove".equals(mode) ? "Gus" : "attendee-leave".equals(mode) ? "Faye" : "Ada";
+                UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId(person))));
+                String actor = "attendee-leave".equals(mode) ? faye : ada;
+                var current = body(call("GET", "/dining/reservations/" + id, actor, null, null));
+                if (!"manager-remove".equals(mode)) {
+                    assertThat(current.path("leavePreview").path("cancels").asBoolean()).isTrue();
+                    assertThat(current.path("leavePreview").path("losing").size()).isZero();
+                } else {
+                    assertThat(current.has("leavePreview")).isFalse();
+                }
+                var response = change(actor, id, removePath(person), changeRequest(0));
+                assertThat(response.getStatus()).isEqualTo(200);
+                var cancelled = body(call("GET", "/dining/reservations/" + id, ada, null, null));
+                assertThat(cancelled.path("status").asString()).isEqualTo("CANCELLED");
+                assertThat(cancelled.path("session").path("seatsLeft").asInt()).isEqualTo(42);
+                assertHistory(id, "CREATE", "manager-remove".equals(mode) ? "REMOVE" : "LEAVE", "AUTO_CANCEL");
+            }
+        });
+    }
+
+    @Test
+    void cancellationReleasesEverySeatRetainsRowsAndPreservesOnlyAuthorizedReads() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Cancel"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String ben = session(login(csrf(null), NOVEMBER, BEN_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Faye"), passengerId("Gus"), passengerId("Ben"))));
+            assertThat(change(ada, id, removePath("Ben"), changeRequest(0)).getStatus()).isEqualTo(200);
+            var input = changeRequest(1);
+            var response = change(ada, id, "/cancel", input);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(body(response).path("reservation").path("status").asString()).isEqualTo("CANCELLED");
+            assertThat(change(ada, id, "/cancel", input).getContentAsString()).isEqualTo(response.getContentAsString());
+            for (String cookie : List.of(ada, faye, gus)) {
+                assertThat(call("GET", "/dining/reservations/" + id, cookie, null, null).getStatus()).isEqualTo(200);
+                var listed = diningItem(body(call("GET", "/dining/sessions", cookie, null, null)).path("items"), slot);
+                assertThat(listed.path("mine").isNull()).isTrue();
+                assertThat(listed.path("seatsLeft").asInt()).isEqualTo(42);
+            }
+            assertError(call("GET", "/dining/reservations/" + id, ben, null, null), 404, "RESERVATION_NOT_FOUND");
+            assertThat(jdbc.queryForList("SELECT status FROM dining_reservation_attendee WHERE reservation_id=? ORDER BY added_order",
+                    String.class, id)).containsExactly("CANCELLED", "CANCELLED", "REMOVED");
+            for (String path : List.of("/attendees", removePath("Faye"), "/cancel")) {
+                var request = path.equals("/attendees") ? addRequest(2, passengerId("Ben")) : changeRequest(2);
+                assertError(change(ada, id, path, request), 409, "RESERVATION_CANCELLED");
+                assertNoReceipt(request);
+            }
+            assertHistory(id, "CREATE", "REMOVE", "CANCEL");
+            assertThat(reserve(ben, reservationRequest(slot, passengerId("Ben"))).getStatus()).isEqualTo(201);
+        });
+    }
+
+    @Test
+    void everyChangeClosesAtTheScheduledStartIncludingAdd() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Start cutoff"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Faye"))));
+            jdbc.update("UPDATE dining_session SET session_date=?,local_start=?,local_end=?,booking_closes_local=null WHERE id=?",
+                    now.toLocalDate(), now.toLocalTime(), now.plusMinutes(2).toLocalTime(), slot);
+            Instant starts = now.atZone(ZoneId.of("Asia/Kuala_Lumpur")).toInstant();
+            for (Instant instant : List.of(starts, starts.plusSeconds(1))) {
+                doReturn(Timestamp.from(instant)).when(jdbc).queryForObject("SELECT clock_timestamp()", Timestamp.class);
+                assertError(change(ada, id, "/attendees", addRequest(0, passengerId("Ben"))), 409, "CHANGE_CLOSED");
+                assertError(change(ada, id, removePath("Faye"), changeRequest(0)), 409, "CHANGE_CLOSED");
+                assertError(change(faye, id, removePath("Faye"), changeRequest(0)), 409, "CHANGE_CLOSED");
+                assertError(change(ada, id, "/cancel", changeRequest(0)), 409, "CHANGE_CLOSED");
+            }
+            assertHistory(id, "CREATE");
+        });
+    }
+
+    @Test
+    void staleChangesAndTransferReturnTheCurrentReservationWithoutSavingAnything() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Revision conflict"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Faye"))));
+            assertThat(change(ada, id, "/attendees", addRequest(0, passengerId("Ben"))).getStatus()).isEqualTo(200);
+            for (String path : List.of("/attendees", removePath("Faye"), "/cancel", "/transfer")) {
+                var input = path.equals("/attendees") ? addRequest(0, passengerId("Gus"))
+                        : path.equals("/transfer") ? transferRequest(0, passengerId("Faye")) : changeRequest(0);
+                var result = change(ada, id, path, input);
+                assertError(result, 409, "REVISION_CONFLICT");
+                var current = body(call("GET", "/dining/reservations/" + id, ada, null, null));
+                assertThat((Object) body(result).path("reservation")).isEqualTo(current);
+                assertNoReceipt(input);
+            }
+            var staleLeave = change(faye, id, removePath("Faye"), changeRequest(0));
+            assertError(staleLeave, 409, "REVISION_CONFLICT");
+            assertThat(body(staleLeave).path("reservation").path("viewer").path("manager").asBoolean()).isFalse();
+            assertHistory(id, "CREATE", "ADD");
+        });
+    }
+
+    @Test
+    void addAppliesGroupEligibilityLimitsAndCapacityAtomicallyAndAllowsReaddingRemovedPeople() {
+        withPassengerDining((voyage, now) -> {
+            LocalDate day = now.toLocalDate().plusDays(1);
+            UUID slot = diningSession(diningRestaurant("Add rules"), voyage, day.atTime(18, 0), day.atTime(20, 0));
+            UUID overlap = diningSession(diningRestaurant("Overlap"), voyage, day.atTime(19, 0), day.atTime(21, 0));
+            UUID later = diningSession(diningRestaurant("Same meal"), voyage, day.atTime(21, 0), day.atTime(22, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"))));
+            var invalid = addRequest(0, passengerId("Cy"), passengerId("Dee"), UUID.randomUUID());
+            var rejected = change(ada, id, "/attendees", invalid);
+            assertError(rejected, 409, "ATTENDEE_NOT_ELIGIBLE");
+            assertThat(body(rejected).path("attendees")).extracting(p -> p.path("reason").asString())
+                    .containsExactly("NOT_ELIGIBLE", "NOT_IN_GROUP", "NOT_IN_GROUP");
+            assertNoReceipt(invalid);
+            assertDiningLimit(change(ada, id, "/attendees", addRequest(0, passengerId("Ada"))), passengerId("Ada"), "ALREADY_IN_SESSION");
+            assertThat(reserve(ada, reservationRequest(overlap, passengerId("Faye"))).getStatus()).isEqualTo(201);
+            assertDiningLimit(change(ada, id, "/attendees", addRequest(0, passengerId("Faye"))), passengerId("Faye"), "OVERLAP");
+            assertThat(reserve(ada, reservationRequest(later, passengerId("Ben"))).getStatus()).isEqualTo(201);
+            assertDiningLimit(change(ada, id, "/attendees", addRequest(0, passengerId("Ben"))), passengerId("Ben"), "MEAL_LIMIT");
+            jdbc.update("UPDATE dining_session SET seats=1 WHERE id=?", slot);
+            var full = change(ada, id, "/attendees", addRequest(0, passengerId("Gus")));
+            assertError(full, 409, "NOT_ENOUGH_SEATS");
+            assertThat(body(full).path("seatsLeft").asInt()).isZero();
+            assertHistory(id, "CREATE");
+            jdbc.update("UPDATE dining_session SET seats=3 WHERE id=?", slot);
+            assertThat(change(ada, id, "/attendees", addRequest(0, passengerId("Gus"))).getStatus()).isEqualTo(200);
+            assertThat(change(ada, id, removePath("Gus"), changeRequest(1)).getStatus()).isEqualTo(200);
+            assertThat(change(ada, id, "/attendees", addRequest(2, passengerId("Gus"))).getStatus()).isEqualTo(200);
+            assertThat(jdbc.queryForList("SELECT status FROM dining_reservation_attendee WHERE reservation_id=? AND passenger_id=? ORDER BY added_order",
+                    String.class, id, passengerId("Gus"))).containsExactly("REMOVED", "ACTIVE");
+            assertHistory(id, "CREATE", "ADD", "REMOVE", "ADD");
+        });
+    }
+
+    @Test
+    void changeReceiptsReplayIdenticalBodiesAfterLaterChangesAndBindTheRouteAndTarget() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Change retries"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"))));
+            var addInput = addRequest(0, passengerId("Ben"));
+            var added = change(ada, id, "/attendees", addInput);
+            assertThat(added.getStatus()).isEqualTo(200);
+            var removeInput = changeRequest(1);
+            var removed = change(ada, id, removePath("Ben"), removeInput);
+            assertThat(removed.getStatus()).isEqualTo(200);
+            assertThat(change(ada, id, "/cancel", changeRequest(2)).getStatus()).isEqualTo(200);
+            assertThat(change(ada, id, "/attendees", addInput).getContentAsString()).isEqualTo(added.getContentAsString());
+            assertThat(change(ada, id, removePath("Ben"), removeInput).getContentAsString()).isEqualTo(removed.getContentAsString());
+            assertError(change(ada, id, removePath("Ada"), removeInput), 409, "REQUEST_ID_REUSED");
+            assertError(change(ada, id, "/cancel", removeInput), 409, "REQUEST_ID_REUSED");
+            assertError(change(ada, UUID.randomUUID(), "/attendees", addInput), 409, "REQUEST_ID_REUSED");
+            addInput.put("attendeeIds", List.of(passengerId("Gus")));
+            assertError(change(ada, id, "/attendees", addInput), 409, "REQUEST_ID_REUSED");
+            assertHistory(id, "CREATE", "ADD", "REMOVE", "CANCEL");
+        });
+    }
+
+    @Test
+    void changeRoutesRequireAuthenticationCsrfAndValidFieldsAndProtectReadPrivacy() {
+        withPassengerDining((voyage, now) -> {
+            UUID slot = diningSession(diningRestaurant("Change validation"), voyage, now.toLocalDate().plusDays(1).atTime(18, 0),
+                    now.toLocalDate().plusDays(1).atTime(20, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String ben = session(login(csrf(null), NOVEMBER, BEN_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"))));
+            for (String path : List.of("/attendees", removePath("Ada"), "/cancel")) {
+                var input = path.equals("/attendees") ? addRequest(0, passengerId("Ben")) : changeRequest(0);
+                String full = "/dining/reservations/" + id + path;
+                assertError(call("POST", full, ada, null, input), 403, "CSRF_INVALID");
+                var anonymous = csrf(null);
+                assertError(call("POST", full, session(anonymous), token(anonymous), input), 401, "AUTHENTICATION_REQUIRED");
+                assertError(change(ben, id, path, input), 404, "RESERVATION_NOT_FOUND");
+                assertError(change(ada, UUID.randomUUID(), path, input), 404, "RESERVATION_NOT_FOUND");
+                for (String field : List.of("mutationId", "expectedRevision")) {
+                    var missing = new java.util.LinkedHashMap<>(input);
+                    missing.remove(field);
+                    assertError(change(ada, id, path, missing), 400, "INVALID_REQUEST");
+                }
+                for (Object revision : List.of(-1, 0.5, "0")) {
+                    input.put("expectedRevision", revision);
+                    assertError(change(ada, id, path, input), 400, "INVALID_REQUEST");
+                }
+            }
+            for (Object ids : List.of(List.of(), List.of(passengerId("Ben"), passengerId("Ben")), List.of("bad-id"),
+                    java.util.stream.IntStream.range(0, 21).mapToObj(i -> UUID.randomUUID()).toList(), "bad")) {
+                var input = changeRequest(0);
+                input.put("attendeeIds", ids);
+                assertError(change(ada, id, "/attendees", input), 400, "INVALID_REQUEST");
+            }
+            assertError(call("POST", "/dining/reservations/invalid/cancel", ada, token(csrf(ada)), changeRequest(0)), 400, "INVALID_REQUEST");
+            assertError(change(ada, id, "/attendees/invalid/remove", changeRequest(0)), 400, "INVALID_REQUEST");
+            assertHistory(id, "CREATE");
+        });
+    }
+
+    private Map<String, Object> changeRequest(long revision) {
+        return new java.util.LinkedHashMap<>(Map.of("mutationId", UUID.randomUUID(), "expectedRevision", revision));
+    }
+
+    private Map<String, Object> addRequest(long revision, UUID... people) {
+        var input = changeRequest(revision);
+        input.put("attendeeIds", List.of(people));
+        return input;
+    }
+
+    private UUID reservationId(MockHttpServletResponse response) {
+        assertThat(response.getStatus()).as(body(response).toString()).isEqualTo(201);
+        return UUID.fromString(body(response).path("id").asString());
+    }
+
+    private String removePath(String name) {
+        return "/attendees/" + passengerId(name) + "/remove";
+    }
+
+    private MockHttpServletResponse change(String cookie, UUID id, String path, Object input) throws Exception {
+        return call("POST", "/dining/reservations/" + id + path, cookie, token(csrf(cookie)), input);
+    }
+
+    private void assertHistory(UUID id, String... actions) {
+        assertThat(jdbc.queryForList("SELECT action FROM dining_reservation_history WHERE reservation_id=? ORDER BY revision",
+                String.class, id)).containsExactly(actions);
+        assertThat(jdbc.queryForList("SELECT revision FROM dining_reservation_history WHERE reservation_id=? ORDER BY revision",
+                Long.class, id)).containsExactly(java.util.stream.LongStream.range(0, actions.length).boxed().toArray(Long[]::new));
+        assertThat(jdbc.queryForObject("SELECT revision FROM dining_reservation WHERE id=?", Long.class, id)).isEqualTo(actions.length - 1L);
+    }
+
+    private void assertNoReceipt(Map<String, Object> input) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, input.get("mutationId"))).isZero();
     }
 
     private Map<String, Object> transferRequest(long revision, UUID newManager) {

@@ -50,6 +50,20 @@ class PassengerDiningApi implements PassengerRouteHandler {
             if ("POST".equals(method) && "/dining/reservations".equals(path)) {
                 return writes.execute(status -> reservations.create(body));
             }
+            if ("POST".equals(method) && path.startsWith("/dining/reservations/")) {
+                var parts = path.substring("/dining/reservations/".length()).split("/");
+                UUID id = DiningRequest.uuid(parts[0], "reservationId");
+                if (parts.length == 2 && "attendees".equals(parts[1])) {
+                    return writes.execute(status -> reservations.add(id, body));
+                }
+                if (parts.length == 4 && "attendees".equals(parts[1]) && "remove".equals(parts[3])) {
+                    UUID passenger = DiningRequest.uuid(parts[2], "passengerId");
+                    return writes.execute(status -> reservations.remove(id, passenger, body));
+                }
+                if (parts.length == 2 && "cancel".equals(parts[1])) {
+                    return writes.execute(status -> reservations.cancel(id, body));
+                }
+            }
             if ("POST".equals(method) && path.startsWith("/dining/reservations/") && path.endsWith("/transfer")) {
                 UUID id = DiningRequest.uuid(path.substring("/dining/reservations/".length(), path.length() - "/transfer".length()),
                         "reservationId");
