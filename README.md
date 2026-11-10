@@ -145,6 +145,7 @@ The loader gives each fictional passenger a random 6-digit PIN and shows the PIN
 The loader requires the current fictional passenger records. It stops if passenger PINs already exist.
 Ada, Ben, Faye, and Gus can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
 Sign in at the passenger portal with the booking reference and a printed PIN.
+To keep the printed PINs for later, save them in `.local/demo-passenger-pins.md`. Git ignores `.local/`. Never commit PINs.
 
 #### Dining sessions
 
