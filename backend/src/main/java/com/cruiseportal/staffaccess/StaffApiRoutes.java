@@ -40,6 +40,8 @@ final class StaffApiRoutes {
             new Route("GET", "/dining/voyages", "List voyages for dining", Activity.RENEWS),
             new Route("GET", "/dining/restaurants/{restaurantId}/sessions", "List dining sessions for a voyage", Activity.RENEWS),
             new Route("POST", "/dining/restaurants/{restaurantId}/sessions", "Create a dining session", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch-preview", "Preview a batch of dining sessions", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch", "Create a batch of dining sessions", Activity.RENEWS),
             new Route("PUT", "/dining/sessions/{sessionId}", "Change a dining session", Activity.RENEWS),
             new Route("POST", "/dining/sessions/{sessionId}/delete", "Delete a dining session", Activity.RENEWS),
             new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
@@ -214,6 +216,15 @@ final class StaffApiRoutes {
     }
     private static Map<String, Object> diningRequestSchema(Route route) {
         var properties = new LinkedHashMap<String, Object>();
+        if (isDiningBatch(route)) {
+            if (route.path().endsWith("/batch")) {
+                properties.put("mutationId", UUID_SCHEMA);
+            }
+            properties.put("voyageId", UUID_SCHEMA);
+            properties.put("items", Map.of("type", "array", "minItems", 1, "maxItems", 200, "uniqueItems", true,
+                    "items", diningSessionSchema(new LinkedHashMap<>())));
+            return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
+        }
         properties.put("mutationId", UUID_SCHEMA);
         if (route.method().equals("PUT") || route.path().endsWith("/delete")) {
             properties.put("expectedRevision", Map.of("type", "integer", "minimum", 0));
@@ -232,21 +243,29 @@ final class StaffApiRoutes {
             if (route.method().equals("POST")) {
                 properties.put("voyageId", UUID_SCHEMA);
             }
-            properties.put("sessionDate", Map.of("type", "string", "format", "date"));
-            properties.put("mealPeriod", Map.of("type", "string", "enum", List.of("BREAKFAST", "LUNCH", "DINNER")));
-            var time = Map.of("type", "string", "pattern", "^[0-9]{2}:[0-9]{2}$");
-            properties.put("localStart", time);
-            properties.put("localEnd", time);
-            properties.put("seats", seats);
-            properties.put("admissionType", admission);
+            return diningSessionSchema(properties);
         }
+        return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
+    }
+
+    static boolean isDiningBatch(Route route) {
+        return route.path().endsWith("/sessions/batch") || route.path().endsWith("/sessions/batch-preview");
+    }
+
+    private static Map<String, Object> diningSessionSchema(Map<String, Object> properties) {
+        properties.put("sessionDate", Map.of("type", "string", "format", "date"));
+        properties.put("mealPeriod", Map.of("type", "string", "enum", List.of("BREAKFAST", "LUNCH", "DINNER")));
+        var time = Map.of("type", "string", "pattern", "^[0-9]{2}:[0-9]{2}$");
+        properties.put("localStart", time);
+        properties.put("localEnd", time);
+        properties.put("seats", Map.of("type", "integer", "minimum", 1, "maximum", 1000));
+        properties.put("admissionType", Map.of("type", "string",
+                "enum", List.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY")));
         var required = List.copyOf(properties.keySet());
-        if (properties.containsKey("localStart")) {
-            var dateTime = Map.of("type", List.of("string", "null"), "pattern",
-                    "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$");
-            properties.put("bookingOpensLocal", dateTime);
-            properties.put("bookingClosesLocal", dateTime);
-        }
+        var dateTime = Map.of("type", List.of("string", "null"), "pattern",
+                "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$");
+        properties.put("bookingOpensLocal", dateTime);
+        properties.put("bookingClosesLocal", dateTime);
         return Map.of("type", "object", "properties", properties, "required", required);
     }
 

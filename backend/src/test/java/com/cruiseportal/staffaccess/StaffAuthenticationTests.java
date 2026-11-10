@@ -334,6 +334,7 @@ class StaffAuthenticationTests {
                 "GET /dining/restaurants", "POST /dining/restaurants", "PUT /dining/restaurants/{restaurantId}",
                 "GET /dining/voyages", "GET /dining/restaurants/{restaurantId}/sessions",
                 "POST /dining/restaurants/{restaurantId}/sessions", "PUT /dining/sessions/{sessionId}",
+                "POST /dining/restaurants/{restaurantId}/sessions/batch-preview", "POST /dining/restaurants/{restaurantId}/sessions/batch",
                 "POST /dining/sessions/{sessionId}/delete", "GET /activity/venues");
         var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
         for (var route : StaffApiRoutes.ROUTES) {

@@ -65,8 +65,9 @@ class StaffApiFilter extends OncePerRequestFilter {
                 request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
                 if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
-                    // F-08 Decision 11: a complete venue-role list has up to 200 items. Other requests keep 8 KiB.
-                    int limit = route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
+                    // The batch and venue assignment routes can each accept up to 200 items.
+                    int limit = StaffApiRoutes.isDiningBatch(route) ? 65536
+                            : route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
                     byte[] body = request.getInputStream().readNBytes(limit + 1);
                     if (body.length > limit) {
                         write(response, service.error(413, "REQUEST_TOO_LARGE", id));

@@ -153,3 +153,66 @@ test('an administrator adds a restaurant, cannot see its sessions without a role
   expect(await noHorizontalScroll(page)).toBeTruthy();
   await page.screenshot({ path: `test-results/dining-restaurant-error-${test.info().project.name}.png`, fullPage: true });
 });
+
+test('a session manager repeats a session on another date and copies it to a third date (R-01.1)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  // The planned voyage has no fixture sessions. Each viewport project uses its own times, so parallel projects do not overlap.
+  const slot = { desktop: ['06:00', '06:45'], phone: ['07:00', '07:45'], 'review-width': ['08:00', '08:45'] }[test.info().project.name] ?? ['09:00', '09:45'];
+  const time = `${slot[0]}–${slot[1]}`;
+
+  await signIn(page, 'STAFF-000002', 'Disposable-Ordinary-Test-Only');
+  await openRestaurants(page);
+  await page.getByRole('link', { name: 'Fictional Coral Dining', exact: true }).click();
+  await page.getByLabel('Voyage').selectOption({ label: 'Fictional December voyage (planned)' });
+  await page.getByRole('button', { name: 'Add session', exact: true }).click();
+  await page.getByLabel('Start', { exact: true }).selectOption(slot[0]);
+  await page.getByLabel('End', { exact: true }).selectOption(slot[1]);
+  await page.getByLabel('Breakfast', { exact: true }).check();
+  await page.getByLabel('Also add this session on other dates').check();
+  const otherDates = page.getByRole('list', { name: 'Other dates' }).getByRole('checkbox');
+  // The first card is the main date: included and locked.
+  await expect(otherDates.first()).toBeChecked();
+  await expect(otherDates.first()).toBeDisabled();
+  await otherDates.nth(1).check();
+  await expect(page.getByText('2 sessions in total')).toBeVisible();
+  await page.screenshot({ path: `test-results/dining-repeat-${test.info().project.name}.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Review 2 sessions', exact: true }).click();
+  const review = page.getByRole('dialog', { name: `Review breakfast, ${time}` });
+  await expect(review.getByText('Will be added')).toHaveCount(2);
+  await page.screenshot({ path: `test-results/dining-repeat-review-${test.info().project.name}.png` });
+  const created = page.waitForResponse(response => response.url().endsWith('/sessions/batch') && response.request().method() === 'POST');
+  await review.getByRole('button', { name: 'Add 2 sessions', exact: true }).click();
+  expect((await created).status()).toBe(200);
+  await expect(page.getByRole('status').filter({ hasText: /^2 breakfast sessions added: / })).toBeVisible();
+  const row = page.getByRole('row', { name: new RegExp(`Breakfast, ${time}`) });
+  await expect(row).toContainText('New');
+
+  // Copy only this session of the first date to the third voyage date.
+  await page.getByRole('button', { name: 'Copy this day', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Copy sessions from / })).toBeVisible();
+  // The heading shows before the sessions load. Wait for this project's session, then count the list.
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^Breakfast, ${time}`) })).toBeChecked();
+  const sources = page.locator('.source-list').getByRole('checkbox');
+  for (let index = 0; index < await sources.count(); index++) {
+    const source = sources.nth(index);
+    const label = await source.locator('xpath=ancestor::label').innerText();
+    if (!label.includes(time)) await source.uncheck();
+  }
+  // Other projects can add breakfast sessions to this date at the same time. Only this project's session stays selected.
+  await expect(page.locator('.source-list').getByRole('checkbox', { checked: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Review 0 copies', exact: true })).toBeDisabled();
+  // Copy-to lists the later voyage dates. The second one is the third voyage date.
+  await page.getByRole('list', { name: 'Copy to' }).getByRole('checkbox').nth(1).check();
+  await page.getByRole('button', { name: 'Review 1 copy', exact: true }).click();
+  const copyReview = page.getByRole('dialog', { name: /^Review copies from / });
+  await expect(copyReview.getByText(`Breakfast, ${time}`)).toBeVisible();
+  await page.screenshot({ path: `test-results/dining-copy-review-${test.info().project.name}.png` });
+  await copyReview.getByRole('button', { name: 'Add 1 session', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^1 session copied from / })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`Breakfast, ${time}`) })).toContainText('New');
+  expect(await noHorizontalScroll(page)).toBeTruthy();
+  expect(errors).toEqual([]);
+});

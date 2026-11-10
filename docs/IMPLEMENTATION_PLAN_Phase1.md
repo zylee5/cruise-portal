@@ -2,7 +2,7 @@
 
 ## PHASE 1 IMPLEMENTATION PLAN
 
-**Document version:** 1.10
+**Document version:** 1.11
 
 **Status:** Approved for execution.  
 **Source documents:** PRD v1.2 and TDD v0.17  
@@ -223,6 +223,16 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Fixture change:** Set fictional voyage dates relative to the load date. Add one eligible minor and one more adult to the active booking group. Add restaurant and session fixtures.
 - **Decision gate:** Approve the final session schema, API, and overlap rule in the feature contract.
 - **References:** PRD 3, 8.1, 9.1; TDD 3.2-3.3, 5.
+
+### R-01.1 — Repeat and copy dining sessions
+
+- [x] **Task complete** — Developer approved on 10 November 2026. See [review record](reviews/R-01.1.md).
+- **Result:** In one step, authorized restaurant staff can add one new session on more than one voyage date. They can also copy the sessions of one date to other dates. Staff see the result for each date or session before the system saves.
+- **Acceptance checks:** Each added session is an ordinary dining session with its own history and audit event. The system skips each date or session that breaks a session rule and names the reason. The system checks each date again when it saves. A retry with the same mutation ID does not add sessions again.
+- **Developer decision, 10 November 2026:** The developer approved the [session repeat and copy mock](design/session-repeat-mockup/index.html). The developer approved the PRD 9.1 decision and the R-01.1 contract on 10 November 2026.
+- **Decision gate:** The PRD 9.1 decision and the [R-01.1 contract](contracts/R-01.1-repeat-and-copy-dining-sessions.md) are approved (10 November 2026).
+- **Dependencies:** R-01.
+- **References:** PRD 8.1, 9.1-9.2; TDD 3.2-3.3, 4.1, 5; R-01 contract.
 
 ### R-02 — Show available dining sessions to a passenger
 
@@ -508,6 +518,7 @@ Do not create another decision log. Record an approved product decision in the P
 | Final schemas, constraints, API requests, responses, permissions, and retry behavior | Each affected feature task | Feature contract |
 | Dining and activity interval constraints | R-01 and A-01 | Feature contract |
 | Effect of a time change or cancellation of a booked dining session on its reservations | N-05.1 | PRD |
+| Repeat and copy of dining sessions: product rule, then batch API, skip rules, and retry behavior. Approved on 10 November 2026 (PRD 9.1, R-01.1 contract). | R-01.1 | PRD, then feature contract |
 | Same-origin Cloudflare proxy and cookie/header forwarding | F-10 | TDD or deployment contract |
 | Dashboard query definitions | C-01 | Feature contract |
 

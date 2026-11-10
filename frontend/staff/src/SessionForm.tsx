@@ -6,6 +6,8 @@ import { admissionLabel, admissionTypes, bookingDates, closingTimes, datesBetwee
 import type { AdmissionType, MealPeriod, Restaurant, Session, Voyage } from './diningModel';
 import { ClockIcon, DiningFeedback, LockIcon, errorMessage, isCode, isDenied, restaurantHash } from './diningShared';
 import type { DiningRoute, Feedback, FeedbackItem, Navigate } from './diningShared';
+import { RepeatFacts, ReviewDialog, createBatch, relativeBooking, itemsForDates, previewBatch, repeatNotice } from './diningBatch';
+import type { BatchItem, BatchResult } from './diningBatch';
 
 type Route = Extract<DiningRoute, { view: 'session-create' | 'session-edit' }>;
 type Draft = {
@@ -108,6 +110,11 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
   const [dialogFeedback, setDialogFeedback] = useState<Feedback>(null);
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // R-01.1 repeat: other dates for a new session, and the review before the save.
+  const [repeat, setRepeat] = useState(false);
+  const [otherDates, setOtherDates] = useState<string[]>([]);
+  const [review, setReview] = useState<{ items: BatchItem[]; results: BatchResult[] } | null>(null);
+  const [reviewFeedback, setReviewFeedback] = useState<Feedback>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const mutation = useRef<{ serialized: string; id: string } | null>(null);
@@ -200,6 +207,11 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
       bookingOpensLocal: values.booking && values.opens !== defaultOpens(draft.sessionDate) ? values.opens : null,
       bookingClosesLocal: values.booking && values.closes !== defaultCloses(draft.sessionDate, draft.localStart) ? values.closes : null,
     };
+    const others = repeatDates();
+    if (!opened && others.length > 0) {
+      await reviewRepeat(body as unknown as BatchItem, others);
+      return;
+    }
     if (opened) body.expectedRevision = opened.revision;
     else body.voyageId = voyage.id;
     const path = opened ? `/dining/sessions/${opened.id}` : `/dining/restaurants/${restaurant.id}/sessions`;
@@ -214,6 +226,54 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
       navigate(backHash(saved.sessionDate), `${opened ? 'Session saved' : 'Session added'}: ${sessionTitle(saved)}–${saved.localEnd}.`);
     } catch (error) { await handleWriteError(error, draft); }
     finally { setPending(false); }
+  }
+
+  /** The selected other dates that still apply: never the main date, and only dates that the form still offers. */
+  function repeatDates() {
+    if (!repeat || !draft || !voyage || opened) return [];
+    const today = shipToday(voyage.shipTimezone);
+    return otherDates.filter(date => date !== draft.sessionDate && date >= today && date >= voyage.startDate && date <= voyage.endDate).sort();
+  }
+  async function reviewRepeat(source: BatchItem, others: string[]) {
+    if (!restaurant || !voyage) return;
+    const items = itemsForDates(source, [source.sessionDate, ...others].sort());
+    setPending(true);
+    setFeedback(null);
+    setReviewFeedback(null);
+    try {
+      setReview({ items, results: await previewBatch(restaurant.id, voyage.id, items) });
+    } catch (error) { batchFailed(error, false); }
+    finally { setPending(false); }
+  }
+  async function confirmRepeat() {
+    if (pending || !review || !restaurant || !voyage) return;
+    const serialized = JSON.stringify({ path: 'batch', voyage: voyage.id, items: review.items });
+    if (mutation.current?.serialized !== serialized) mutation.current = { serialized, id: crypto.randomUUID() };
+    setPending(true);
+    setReviewFeedback(null);
+    try {
+      const results = await createBatch(restaurant.id, voyage.id, review.items, mutation.current.id);
+      const added = results.filter(result => result.outcome === 'ADDED');
+      if (added.length === 0) {
+        // Every item became invalid after the review. Show the new reasons; nothing was saved.
+        setReview({ items: review.items, results });
+        setReviewFeedback({ tone: 'warning', message: 'Nothing was added. The sessions changed after the review.' });
+        return;
+      }
+      const first = review.items[Math.min(...added.map(result => result.index))].sessionDate;
+      navigate(backHash(first), repeatNotice(review.items, results));
+    } catch (error) { batchFailed(error, true); }
+    finally { setPending(false); }
+  }
+  /** A request error stops the whole batch. Nothing is saved. */
+  function batchFailed(error: unknown, inDialog: boolean) {
+    fail(error);
+    const message = error instanceof StaffApiError && error.status === 400
+      ? 'Nothing was saved. One or more session values are not valid. Check the form, then review again.'
+      : isDenied(error) ? 'Nothing was saved. You do not have permission to manage sessions at this restaurant.'
+      : `Nothing was saved. ${errorMessage(error)}`;
+    if (inDialog) setReviewFeedback({ tone: 'error', message });
+    else { setFeedback({ tone: 'error', message }); focusSummary(); }
   }
 
   async function handleWriteError(error: unknown, attempted: Draft) {
@@ -338,6 +398,11 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
     {changed[field] && <p className="changed-note" id={`${fields[field].id}-changed`}>{changed[field]}</p>}
     {shownErrors[field] && <p className="field-error" id={`${fields[field].id}-error`}>{shownErrors[field]}</p>}
   </>;
+  const repeatOthers = repeatDates();
+  // The custom booking times as the rule that each repeated date uses (mock A3).
+  const customRule = values.booking && draft.sessionDate && draft.localStart ? relativeBooking({ sessionDate: draft.sessionDate,
+    bookingOpensLocal: values.opens && values.opens !== defaultOpens(draft.sessionDate) ? values.opens : null,
+    bookingClosesLocal: values.closes && values.closes !== defaultCloses(draft.sessionDate, draft.localStart) ? values.closes : null }) : '';
   const withCurrent = (list: string[], current: string) => current && !list.includes(current) ? [...list, current].sort() : list;
   // Start and end lists use 15-minute steps (Amendment 5). A saved time off the steps stays in its list.
   const now = shipNow(voyage.shipTimezone);
@@ -474,8 +539,29 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
           {draft.customBooking && preVoyage && <p className="hint pre-voyage-hint">{preVoyageText}</p>}
         </>}
       </fieldset>
+      {!opened && <fieldset disabled={pending}><legend>Other dates</legend>
+        <label className="check-label custom-toggle"><input type="checkbox" checked={repeat} aria-controls="s-repeat"
+          onChange={event => setRepeat(event.target.checked)} />Also add this session on other dates</label>
+        {repeat && <div className="repeat-body" id="s-repeat">
+          <ul className="date-choices" aria-label="Other dates">{dateOptions.map(date => {
+            const main = date === draft.sessionDate;
+            return <li key={date}><label className={main ? 'date-choice is-source' : 'date-choice'}>
+              <input type="checkbox" checked={main || repeatOthers.includes(date)} disabled={main} onChange={event => setOtherDates(previous =>
+                event.target.checked ? [...previous.filter(item => item !== date), date] : previous.filter(item => item !== date))} />
+              <span>{formatDay(date)}{main ? <small>Included</small> : date === today ? <small>Today</small> : null}</span></label></li>;
+          })}</ul>
+          <p className="choice-tools">
+            <button type="button" className="text-button" onClick={() => setOtherDates(dateOptions.filter(date => date !== draft.sessionDate))}>Select all</button>
+            <button type="button" className="text-button" onClick={() => setOtherDates([])}>Clear</button>
+            <span className="count" aria-live="polite">{repeatOthers.length + 1} {repeatOthers.length === 0 ? 'session' : 'sessions'} in total</span></p>
+          <p className="hint">Each date gets its own session with the same times, seats, and admission. You can change or delete each one later.</p>
+          {customRule && <p className="rule-note">Custom booking times move with each date: booking {customRule}.</p>}
+        </div>}
+      </fieldset>}
       <div className="inline-actions">
-        <button type="submit" disabled={pending}>{editing ? (pending ? 'Saving…' : 'Save changes') : (pending ? 'Adding session…' : 'Add session')}</button>
+        <button type="submit" disabled={pending}>{editing ? (pending ? 'Saving…' : 'Save changes')
+          : repeatOthers.length > 0 ? (pending ? 'Preparing review…' : `Review ${repeatOthers.length + 1} sessions`)
+          : (pending ? 'Adding session…' : 'Add session')}</button>
         <button type="button" className="secondary" disabled={pending} onClick={() => navigate(backHash(opened?.sessionDate))}>Cancel</button>
       </div>
     </form>
@@ -483,6 +569,10 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
     {opened && !started && <section className="delete-zone" aria-labelledby="delete-session-title"><h2 id="delete-session-title">Delete session</h2>
       <button type="button" className="danger compact" disabled={pending} onClick={() => { setDialogFeedback(null); setConfirming(true); }}>Delete session</button>
     </section>}
+
+    {review && <ReviewDialog title={`Review ${mealLabel(review.items[0].mealPeriod).toLowerCase()}, ${review.items[0].localStart}–${review.items[0].localEnd}`}
+      facts={<RepeatFacts item={review.items[0]} />} items={review.items} results={review.results} withSession={false} unit="date" pending={pending} feedback={reviewFeedback}
+      onBack={() => { if (!pending) setReview(null); }} onConfirm={() => void confirmRepeat()} />}
 
     {confirming && opened && <AccountActionDialog title="Delete this session?" pending={pending} onDismiss={() => setConfirming(false)}>
       <DiningFeedback feedback={dialogFeedback} />

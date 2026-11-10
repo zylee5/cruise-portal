@@ -548,6 +548,15 @@ The system will not assign individual restaurant tables.
 - A restaurant can offer sessions for one, two, or all three meal periods.
 - A restaurant can have more than one session for the same meal period on the same date.
 
+**Session repeat and copy decision approved on 10 November 2026:**
+
+- Authorized staff can add one new session on more than one date of the same voyage in one step.
+- Authorized staff can copy the sessions of one date to other dates of the same voyage in one step.
+- Each added session is a separate dining session. It has its own capacity, history, and audit record. Staff change or delete it as one session.
+- The system does not keep a session template. A later change to one session does not change other sessions.
+- The system does not add a session that breaks a session rule, for example an overlap. It adds the other sessions and shows each date or session that it did not add, with the reason.
+- Staff see the result for each date or session before the system adds the sessions.
+
 ## 9.2 Dining Access Types
 
 Restaurants can support:

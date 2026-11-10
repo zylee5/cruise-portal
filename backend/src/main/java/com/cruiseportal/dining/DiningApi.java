@@ -50,16 +50,18 @@ class DiningApi implements StaffRouteHandler {
     private final VoyageDirectory voyages;
     private final AuditTrail audit;
     private final DiningStore store;
+    private final DiningBatch batch;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final TransactionTemplate writeTransaction;
 
-    DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, JdbcTemplate jdbc,
+    DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch, JdbcTemplate jdbc,
             ObjectMapper mapper, PlatformTransactionManager manager) {
         this.access = access;
         this.voyages = voyages;
         this.audit = audit;
         this.store = store;
+        this.batch = batch;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.writeTransaction = new TransactionTemplate(manager);
@@ -78,10 +80,25 @@ class DiningApi implements StaffRouteHandler {
             if ("GET".equals(method)) {
                 return new Response(200, Map.of("items", read(path, input)));
             }
+            if (path.endsWith("/sessions/batch-preview")) {
+                return previewBatch(UUID.fromString(path.split("/")[3]), input);
+            }
             return writeTransaction.execute(status -> write(method, path, input, requestId));
         } catch (DiningProblem problem) {
             return problem.response(requestId);
         }
+    }
+
+    private Response previewBatch(UUID restaurantId, Map<String, String> input) {
+        try {
+            requireSessionPermission(restaurantId);
+        } catch (AccessDeniedException denied) {
+            throw new DiningProblem(403, "ACCESS_DENIED", "You do not have permission to preview these sessions.");
+        }
+        var request = new DiningRequest(mapper.readTree(input.getOrDefault("_body", "{}")));
+        var voyage = voyage(request.uuid("voyageId"));
+        checkSchedulable(voyage);
+        return new Response(200, Map.of("items", batch.evaluate(restaurantId, voyage, request, now(), false)));
     }
 
     private List<?> read(String path, Map<String, String> input) {
@@ -117,7 +134,8 @@ class DiningApi implements StaffRouteHandler {
         var request = new DiningRequest(mapper.readTree(json));
         var id = request.uuid("mutationId");
         byte[] digest = jdbc.queryForObject("SELECT sha256(convert_to((?::jsonb)::text,'UTF8'))", byte[].class, json);
-        String operation = method + " " + action + " " + target;
+        boolean batchCreate = path.endsWith("/sessions/batch");
+        String operation = method + " " + (batchCreate ? "SESSION_BATCH_CREATE" : action) + " " + target;
         var mutation = new Mutation(actor, requestId, operation, action, target, request, id, digest);
         Receipt receipt = receipt(mutation);
         boolean sameOperation = receipt != null && operation.equals(receipt.operation());
@@ -137,8 +155,7 @@ class DiningApi implements StaffRouteHandler {
             if (restaurantWrite) {
                 access.requireAdministrativePermission(RESTAURANT_PERMISSION);
             } else {
-                restaurant(restaurantId, false);
-                access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), SESSION_PERMISSION);
+                requireSessionPermission(restaurantId);
             }
         } catch (AccessDeniedException denied) {
             event(mutation, action == Action.SESSION_CREATE ? null : target, null);
@@ -153,7 +170,7 @@ class DiningApi implements StaffRouteHandler {
 
         Response result = switch (action) {
             case RESTAURANT_CREATE, RESTAURANT_CHANGE -> writeRestaurant(mutation);
-            case SESSION_CREATE -> createSession(mutation);
+            case SESSION_CREATE -> batchCreate ? createBatch(mutation) : createSession(mutation);
             case SESSION_CHANGE, SESSION_DELETE -> changeSession(mutation, current);
         };
         jdbc.update("""
@@ -192,9 +209,21 @@ class DiningApi implements StaffRouteHandler {
         if (start.isBefore(now)) {
             throw started("Select a start time in the future.");
         }
-        var saved = store.createSession(mutation.target(), voyage.id(), voyage.shipTimezone(), settings);
+        var saved = store.createSession(mutation.target(), voyage.id(), voyage.shipTimezone(), settings, 0);
         versionSession(mutation, saved.id(), saved.revision(), false);
         return new Response(201, saved.view(voyage, now));
+    }
+
+    private Response createBatch(Mutation mutation) {
+        var voyage = voyage(mutation.request().uuid("voyageId"));
+        checkSchedulable(voyage);
+        var results = batch.evaluate(mutation.target(), voyage, mutation.request(), now(), true);
+        for (var item : results) {
+            if (item.session() != null) {
+                versionSession(mutation, item.session().id(), item.session().revision(), false);
+            }
+        }
+        return new Response(200, Map.of("items", results));
     }
 
     private Response changeSession(Mutation mutation, DiningSession current) {
@@ -265,6 +294,11 @@ class DiningApi implements StaffRouteHandler {
 
     private Restaurant restaurant(UUID id, boolean lock) {
         return store.restaurant(id, lock).orElseThrow(() -> missing("RESTAURANT_NOT_FOUND", "The restaurant"));
+    }
+
+    private void requireSessionPermission(UUID restaurantId) {
+        restaurant(restaurantId, false);
+        access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), SESSION_PERMISSION);
     }
 
     private Schedule voyage(UUID id) {
