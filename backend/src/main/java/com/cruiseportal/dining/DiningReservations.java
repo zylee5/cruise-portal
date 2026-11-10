@@ -24,7 +24,7 @@ class DiningReservations {
             return new Person(person.passengerId(), person.givenName(), person.surname());
         }
     }
-    record Attendee(UUID passengerId, String givenName, String surname, boolean minor) {}
+    record Attendee(UUID passengerId, String givenName, String surname, boolean minor, boolean canManage) {}
     record Viewer(UUID passengerId, boolean manager, boolean attendee) {}
     record Reservation(UUID id, String status, long revision, DiningSession.PassengerView session,
             Person createdBy, Person manager, List<Attendee> attendees, Viewer viewer,
@@ -37,6 +37,7 @@ class DiningReservations {
     private record Header(UUID id, UUID session, UUID creator, UUID manager, String status, long revision) {}
     private record Receipt(String operation, byte[] digest, int status, String body) {}
     private static final String CREATE = "CREATE_RESERVATION";
+    private static final String TRANSFER = "TRANSFER_RESERVATION";
 
     private final JdbcTemplate jdbc;
     private final DiningStore store;
@@ -57,19 +58,10 @@ class DiningReservations {
         UUID mutation = request.uuid("mutationId");
         UUID actorId = passengers.currentPassengerId().orElseThrow();
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
-        // Serialize receipts even when the manager does not attend or a retry changes the attendee list.
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "dining-receipt:" + actorId + ":" + mutation);
         byte[] digest = jdbc.queryForObject("SELECT sha256(convert_to((?::jsonb)::text,'UTF8'))", byte[].class, json);
-        var receipt = jdbc.query("""
-                SELECT operation,payload_digest,result_status,result_body FROM dining_passenger_receipt
-                WHERE passenger_id=? AND mutation_id=?
-                """, (rs, n) -> new Receipt(rs.getString(1), rs.getBytes(2), rs.getInt(3), rs.getString(4)), actorId, mutation)
-                .stream().findFirst().orElse(null);
-        if (receipt != null) {
-            if (!CREATE.equals(receipt.operation()) || !MessageDigest.isEqual(digest, receipt.digest())) {
-                throw new DiningProblem(409, "REQUEST_ID_REUSED", "Use a new mutation ID for a different request.");
-            }
-            return new Response(receipt.status(), mapper.readTree(receipt.body()));
+        var replay = replay(actorId, mutation, CREATE, digest);
+        if (replay != null) {
+            return replay;
         }
         UUID sessionId = request.uuid("sessionId");
         var ids = body.path("attendeeIds");
@@ -139,19 +131,89 @@ class DiningReservations {
                 throw failure;
             }
         }
-        jdbc.update("""
-                INSERT INTO dining_reservation_history(reservation_id,revision,action,actor_passenger_id,snapshot)
-                SELECT r.id,r.revision,'CREATE',?,jsonb_build_object('header',to_jsonb(r),'attendees',
-                    (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.added_order) FROM dining_reservation_attendee a WHERE a.reservation_id=r.id))
-                FROM dining_reservation r WHERE r.id=?
-                """, actorId, reservation);
-        var result = read(reservation, actorId, now);
+        saveHistory(reservation, actorId, "CREATE");
+        return saveReceipt(actorId, mutation, CREATE, digest, 201, read(reservation, actorId, now));
+    }
+
+    Response transfer(UUID id, String json) {
+        var body = mapper.readTree(json);
+        DiningProblem.require(body != null && body.isObject(), "newManagerId");
+        var request = new DiningRequest(body);
+        UUID mutation = request.uuid("mutationId");
+        UUID actorId = passengers.currentPassengerId().orElseThrow();
+        // The path is part of the input. A mutation ID cannot transfer two different reservations.
+        byte[] digest = jdbc.queryForObject("""
+                SELECT sha256(convert_to(jsonb_build_object('reservationId',?::uuid,'body',?::jsonb)::text,'UTF8'))
+                """, byte[].class, id, json);
+        var replay = replay(actorId, mutation, TRANSFER, digest);
+        if (replay != null) {
+            return replay;
+        }
+        long expectedRevision = request.revision();
+        UUID newManagerId = request.uuid("newManagerId");
+        var header = header(id, actorId, true);
+        var actor = passengers.eligibility(List.of(actorId)).getFirst();
+        if (!actorId.equals(header.manager()) || !actor.adult() || !actor.eligible()) {
+            throw new DiningProblem(403, "NOT_MANAGER", "Only the eligible adult manager can transfer management.");
+        }
+        Instant now = now();
+        var current = reservation(header, actorId, now);
+        if (header.revision() != expectedRevision) {
+            throw new DiningProblem(409, "REVISION_CONFLICT", "The reservation changed. Review the current reservation.")
+                    .details(Map.of("reservation", current));
+        }
+        if (!"ACTIVE".equals(header.status())) {
+            throw new DiningProblem(409, "RESERVATION_CANCELLED", "The reservation is cancelled.");
+        }
+        if (!now.isBefore(Instant.parse(current.session().startsAt()))) {
+            throw new DiningProblem(409, "CHANGE_CLOSED", "The session started. Management cannot be transferred.");
+        }
+        boolean eligible = !actorId.equals(newManagerId) && current.attendees().stream()
+                .anyMatch(attendee -> newManagerId.equals(attendee.passengerId()) && attendee.canManage());
+        if (!eligible) {
+            throw new DiningProblem(409, "MANAGER_NOT_ELIGIBLE", "Select an eligible adult attendee as the new manager.")
+                    .details(Map.of("reservation", current));
+        }
+        jdbc.update("UPDATE dining_reservation SET manager_id=?,revision=revision+1,updated_at=clock_timestamp() WHERE id=?",
+                newManagerId, id);
+        saveHistory(id, actorId, "TRANSFER");
+        var updated = new Header(id, header.session(), header.creator(), newManagerId, header.status(), header.revision() + 1);
+        // The authorized write returns its result even when the former manager no longer has read access.
+        return saveReceipt(actorId, mutation, TRANSFER, digest, 200, reservation(updated, actorId, now));
+    }
+
+    private Response replay(UUID actor, UUID mutation, String operation, byte[] digest) {
+        // Use the same lock for every operation, including managers who do not attend.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "dining-receipt:" + actor + ":" + mutation);
+        var receipt = jdbc.query("""
+                SELECT operation,payload_digest,result_status,result_body FROM dining_passenger_receipt
+                WHERE passenger_id=? AND mutation_id=?
+                """, (rs, n) -> new Receipt(rs.getString(1), rs.getBytes(2), rs.getInt(3), rs.getString(4)), actor, mutation)
+                .stream().findFirst().orElse(null);
+        if (receipt == null) {
+            return null;
+        }
+        if (!operation.equals(receipt.operation()) || !MessageDigest.isEqual(digest, receipt.digest())) {
+            throw new DiningProblem(409, "REQUEST_ID_REUSED", "Use a new mutation ID for a different request.");
+        }
+        return new Response(receipt.status(), mapper.readTree(receipt.body()));
+    }
+
+    private Response saveReceipt(UUID actor, UUID mutation, String operation, byte[] digest, int status, Reservation result) {
         String savedBody = jdbc.queryForObject("""
                 INSERT INTO dining_passenger_receipt(passenger_id,mutation_id,operation,payload_digest,result_status,result_body)
-                VALUES (?,?,?,?,201,?::jsonb)
-                RETURNING result_body
-                """, String.class, actorId, mutation, CREATE, digest, mapper.writeValueAsString(result));
-        return new Response(201, mapper.readTree(savedBody));
+                VALUES (?,?,?,?,?,?::jsonb) RETURNING result_body
+                """, String.class, actor, mutation, operation, digest, status, mapper.writeValueAsString(result));
+        return new Response(status, mapper.readTree(savedBody));
+    }
+
+    private void saveHistory(UUID reservation, UUID actor, String action) {
+        jdbc.update("""
+                INSERT INTO dining_reservation_history(reservation_id,revision,action,actor_passenger_id,snapshot)
+                SELECT r.id,r.revision,?,?,jsonb_build_object('header',to_jsonb(r),'attendees',
+                    (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.added_order) FROM dining_reservation_attendee a WHERE a.reservation_id=r.id))
+                FROM dining_reservation r WHERE r.id=?
+                """, action, actor, reservation);
     }
 
     void lockPassengers(List<UUID> ids) {
@@ -161,21 +223,29 @@ class DiningReservations {
     }
 
     Reservation read(UUID id, UUID viewer, Instant now) {
-        var header = jdbc.query("""
+        return reservation(header(id, viewer, false), viewer, now);
+    }
+
+    private Header header(UUID id, UUID viewer, boolean lock) {
+        return jdbc.query("""
                 SELECT r.* FROM dining_reservation r WHERE r.id=? AND (r.manager_id=? OR EXISTS (
                     SELECT 1 FROM dining_reservation_attendee a WHERE a.reservation_id=r.id AND a.passenger_id=?
                     AND (a.status='ACTIVE' OR (r.status='CANCELLED' AND a.status='CANCELLED'))))
-                """, (rs, n) -> new Header(rs.getObject("id", UUID.class), rs.getObject("session_id", UUID.class),
+                """ + (lock ? " FOR UPDATE" : ""), (rs, n) -> new Header(rs.getObject("id", UUID.class), rs.getObject("session_id", UUID.class),
                         rs.getObject("created_by", UUID.class), rs.getObject("manager_id", UUID.class),
                         rs.getString("status"), rs.getLong("revision")), id, viewer, viewer)
                 .stream().findFirst().orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
+    }
+
+    private Reservation reservation(Header header, UUID viewer, Instant now) {
+        UUID id = header.id();
         var active = attendeeIds(id);
         var ids = new ArrayList<>(active);
         ids.add(header.creator());
         ids.add(header.manager());
         var people = people(ids);
         var attendees = active.stream().map(people::get).map(person -> new Attendee(person.passengerId(),
-                person.givenName(), person.surname(), !person.adult())).toList();
+                person.givenName(), person.surname(), !person.adult(), person.adult() && person.eligible())).toList();
         var session = jdbc.queryForObject("SELECT * FROM dining_session WHERE id=?", DiningSession::read, header.session());
         var view = sessionView(session, now, viewer);
         return new Reservation(id, header.status(), header.revision(), view, Person.from(people.get(header.creator())),

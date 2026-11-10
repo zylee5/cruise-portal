@@ -9,16 +9,16 @@ import { initials } from './voyageFormat';
 type Props = {
   id: string; heading: RefObject<HTMLHeadingElement | null>; onSignedOut: () => void; backHref: string;
   /** R-05 and R-06 add the actions. They get the loaded reservation and a setter for a changed one. */
-  actions?: (reservation: Reservation, update: (next: Reservation | null) => void) => ReactNode;
-  notice?: string;
+  actions?: (reservation: Reservation, update: (next: Reservation | null, notice?: string) => void) => ReactNode;
 };
 
 const fullName = (person: Person) => `${person.givenName} ${person.surname}`;
 
-export function ReservationPage({ id, heading, onSignedOut, backHref, actions, notice }: Props) {
+export function ReservationPage({ id, heading, onSignedOut, backHref, actions }: Props) {
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -72,7 +72,7 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions, n
         {others.map(person => row(person, false, true))}
       </ul>
       <p className="roles">Created by {reservation.createdBy.passengerId === me ? 'you' : <b>{fullName(reservation.createdBy)}</b>}</p>
-      {actions?.(reservation, next => { if (next) setReservation(next); else setState('missing'); })}
+      {actions?.(reservation, (next, text) => { setNotice(text ?? ''); if (next) setReservation(next); else setState('missing'); })}
     </section>
   </main>;
 }

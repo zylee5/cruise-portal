@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 // every day. Harbor Grill has dinner every day.
 const origin = 'https://passenger:8443';
 const reference = 'FICTIONAL-NOV-001';
-const pins = { ada: '482913', ben: '571046' };
+const pins = { ada: '482913', ben: '571046', faye: '926684', gus: '317592' };
 const zone = 'Asia/Kuala_Lumpur';
 
 async function signIn(page: Page, pin: string) {
@@ -105,7 +105,7 @@ test('R-03: an adult reserves one seat and opens the reservation', async ({ page
 });
 
 test('R-03: a minor sees sessions without a Reserve button', async ({ page }) => {
-  await signIn(page, '317592');
+  await signIn(page, pins.gus);
   await expect(page.getByText('An adult in your booking group can reserve for you.')).toBeVisible();
   await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(1).click();
   await expect(page.getByRole('heading', { name: 'Fictional Coral Dining' })).toBeVisible();
@@ -130,4 +130,29 @@ test('R-04: an adult reserves for herself and a minor in the same booking group'
   await expect(result).toContainText('Ada Fictional (you), Gus Fictional');
   await result.getByRole('button', { name: 'Done' }).click();
   await expect(row.getByText('You and Gus have seats.')).toBeVisible();
+});
+
+test('R-05: a manager transfers management to an adult attendee', async ({ page }) => {
+  const meal = mealFor(test.info().project.name);
+  await signIn(page, pins.faye);
+  await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(1).click();
+  const row = page.locator('section.venue').filter({ has: page.getByRole('heading', { name: 'Fictional Coral Dining' }) })
+    .locator('.sess').filter({ hasText: meal });
+  await row.getByRole('button', { name: new RegExp(`^Reserve ${meal.toLowerCase()}`, 'u') }).click();
+  const sheet = page.getByRole('dialog', { name: `Reserve ${meal.toLowerCase()}` });
+  await sheet.getByRole('checkbox', { name: /Ben Fictional/u }).check();
+  await sheet.getByRole('button', { name: 'Reserve 2 seats' }).click();
+  await page.getByRole('dialog', { name: '2 seats reserved' }).getByRole('button', { name: 'Done' }).click();
+  await row.getByRole('link', { name: 'My reservation' }).click();
+
+  await page.getByRole('button', { name: 'Transfer management' }).click();
+  const transfer = page.getByRole('dialog', { name: 'Transfer management' });
+  await transfer.getByRole('radio', { name: /Ben Fictional/u }).check();
+  await page.screenshot({ path: `test-results/passenger-transfer-${test.info().project.name}.png` });
+  await transfer.getByRole('button', { name: 'Transfer to Ben' }).click();
+  await expect(page.getByText('Ben Fictional now manages this reservation.')).toBeVisible();
+  const people = page.getByRole('list', { name: 'People' }).getByRole('listitem');
+  await expect(people.first()).toContainText('Ben FictionalManager');
+  await expect(page.getByText('Created by you')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Transfer management' })).toHaveCount(0);
 });

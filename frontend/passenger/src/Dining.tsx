@@ -13,6 +13,8 @@ type Props = {
   me: { givenName: string; surname: string } | null;
   /** R-07 sets it: "See in My plans" in the reservation result. */
   onPlans?: () => void;
+  /** A message from the previous page (R-05, R-06). */
+  flash?: string;
 };
 
 /** The line under the times for the viewer's own reservation (R-03 §3 Frontend). */
@@ -41,7 +43,7 @@ function byRestaurant(items: DiningSession[]) {
   return groups;
 }
 
-export function DiningPage({ heading, onSignedOut, me, onPlans }: Props) {
+export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) {
   const [data, setData] = useState<DiningWindow | null>(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState('');
@@ -95,6 +97,7 @@ export function DiningPage({ heading, onSignedOut, me, onPlans }: Props) {
           <span className="wd">{label.top}</span><span className="dn">{label.main}</span></button>;
       })}
     </div>}
+    {flash && <p className="note" role="status"><Icon name="check" />{flash}</p>}
     {viewer && !viewer.adult && <p className="note"><Icon name="info" />An adult in your booking group can reserve for you.</p>}
     {failed ? <section className="card empty">
       <h2>Dining could not load</h2>

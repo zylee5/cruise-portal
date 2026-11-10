@@ -265,10 +265,11 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-05 — Transfer dining reservation management
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-05.md).
 - **Result:** A reservation manager can transfer management to an eligible adult attendee.
 - **Acceptance checks:** The original creator remains in history. Only an eligible adult attendee can become the new manager. A minor cannot become the manager. Unauthorized transfers and transfers after the scheduled start fail.
 - **Scope limit:** Integrate automatic succession caused by permanent early disembarkation when Phase 2 implements that workflow.
+- **Decision gate:** The [R-05 contract](contracts/R-05-transfer-dining-management.md) is approved (10 November 2026).
 - **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
 - **References:** PRD 8.2, 8.4; TDD 3.2-3.3.
 

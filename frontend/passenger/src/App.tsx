@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiningPage } from './Dining';
 import { ReservationPage } from './Reservation';
+import { ReservationActions } from './ReservationActions';
 import { HorizonArt } from './HorizonArt';
 import { Icon } from './icons';
 import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
@@ -26,6 +27,8 @@ const isAuthenticationRequired = (error: unknown) => error instanceof PassengerA
 export function App() {
   const [view, setView] = useState<View>('checking');
   const [route, setRoute] = useState<Route>(() => routeOf(window.location.hash));
+  // A message for the next page, for example after the viewer loses access to a reservation (R-05, R-06).
+  const [flash, setFlash] = useState('');
   const [givenName, setGivenName] = useState('');
   const [voyage, setVoyage] = useState<VoyageSummary | null>(null);
   const [voyageError, setVoyageError] = useState('');
@@ -49,7 +52,13 @@ export function App() {
   }, [focus, view, route]);
 
   useEffect(() => {
-    const follow = () => { setRoute(routeOf(window.location.hash)); setFocus('summary'); };
+    const follow = () => {
+      const next = routeOf(window.location.hash);
+      setRoute(next);
+      // The message belongs to the Dining page that follows it. Other pages clear it.
+      if (next !== 'dining') setFlash('');
+      setFocus('summary');
+    };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
@@ -201,9 +210,10 @@ export function App() {
           {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
       </main> : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
-        onSignedOut={signedOut} backHref="#/dining" /> : <>
+        onSignedOut={signedOut} backHref="#/dining" actions={(reservation, update) => <ReservationActions reservation={reservation} update={update}
+          onGone={text => { setFlash(text); window.location.hash = '#/dining'; }} />} /> : <>
         <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
-        <DiningPage heading={summaryHeading} onSignedOut={signedOut} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
+        <DiningPage heading={summaryHeading} onSignedOut={signedOut} flash={flash} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
       </>}
     </div>;
   }
