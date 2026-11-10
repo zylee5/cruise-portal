@@ -6,6 +6,8 @@ import com.cruiseportal.staffaccess.api.StaffAccess.VenueRef;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
 import com.cruiseportal.staffaccess.api.StaffActor;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest
 class StaffAccountManagementTests {
@@ -897,7 +900,10 @@ class StaffAccountManagementTests {
             assertThat(response.status()).as(invalid.toString()).isEqualTo(400);
             assertThat(response.body().get("code").asString()).isEqualTo("INVALID_REQUEST");
             assertThat(response.body().get("fields").toString()).isEqualTo("[\"q\"]");
-            assertThat(response.body().toString()).doesNotContain("xxxx", "bad");
+            // The random request ID is hexadecimal and can contain "bad", so check every other field.
+            var withoutRequestId = response.body().deepCopy();
+            ((ObjectNode) withoutRequestId).remove("requestId");
+            assertThat(withoutRequestId.toString()).doesNotContain("xxxx", "bad");
         }
         assertThat(search(admin, Map.of("q", "x".repeat(100))).status()).isEqualTo(200);
         assertThat(search(admin, Map.of("q", "é".repeat(100))).status()).isEqualTo(200);
@@ -1615,6 +1621,183 @@ class StaffAccountManagementTests {
         });
     }
 
+    @Test
+    void diningBatchPreviewsAndCreatesInRequestOrderAndReplaysTheFullResult() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String manager = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        assertThat(assign(admin, staff, restaurant, role(admin, "dining.sessions.manage").path("id").asString(), 0).status())
+                .isEqualTo(200);
+        String sessions = "/dining/restaurants/" + restaurant + "/sessions";
+        withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
+            var first = diningBatchItem(day, "12:00", "13:00");
+            first.put("bookingOpensLocal", day.minusDays(1) + "T10:00");
+            first.put("bookingClosesLocal", day + "T11:30");
+            var repeat = diningBatchItem(day.plusDays(1), "12:00", "13:00");
+            repeat.put("bookingOpensLocal", day + "T10:00");
+            repeat.put("bookingClosesLocal", day.plusDays(1) + "T11:30");
+            var items = List.of(first, diningBatchItem(day, "12:30", "13:30"), repeat,
+                    diningBatchItem(day.plusDays(2), "12:00", "13:00"), diningBatchItem(day.minusDays(4), "12:00", "13:00"));
+            var previewInput = Map.of("voyageId", voyage, "items", items);
+            assertThat(request("POST", sessions + "/batch-preview", manager, null, previewInput).status()).isEqualTo(403);
+            var preview = write("POST", sessions + "/batch-preview", manager, previewInput);
+            assertThat(preview.status()).isEqualTo(200);
+            var reviewed = preview.body().path("items");
+            assertThat(reviewed).extracting(item -> item.path("outcome").asString())
+                    .containsExactly("ADD", "SKIPPED", "ADD", "ADD", "SKIPPED");
+            assertThat(reviewed.get(1).path("conflict").path("localStart").asString()).isEqualTo("12:00");
+            assertThat(reviewed.get(4).path("reason").asString()).isEqualTo("SESSION_STARTED");
+            assertThat(readDiningCount(restaurant)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE actor_staff_id=? AND action='DINING_SESSION_CREATE'",
+                    Integer.class, staff)).isZero();
+
+            var late = write("POST", sessions, manager, diningSessionRequest(voyage, day.plusDays(2), "11:30", "12:30"));
+            assertThat(late.status()).isEqualTo(201);
+            UUID mutation = UUID.randomUUID();
+            var input = Map.of("voyageId", voyage, "items", items, "mutationId", mutation);
+            var saved = write("POST", sessions + "/batch", manager, input);
+            assertThat(saved.status()).as(saved.body().toString()).isEqualTo(200);
+            var results = saved.body().path("items");
+            assertThat(results).extracting(item -> item.path("index").intValue()).containsExactly(0, 1, 2, 3, 4);
+            assertThat(results).extracting(item -> item.path("outcome").asString())
+                    .containsExactly("ADDED", "SKIPPED", "ADDED", "SKIPPED", "SKIPPED");
+            assertThat(results.get(1)).isEqualTo(reviewed.get(1));
+            assertThat(results.get(3).path("reason").asString()).isEqualTo("SESSION_OVERLAP");
+            assertThat(results.get(3).path("conflict").path("localStart").asString()).isEqualTo("11:30");
+            assertThat(results.get(4)).isEqualTo(reviewed.get(4));
+            assertThat(results.get(2).path("session").path("bookingOpensLocal").asString()).isEqualTo(day + "T10:00");
+            assertThat(results.get(2).path("session").path("bookingClosesLocal").asString())
+                    .isEqualTo(day.plusDays(1) + "T11:30");
+            for (int index : List.of(0, 2)) {
+                var session = results.get(index).path("session");
+                String id = session.path("id").asString();
+                assertThat(session.path("revision").intValue()).isEqualTo(1);
+                assertThat(jdbc.queryForList("SELECT revision FROM dining_session_version WHERE session_id=?::uuid",
+                        Integer.class, id)).containsExactly(1);
+                assertThat(jdbc.queryForList("SELECT target_revision FROM audit_event WHERE target_id=? AND action='DINING_SESSION_CREATE'",
+                        Integer.class, id)).containsExactly(1);
+            }
+            assertThat(write("POST", sessions + "/batch", manager, input).body()).isEqualTo(saved.body());
+            assertThat(write("POST", sessions + "/batch", manager, Map.of("voyageId", voyage, "items", List.of(first),
+                    "mutationId", mutation)).body().path("code").asString()).isEqualTo("REQUEST_ID_REUSED");
+            assertThat(readDiningCount(restaurant)).isEqualTo(3);
+        });
+    }
+
+    @Test
+    void diningBatchRejectsInvalidRequestsAndSkipsInvalidShipLocalTimes() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String manager = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        assertThat(assign(admin, staff, restaurant, role(admin, "dining.sessions.manage").path("id").asString(), 0).status())
+                .isEqualTo(200);
+        String batch = "/dining/restaurants/" + restaurant + "/sessions/batch";
+        String timezone = "America/New_York";
+        withDiningVoyage(timezone, (voyage, day) -> {
+            var item = diningBatchItem(day, "12:00", "13:00");
+            var invalid = diningBatchItem(day, "14:00", "13:00");
+            UUID mutation = UUID.randomUUID();
+            var input = Map.of("voyageId", voyage, "items", List.of(item, invalid), "mutationId", mutation);
+            assertDiningField(batch, manager, input, "items[1].localEnd");
+            assertDiningField(batch, manager, Map.of("voyageId", voyage, "items", List.of(item, item), "mutationId", mutation),
+                    "items[1]");
+            assertThat(readDiningCount(restaurant)).isZero();
+            assertThat(write("POST", batch + "-preview", admin, Map.of("voyageId", voyage, "items", List.of(item))).status())
+                    .isEqualTo(403);
+            assertThat(write("POST", batch, admin, input).status()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM audit_event WHERE actor_staff_id=? AND action='DINING_SESSION_CREATE'
+                    AND outcome='DENIED' AND target_id IS NULL
+                    """, Integer.class, read("/auth/session", admin).body().path("staffId").asString())).isEqualTo(1);
+
+            var rules = ZoneId.of(timezone).getRules();
+            var transition = rules.nextTransition(day.plusDays(1).atStartOfDay(ZoneId.of(timezone)).toInstant());
+            if (transition.isOverlap()) {
+                transition = rules.nextTransition(transition.getInstant());
+            }
+            LocalDate gapDay = transition.getDateTimeBefore().toLocalDate();
+            String gapTime = transition.getDateTimeBefore().toLocalTime().toString();
+            jdbc.update("UPDATE voyage_voyage SET end_date=? WHERE id=?", gapDay, voyage);
+            var gap = diningBatchItem(gapDay, gapTime, "04:00");
+            var badBooking = diningBatchItem(gapDay, "12:00", "13:00");
+            badBooking.put("bookingOpensLocal", gapDay + "T" + gapTime);
+            var items = List.of(gap, badBooking);
+            var skip = Map.of("voyageId", voyage, "items", items, "mutationId", mutation);
+            var skipped = write("POST", batch, manager, skip);
+            assertThat(skipped.status()).isEqualTo(200);
+            assertThat(skipped.body().path("items")).extracting(result -> result.path("reason").asString())
+                    .containsExactly("INVALID_TIME", "INVALID_BOOKING_TIME");
+            assertThat(write("POST", batch, manager, skip).body()).isEqualTo(skipped.body());
+            assertThat(readDiningCount(restaurant)).isZero();
+
+            jdbc.update("UPDATE voyage_voyage SET status='COMPLETED' WHERE id=?", voyage);
+            var completed = write("POST", batch, manager, Map.of("voyageId", voyage, "items", items,
+                    "mutationId", UUID.randomUUID()));
+            assertThat(completed.status()).isEqualTo(409);
+            assertThat(completed.body().path("code").asString()).isEqualTo("VOYAGE_NOT_SCHEDULABLE");
+        });
+    }
+
+    @Test
+    void diningBatchAcceptsTheFullItemLimitAndRollsBackUnexpectedDatabaseFailures() {
+        String admin = diningAdmin();
+        String staff = permanent(false);
+        String manager = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        assertThat(assign(admin, staff, restaurant, role(admin, "dining.sessions.manage").path("id").asString(), 0).status())
+                .isEqualTo(200);
+        String batch = "/dining/restaurants/" + restaurant + "/sessions/batch";
+        withDiningVoyage("Asia/Kuala_Lumpur", (voyage, day) -> {
+            var past = java.util.stream.IntStream.range(0, 201)
+                    .mapToObj(minute -> diningBatchItem(day.minusDays(4), LocalTime.MIDNIGHT.plusMinutes(minute).toString(), "05:00"))
+                    .toList();
+            UUID mutation = UUID.randomUUID();
+            var full = write("POST", batch, manager, Map.of("voyageId", voyage, "items", past.subList(0, 200), "mutationId", mutation));
+            assertThat(full.status()).isEqualTo(200);
+            assertThat(full.body().path("items").size()).isEqualTo(200);
+            assertThat(full.body().path("items")).allSatisfy(result ->
+                    assertThat(result.path("reason").asString()).isEqualTo("SESSION_STARTED"));
+            assertDiningField(batch, manager, Map.of("voyageId", voyage, "items", past, "mutationId", UUID.randomUUID()), "items");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_mutation_receipt WHERE client_request_id=?",
+                    Integer.class, mutation)).isEqualTo(1);
+
+            var second = diningBatchItem(day, "13:00", "14:00");
+            second.put("seats", 777);
+            UUID failedMutation = UUID.randomUUID();
+            var input = Map.of("voyageId", voyage, "items", List.of(diningBatchItem(day, "12:00", "13:00"), second),
+                    "mutationId", failedMutation);
+            jdbc.execute("""
+                    ALTER TABLE dining_session_version ADD CONSTRAINT r011_test_version_failure
+                    CHECK ((snapshot->>'seats')::int <> 777) NOT VALID
+                    """);
+            try {
+                assertThat(write("POST", batch, manager, input).status()).isEqualTo(503);
+                assertThat(readDiningCount(restaurant)).isZero();
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_mutation_receipt WHERE client_request_id=?",
+                        Integer.class, failedMutation)).isZero();
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_session_version WHERE snapshot->>'restaurant_id'=?",
+                        Integer.class, restaurant)).isZero();
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE actor_staff_id=? AND action='DINING_SESSION_CREATE'",
+                        Integer.class, staff)).isZero();
+            } finally {
+                jdbc.execute("ALTER TABLE dining_session_version DROP CONSTRAINT r011_test_version_failure");
+            }
+            assertThat(write("POST", batch, manager, input).status()).isEqualTo(200);
+            assertThat(readDiningCount(restaurant)).isEqualTo(2);
+        });
+    }
+
+    private int readDiningCount(String restaurant) {
+        return jdbc.queryForObject("SELECT count(*) FROM dining_session WHERE restaurant_id=?::uuid", Integer.class, restaurant);
+    }
+
+    private static Map<String, Object> diningBatchItem(LocalDate day, String start, String end) {
+        return new LinkedHashMap<>(Map.of("sessionDate", day.toString(), "mealPeriod", "LUNCH", "localStart", start,
+                "localEnd", end, "seats", 150, "admissionType", "RESERVATION_ONLY"));
+    }
+
     private String diningAdmin() {
         String admin = venueAdmin();
         String actor = read("/auth/session", admin).body().path("staffId").asString();
@@ -1635,7 +1818,7 @@ class StaffAccountManagementTests {
                 "mealPeriod", "LUNCH", "localStart", start, "localEnd", end, "seats", 150, "admissionType", "RESERVATION_ONLY"));
     }
 
-    private void assertDiningField(String sessions, String manager, Map<String, Object> input, String field) {
+    private void assertDiningField(String sessions, String manager, Map<String, ?> input, String field) {
         var rejected = write("POST", sessions, manager, input);
         assertThat(rejected.status()).isEqualTo(400);
         assertThat(rejected.body().path("fields").get(0).asString()).isEqualTo(field);

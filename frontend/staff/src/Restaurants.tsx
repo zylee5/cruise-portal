@@ -6,8 +6,9 @@ import { admissionInfo, admissionLabel, admissionTypes, datesBetween, formatRang
   statusLabel, utcOffset, voyageStatusLabel } from './diningModel';
 import type { AdmissionType, Restaurant, Session, Voyage } from './diningModel';
 import { DiningFeedback, LockIcon, errorMessage, isCode, isDenied, readDiningRoute, restaurantHash } from './diningShared';
-import type { DiningRoute, Feedback, Navigate } from './diningShared';
+import type { DiningRoute, Feedback, Navigate, Notice } from './diningShared';
 import { SessionForm } from './SessionForm';
+import { CopyDay, copyTargets } from './CopyDay';
 
 type Common = { navigate: Navigate; onAuthenticationRequired: () => void };
 const authCheck = (error: unknown, onAuthenticationRequired: () => void) => {
@@ -17,15 +18,15 @@ const authCheck = (error: unknown, onAuthenticationRequired: () => void) => {
 /** Dining area (R-01). The hash selects one full page; each page loads its own data. */
 export function Restaurants({ permissions, onAuthenticationRequired }: { permissions: string[]; onAuthenticationRequired: () => void }) {
   const [hash, setHash] = useState(window.location.hash);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<Notice | null>(null);
   useEffect(() => {
     const follow = () => setHash(window.location.hash);
     window.addEventListener('hashchange', follow);
     window.addEventListener('popstate', follow);
     return () => { window.removeEventListener('hashchange', follow); window.removeEventListener('popstate', follow); };
   }, []);
-  const navigate = useCallback<Navigate>((next, message = '') => {
-    setNotice(message);
+  const navigate = useCallback<Navigate>((next, message) => {
+    setNotice(!message ? null : typeof message === 'string' ? { message } : message);
     if (next !== window.location.hash) window.history.pushState(null, '', next);
     setHash(next);
   }, []);
@@ -40,13 +41,14 @@ export function Restaurants({ permissions, onAuthenticationRequired }: { permiss
     : route.view === 'create' ? <RestaurantForm key={key} {...common} listName={listName} />
     : route.view === 'edit' ? <RestaurantForm key={key} {...common} listName={listName} restaurantId={route.restaurantId} />
     : route.view === 'restaurant' ? <RestaurantPage key={key} {...common} listName={listName} route={route} canEdit={canManageRestaurants} notice={notice} />
+    : route.view === 'copy' ? <CopyDay key={key} {...common} listName={listName} route={route} />
     : <SessionForm key={key} {...common} listName={listName} route={route} />;
 }
 
-function RestaurantList({ heading, canCreate, notice, navigate, onAuthenticationRequired }: Common & { heading: string; canCreate: boolean; notice: string }) {
+function RestaurantList({ heading, canCreate, notice, navigate, onAuthenticationRequired }: Common & { heading: string; canCreate: boolean; notice: Notice | null }) {
   const [items, setItems] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
-  const [feedback, setFeedback] = useState<Feedback>(notice ? { tone: 'success', message: notice } : null);
+  const [feedback, setFeedback] = useState<Feedback>(notice ? { tone: 'success', message: notice.message, details: notice.details } : null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let active = true;
@@ -272,7 +274,7 @@ function defaultDate(voyage: Voyage, requested?: string) {
 }
 
 function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenticationRequired }: Common & {
-  route: Extract<DiningRoute, { view: 'restaurant' }>; listName: string; canEdit: boolean; notice: string;
+  route: Extract<DiningRoute, { view: 'restaurant' }>; listName: string; canEdit: boolean; notice: Notice | null;
 }) {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [voyages, setVoyages] = useState<Voyage[]>([]);
@@ -281,7 +283,7 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
   const [sessions, setSessions] = useState<Session[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'no-access' | 'failed'>('loading');
   const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>(notice ? { tone: 'success', message: notice } : null);
+  const [feedback, setFeedback] = useState<Feedback>(notice ? { tone: 'success', message: notice.message, details: notice.details } : null);
   const title = useRef<HTMLHeadingElement>(null);
   const { restaurantId } = route;
 
@@ -386,19 +388,22 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
         <h2>No sessions {schedulable(voyage) ? 'for' : 'on'} this voyage</h2>
         <p>{schedulable(voyage) ? `Passengers cannot dine at ${restaurant.name} on the ${voyage.name} until sessions are added.`
           : `${restaurant.name} had no sessions on the ${voyage.name}.`}</p></div>
-        : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate} />}
+        : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate}
+          added={notice?.added ?? []} onCopy={() => navigate(`#/restaurants/${restaurantId}/copy?${new URLSearchParams({ voyage: voyage.id, date })}`)} />}
     </>}
   </section>;
 }
 
-function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect }: {
+function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy }: {
   voyage: Voyage; date: string; today: string; sessions: Session[]; restaurantId: string; busy: boolean; onSelect: (date: string) => void;
+  added: string[]; onCopy: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   const dates = datesBetween(voyage.startDate, voyage.endDate);
   const daySessions = sessions.filter(session => session.sessionDate === date);
   const includesToday = today >= voyage.startDate && today <= voyage.endDate;
+  const canCopy = daySessions.length > 0 && copyTargets(voyage, date).length > 0;
   const now = new Date();
 
   const measure = useCallback(() => {
@@ -439,7 +444,11 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect 
           </button>;
         })}
       </div>
-      {includesToday && date !== today && <button type="button" className="secondary compact today-btn" onClick={() => onSelect(today)}>Go to today</button>}
+      {/* R-01.1: hide "Copy this day" on a completed voyage, on a date with no sessions, and when no other date can take a session. */}
+      {((includesToday && date !== today) || canCopy) && <div className="day-actions">
+        {includesToday && date !== today && <button type="button" className="secondary compact today-btn" onClick={() => onSelect(today)}>Go to today</button>}
+        {canCopy && <button type="button" className="secondary compact" onClick={onCopy}>Copy this day</button>}
+      </div>}
     </div>
     {daySessions.length === 0 ? <div className="day-empty" role="tabpanel" id="day-panel" aria-labelledby={`day-${date}`}>
       <p><strong>No sessions on {formatDay(date)}.</strong></p>
@@ -454,11 +463,13 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect 
             const status = sessionStatus(session, now);
             const linked = session.editable && status !== 'ended';
             const time = `${session.localStart}–${session.localEnd}`;
-            return <tr key={session.id} className={status === 'ended' ? 'past' : linked ? 'linked' : undefined}>
+            const isNew = added.includes(session.id);
+            return <tr key={session.id} className={[status === 'ended' ? 'past' : linked ? 'linked' : '', isNew ? 'is-new' : ''].filter(Boolean).join(' ') || undefined}>
               <td className="status-column"><span className={`status-chip status-${status}`}>{statusLabel[status]}</span></td>
               <th scope="row">
                 <span className="session-name">{linked ? <a className="row-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}?voyage=${voyage.id}`}
-                  aria-label={`${mealLabel(session.mealPeriod)}, ${time}`}>{mealLabel(session.mealPeriod)}</a> : mealLabel(session.mealPeriod)}</span>
+                  aria-label={`${mealLabel(session.mealPeriod)}, ${time}`}>{mealLabel(session.mealPeriod)}</a> : mealLabel(session.mealPeriod)}
+                  {isNew && <span className="new-label">New</span>}</span>
                 <span className="session-time">{time}</span>
               </th>
               <td className="cap"><span className="cap-num">{session.seats}</span><span className="cap-unit"> seats</span></td>

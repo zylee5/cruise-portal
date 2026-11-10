@@ -31,6 +31,14 @@ final class DiningProblem extends RuntimeException {
         }
     }
 
+    String code() {
+        return code;
+    }
+
+    String fieldName() {
+        return field;
+    }
+
     Response response(UUID requestId) {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", code);

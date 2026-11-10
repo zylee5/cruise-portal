@@ -645,3 +645,72 @@ legend + .custom-toggle { margin-top: .25rem; }
   .day-tab[aria-selected=true] { outline: 2px solid Highlight; }
   .changed-field input, .changed-field select { border-color: Highlight; }
 }
+
+/* Repeat and copy dining sessions (R-01.1). From the approved session repeat and copy mock. */
+.repeat-body { margin-top: .25rem; }
+.date-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: .75rem 0 0; padding: 0; list-style: none; }
+.date-choice { display: flex; gap: .625rem; align-items: center; min-height: 54px; margin: 0; padding: 10px 12px; border: 1px solid var(--field-edge); border-radius: var(--radius-md);
+  font-size: .9375rem; font-weight: 600; line-height: 1.25; cursor: pointer; }
+.date-choice input { width: 20px; height: 20px; min-height: 20px; margin: 0; flex: none; accent-color: var(--deep-channel); }
+.date-choice small { display: block; font-size: .75rem; font-weight: 500; color: var(--channel-slate); }
+.date-choice:has(input:checked) { border-color: var(--deep-channel); box-shadow: inset 0 0 0 1px var(--deep-channel); background: var(--hover-mist); }
+.date-choice:has(input:focus-visible) { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+.date-choice.is-source { cursor: default; border-style: dashed; border-color: var(--tideline); box-shadow: none; background: var(--sea-mist); color: var(--channel-slate); }
+.date-choice.is-source input { opacity: .55; }
+.choice-tools { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: baseline; margin: .75rem 0 0; font-size: .875rem; color: var(--channel-slate); }
+.choice-tools .count { margin-left: auto; font-weight: 600; color: var(--bridge-navy); }
+.rule-note { margin: .75rem 0 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--hover-mist); font-size: .875rem; color: var(--bridge-navy); }
+.source-list { display: grid; gap: 6px; margin: .5rem 0 0; padding: 0; list-style: none; }
+.source-option { display: flex; gap: .875rem; align-items: flex-start; margin: 0; padding: 12px 14px; border: 1px solid var(--hairline-mist); border-radius: var(--radius-md); cursor: pointer; }
+.source-option:has(input:checked) { border-color: var(--tideline); background: var(--hover-mist); }
+.source-option:has(input:focus-visible) { outline: 2px solid var(--signal-teal); outline-offset: 2px; }
+.source-option input { margin-top: 2px; }
+.source-option .s-name { display: block; font-size: .9375rem; font-weight: 700; }
+.source-option .s-meta { display: block; margin-top: 2px; font-size: .875rem; font-weight: 500; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
+
+/* Review dialog: a skip line only when something is skipped. The confirm button names the number that is added. */
+.review-skip { display: flex; gap: .5rem; align-items: center; margin: 0 0 .75rem; font-size: .9375rem; font-weight: 600; color: #7A4300; }
+.review-skip svg { flex: none; }
+.review-scroll { max-height: 22rem; overflow: auto; border: 1px solid var(--hairline-mist); border-radius: var(--radius-md); }
+.review-table th, .review-table td { padding: 10px 14px; font-size: .9375rem; vertical-align: top; }
+.review-table thead th { position: sticky; top: 0; background: var(--deck-white); font-size: .8125rem; }
+.review-table tbody th { white-space: nowrap; }
+.review-table .date-start th, .review-table .date-start td { border-top: 1px solid var(--tideline); }
+.review-table tbody tr:hover { background: none; }
+.review-table .date-note { display: block; font-size: .75rem; font-weight: 500; color: var(--channel-slate); }
+.result { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.result.add { color: var(--sea-glass); }
+.result.skip { color: #7A4300; }
+.result small { display: block; font-weight: 500; color: var(--channel-slate); }
+
+/* Result message and added rows on the sessions page */
+.form-feedback .skips { margin: .35rem 0 0; font-weight: 500; color: var(--bridge-navy); }
+.session-table tbody tr.is-new { background: #F2FBF9; }
+.new-label { display: inline-block; margin-left: .5rem; padding: 1px 8px; border-radius: 999px; font-size: .6875rem; font-weight: 700; color: var(--sea-glass); background: var(--sea-glass-tint); vertical-align: 2px; }
+.day-bar .day-actions { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.day-bar .day-actions .today-btn { margin-left: 0; }
+
+@media (max-width: 640px) {
+  .date-choices { grid-template-columns: 1fr 1fr; }
+  .choice-tools .count { margin-left: 0; width: 100%; }
+  .review-table { border-collapse: separate; border-spacing: 0; }
+  .review-table thead { display: none; }
+  .review-table, .review-table tbody, .review-table tr { display: block; }
+  .review-table tr { padding: 10px 12px; }
+  .review-table tbody th, .review-table td { display: block; padding: 2px 0; border: 0; }
+  /* Stacked rows carry the dividers. A new date gets the stronger line. */
+  .review-table tbody tr + tr { border-top: 1px solid var(--hairline-mist); }
+  .review-table tbody tr.date-start { border-top: 1px solid var(--tideline); }
+  .review-table tbody tr.date-start th, .review-table tbody tr.date-start td { border-top: 0; }
+  .day-bar { flex-wrap: wrap; }
+  .day-bar .day-actions { width: 100%; margin-left: 0; }
+  .day-bar .day-actions button { flex: 1; }
+  /* "Review 12 sessions" stays on one line. The main button takes the free width; Cancel keeps its own width. */
+  .inline-actions button { white-space: nowrap; }
+  .inline-actions button:first-child { flex: 1 1 auto; }
+  .inline-actions button.secondary { flex: 0 0 auto; }
+}
+@media (forced-colors: active) {
+  .date-choice, .source-option, .rule-note, .review-scroll { border: 1px solid CanvasText; }
+  .new-label { border: 1px solid CanvasText; }
+}

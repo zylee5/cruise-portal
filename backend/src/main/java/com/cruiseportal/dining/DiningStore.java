@@ -3,6 +3,8 @@ package com.cruiseportal.dining;
 import com.cruiseportal.dining.DiningSession.Settings;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,14 +61,23 @@ class DiningStore {
         return jdbc.query("SELECT * FROM dining_session WHERE id=? FOR UPDATE", DiningSession::read, id).stream().findFirst();
     }
 
-    DiningSession createSession(UUID restaurant, UUID voyage, String timezone, Settings settings) {
+    Optional<Settings> overlappingSession(UUID restaurant, Instant start, Instant end) {
+        return jdbc.query("""
+                SELECT * FROM dining_session WHERE restaurant_id=?
+                  AND tstzrange(starts_at, ends_at, '[)') && tstzrange(?, ?, '[)')
+                ORDER BY starts_at LIMIT 1
+                """, DiningSession::read, restaurant, start.atOffset(ZoneOffset.UTC), end.atOffset(ZoneOffset.UTC))
+                .stream().findFirst().map(DiningSession::settings);
+    }
+
+    DiningSession createSession(UUID restaurant, UUID voyage, String timezone, Settings settings, long revision) {
         return translate("23P01", "SESSION_OVERLAP", "Choose a time that does not overlap another session.", () ->
                 jdbc.queryForObject("""
                         INSERT INTO dining_session(restaurant_id,voyage_id,timezone,session_date,meal_period,local_start,local_end,
-                            seats,admission_type,booking_opens_local,booking_closes_local)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING *
+                            seats,admission_type,booking_opens_local,booking_closes_local,revision)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *
                         """, DiningSession::read, restaurant, voyage, timezone, settings.date(), settings.mealPeriod(),
-                        settings.start(), settings.end(), settings.seats(), settings.admission(), settings.opens(), settings.closes()));
+                        settings.start(), settings.end(), settings.seats(), settings.admission(), settings.opens(), settings.closes(), revision));
     }
 
     DiningSession changeSession(UUID id, Settings settings) {

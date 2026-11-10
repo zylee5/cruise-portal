@@ -8,7 +8,8 @@ export type DiningRoute =
   | { view: 'edit'; restaurantId: string }
   | { view: 'restaurant'; restaurantId: string; voyageId?: string; date?: string }
   | { view: 'session-create'; restaurantId: string; voyageId?: string; date?: string }
-  | { view: 'session-edit'; restaurantId: string; sessionId: string; voyageId?: string };
+  | { view: 'session-edit'; restaurantId: string; sessionId: string; voyageId?: string }
+  | { view: 'copy'; restaurantId: string; voyageId?: string; date?: string };
 
 const uuid = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export function readDiningRoute(hash = window.location.hash): DiningRoute {
@@ -21,6 +22,8 @@ export function readDiningRoute(hash = window.location.hash): DiningRoute {
   if (match) return { view: 'restaurant', restaurantId: match[1].toLowerCase(), voyageId, date };
   match = path.match(new RegExp(`^#/restaurants/${uuid}/edit$`, 'i'));
   if (match) return { view: 'edit', restaurantId: match[1].toLowerCase() };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/copy$`, 'i'));
+  if (match) return { view: 'copy', restaurantId: match[1].toLowerCase(), voyageId, date };
   match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/new$`, 'i'));
   if (match) return { view: 'session-create', restaurantId: match[1].toLowerCase(), voyageId, date };
   match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/${uuid}$`, 'i'));
@@ -35,9 +38,11 @@ export function restaurantHash(restaurantId: string, voyageId?: string, date?: s
   return `#/restaurants/${restaurantId}${search ? `?${search}` : ''}`;
 }
 
-export type Navigate = (hash: string, notice?: string) => void;
+/** A message for the next page. R-01.1 adds skip details and the IDs of added sessions, which show a "New" label. */
+export type Notice = { message: string; details?: string[]; added?: string[] };
+export type Navigate = (hash: string, notice?: string | Notice) => void;
 export type FeedbackItem = { href: string; text: string };
-export type Feedback = { tone: 'error' | 'warning' | 'success' | 'info'; message: string; items?: FeedbackItem[] } | null;
+export type Feedback = { tone: 'error' | 'warning' | 'success' | 'info'; message: string; items?: FeedbackItem[]; details?: string[] } | null;
 
 /** One message area per page. Errors and warnings are alerts; success is a polite status. */
 export function DiningFeedback({ feedback, summaryRef }: { feedback: Feedback; summaryRef?: Ref<HTMLDivElement> }) {
@@ -46,6 +51,11 @@ export function DiningFeedback({ feedback, summaryRef }: { feedback: Feedback; s
     : feedback.tone === 'warning' ? 'form-feedback warning' : feedback.tone === 'info' ? 'form-feedback info' : 'form-feedback';
   return <div ref={summaryRef} tabIndex={-1} role={alert ? 'alert' : 'status'} aria-live={alert ? 'assertive' : 'polite'} className={className}>
     {feedback && <p>{feedback.message}</p>}
+    {feedback?.details?.map(detail => {
+      // "Skipped on Mon 9 Nov: …" shows its label in bold, as in the R-01.1 mock.
+      const split = detail.indexOf(': ');
+      return <p className="skips" key={detail}>{split > 0 ? <><strong>{detail.slice(0, split + 1)}</strong>{detail.slice(split + 1)}</> : detail}</p>;
+    })}
     {feedback?.items && feedback.items.length > 0 && <ul>{feedback.items.map(item => <li key={item.href + item.text}>
       <a href={item.href} onClick={event => {
         event.preventDefault();
