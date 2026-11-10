@@ -8,7 +8,7 @@ import java.util.ArrayDeque;
 import java.util.random.RandomGenerator;
 
 /**
- * Disposable verification tool only. It gives the five F-04 passengers fictional PINs read from standard input,
+ * Disposable verification tool only. It gives the seven fictional passengers fictional PINs read from standard input,
  * so that browser tests can sign in. It runs only in the verification Compose stack. It prints no PIN.
  */
 public final class PassengerVerificationFixture {
@@ -31,8 +31,8 @@ public final class PassengerVerificationFixture {
             }
             pins.add(Integer.parseInt(line));
         }
-        if (pins.size() != 5) {
-            throw new IllegalArgumentException("Provide 5 fictional PINs: Ada, Ben, Cy, Dee, Eli");
+        if (pins.size() != 7) {
+            throw new IllegalArgumentException("Provide seven fictional PINs in order from Ada to Gus");
         }
         RandomGenerator supplied = new RandomGenerator() {
             @Override public long nextLong() { throw new UnsupportedOperationException(); }
@@ -51,6 +51,6 @@ public final class PassengerVerificationFixture {
                 throw failure;
             }
         }
-        System.out.println("Issued fictional verification PINs to 5 passengers.");
+        System.out.println("Issued fictional verification PINs to seven passengers.");
     }
 }

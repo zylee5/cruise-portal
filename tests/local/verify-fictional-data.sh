@@ -51,13 +51,13 @@ fi
 
 # Invoke the actual loader against the isolated local Compose database.
 bash tests/local/load-fictional-data.sh
-[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 5 ]]
+[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 7 ]]
 if bash tests/local/load-fictional-data.sh >"$artifact/reload.log" 2>&1; then
   echo 'ERROR: The loader accepted a nonempty dataset' >&2
   exit 1
 fi
 grep -q 'empty foundation dataset' "$artifact/reload.log"
-[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 5 ]]
+[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 7 ]]
 if bash tests/local/load-fictional-data.sh external-database >"$artifact/argument.log" 2>&1; then
   echo 'ERROR: The loader accepted an external database argument' >&2
   exit 1

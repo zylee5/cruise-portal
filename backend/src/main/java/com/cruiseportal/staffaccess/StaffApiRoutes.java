@@ -34,7 +34,14 @@ final class StaffApiRoutes {
             new Route("GET", "/accounts/{staffId}/assignments", "List staff venue assignments", Activity.RENEWS),
             new Route("PUT", "/accounts/{staffId}/assignments", "Replace all venue roles of a staff member in one save", Activity.RENEWS),
             new Route("PUT", "/accounts/{staffId}/assignments/{venueType}/{venueId}", "Set or remove a staff venue role", Activity.RENEWS),
-            new Route("GET", "/dining/restaurants", "List restaurants for staff assignments", Activity.RENEWS),
+            new Route("GET", "/dining/restaurants", "List visible restaurants", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants", "Create a restaurant", Activity.RENEWS),
+            new Route("PUT", "/dining/restaurants/{restaurantId}", "Change a restaurant", Activity.RENEWS),
+            new Route("GET", "/dining/voyages", "List voyages for dining", Activity.RENEWS),
+            new Route("GET", "/dining/restaurants/{restaurantId}/sessions", "List dining sessions for a voyage", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/sessions", "Create a dining session", Activity.RENEWS),
+            new Route("PUT", "/dining/sessions/{sessionId}", "Change a dining session", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/delete", "Delete a dining session", Activity.RENEWS),
             new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
             new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),
             new Route("GET", "/openapi", "Read the staff API description", Activity.NONE));
@@ -47,6 +54,7 @@ final class StaffApiRoutes {
         return ROUTES.stream().filter(route -> route.method().equals(method)
                 && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")
                         .replace("{roleId}", UUID_PATTERN).replace("{venueId}", UUID_PATTERN)
+                        .replace("{restaurantId}", UUID_PATTERN).replace("{sessionId}", UUID_PATTERN)
                         .replace("{venueType}", "\\E[A-Za-z0-9_-]+\\Q")))
                 .findFirst().orElse(null);
     }
@@ -59,15 +67,17 @@ final class StaffApiRoutes {
             var operation = new LinkedHashMap<String, Object>();
             operation.put("summary", route.summary());
             String success = switch (route.method() + " " + route.path()) {
-                case "POST /auth/logout", "POST /auth/password", "POST /roles/{roleId}/delete" -> "204";
-                case "POST /accounts", "POST /roles" -> "201";
+                case "POST /auth/logout", "POST /auth/password", "POST /roles/{roleId}/delete",
+                        "POST /dining/sessions/{sessionId}/delete" -> "204";
+                case "POST /accounts", "POST /roles", "POST /dining/restaurants",
+                        "POST /dining/restaurants/{restaurantId}/sessions" -> "201";
                 default -> "200";
             };
             operation.put("responses", Map.of(success, Map.of("description", "Success"),
                     "default", Map.of("description", "JSON error: code, message, requestId")));
             var parameters = new java.util.ArrayList<Map<String, Object>>();
             Map.of("staffId", Map.of("type", "string"), "roleId", UUID_SCHEMA, "venueId", UUID_SCHEMA,
-                    "venueType", VENUE_TYPE_SCHEMA).forEach((name, schema) -> {
+                    "venueType", VENUE_TYPE_SCHEMA, "restaurantId", UUID_SCHEMA, "sessionId", UUID_SCHEMA).forEach((name, schema) -> {
                 if (route.path().contains("{" + name + "}")) {
                     parameters.add(Map.of("name", name, "in", "path", "required", true, "schema", schema));
                 }
@@ -89,6 +99,9 @@ final class StaffApiRoutes {
                     && (route.path().equals("/accounts") || route.path().endsWith("identity-history")))) {
                 parameters.add(Map.of("name", "before", "in", "query", "schema", Map.of("type", "string", "format", "uuid")));
                 parameters.add(Map.of("name", "limit", "in", "query", "schema", Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 20)));
+            }
+            if (route.method().equals("GET") && route.path().equals("/dining/restaurants/{restaurantId}/sessions")) {
+                parameters.add(Map.of("name", "voyageId", "in", "query", "required", true, "schema", UUID_SCHEMA));
             }
             operation.put("parameters", parameters);
             if (!route.path().equals("/auth/login") && !route.path().equals("/auth/csrf")) {
@@ -117,6 +130,9 @@ final class StaffApiRoutes {
                     "attention", Map.of("type", "boolean"),
                     "before", Map.of("type", "string", "format", "uuid"),
                     "limit", Map.of("type", "integer", "minimum", 1, "maximum", 100, "default", 20)));
+        }
+        if (route.path().startsWith("/dining/")) {
+            return diningRequestSchema(route);
         }
         if (route.path().startsWith("/roles") || route.path().contains("/assignments")) {
             return venueRequestSchema(route.path());
@@ -196,5 +212,43 @@ final class StaffApiRoutes {
         }
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
     }
+    private static Map<String, Object> diningRequestSchema(Route route) {
+        var properties = new LinkedHashMap<String, Object>();
+        properties.put("mutationId", UUID_SCHEMA);
+        if (route.method().equals("PUT") || route.path().endsWith("/delete")) {
+            properties.put("expectedRevision", Map.of("type", "integer", "minimum", 0));
+        }
+        var seats = Map.of("type", "integer", "minimum", 1, "maximum", 1000);
+        var admission = Map.of("type", "string",
+                "enum", List.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY"));
+        if (route.path().endsWith("/delete")) {
+            properties.put("confirmed", Map.of("const", true));
+        } else if (route.path().endsWith("/restaurants") || route.path().endsWith("/{restaurantId}")) {
+            properties.put("name", Map.of("type", "string", "minLength", 1, "maxLength", 80));
+            properties.put("priceType", Map.of("const", "COMPLIMENTARY"));
+            properties.put("defaultSeats", seats);
+            properties.put("defaultAdmissionType", admission);
+        } else {
+            if (route.method().equals("POST")) {
+                properties.put("voyageId", UUID_SCHEMA);
+            }
+            properties.put("sessionDate", Map.of("type", "string", "format", "date"));
+            properties.put("mealPeriod", Map.of("type", "string", "enum", List.of("BREAKFAST", "LUNCH", "DINNER")));
+            var time = Map.of("type", "string", "pattern", "^[0-9]{2}:[0-9]{2}$");
+            properties.put("localStart", time);
+            properties.put("localEnd", time);
+            properties.put("seats", seats);
+            properties.put("admissionType", admission);
+        }
+        var required = List.copyOf(properties.keySet());
+        if (properties.containsKey("localStart")) {
+            var dateTime = Map.of("type", List.of("string", "null"), "pattern",
+                    "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$");
+            properties.put("bookingOpensLocal", dateTime);
+            properties.put("bookingClosesLocal", dateTime);
+        }
+        return Map.of("type", "object", "properties", properties, "required", required);
+    }
+
     private StaffApiRoutes() {}
 }

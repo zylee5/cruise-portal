@@ -1,5 +1,6 @@
 package com.cruiseportal.staffaccess;
 
+import com.cruiseportal.staffaccess.api.StaffRouteHandler;
 import com.cruiseportal.staffaccess.api.StaffVenueDirectory;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,11 +26,13 @@ class StaffApiFilter extends OncePerRequestFilter {
     private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
     private final ObjectMapper mapper;
     private final Map<String, StaffVenueDirectory> directories;
+    private final List<StaffRouteHandler> handlers;
     private final org.springframework.transaction.support.TransactionTemplate transaction;
     StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager,
-            List<StaffVenueDirectory> directories) {
+            List<StaffVenueDirectory> directories, List<StaffRouteHandler> handlers) {
         this.service = service;
         this.mapper = mapper;
+        this.handlers = List.copyOf(handlers);
         this.directories = directories.stream().collect(Collectors.toUnmodifiableMap(StaffVenueDirectory::path, directory -> directory));
         this.transaction = new org.springframework.transaction.support.TransactionTemplate(manager);
     }
@@ -85,7 +88,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                         }
                     }
                 } else {
-                    for (String key : java.util.List.of("before", "limit")) {
+                    for (String key : java.util.List.of("before", "limit", "voyageId")) {
                         if (request.getParameter(key) != null) {
                             input.put(key, request.getParameter(key));
                         }
@@ -150,9 +153,20 @@ class StaffApiFilter extends OncePerRequestFilter {
             result = new StaffAccessService.Result(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
         } else {
             var directory = directories.get(path);
+            var handler = handlers.stream().filter(candidate -> path.startsWith(candidate.prefix() + "/"))
+                    .findFirst().orElse(null);
+            var input = (Map<String, String>) request.getAttribute(INPUT);
+            java.util.function.Supplier<StaffAccessService.Result> moduleRoute = null;
+            if (handler != null) {
+                moduleRoute = () -> {
+                    var response = handler.handle(request.getMethod(), path, input, id);
+                    return new StaffAccessService.Result(response.status(), response.body(), null, null);
+                };
+            } else if (directory != null) {
+                moduleRoute = () -> new StaffAccessService.Result(200, Map.of("items", directory.list()), null, null);
+            }
             result = service.execute((StaffApiRoutes.Route) request.getAttribute(ROUTE), path,
-                    StaffCsrfTokenRepository.cookie(request),
-                    (Map<String, String>) request.getAttribute(INPUT), id, directory == null ? null : directory::list);
+                    StaffCsrfTokenRepository.cookie(request), input, id, moduleRoute);
         }
         request.setAttribute(RESULT, result);
     }

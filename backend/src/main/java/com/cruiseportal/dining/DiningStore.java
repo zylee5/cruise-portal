@@ -1,0 +1,109 @@
+package com.cruiseportal.dining;
+
+import com.cruiseportal.dining.DiningSession.Settings;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class DiningStore {
+    record Restaurant(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats, long revision) {}
+    record RestaurantSettings(String name, String price, String admission, int seats) {}
+
+    private final JdbcTemplate jdbc;
+
+    DiningStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    List<Restaurant> restaurants() {
+        return jdbc.query("SELECT * FROM restaurant ORDER BY name,id", DiningStore::restaurant);
+    }
+
+    Optional<Restaurant> restaurant(UUID id, boolean lock) {
+        return jdbc.query("SELECT * FROM restaurant WHERE id=?" + (lock ? " FOR UPDATE" : ""), DiningStore::restaurant, id)
+                .stream().findFirst();
+    }
+
+    Restaurant saveRestaurant(UUID id, RestaurantSettings settings) {
+        return translate("23505", "RESTAURANT_NAME_TAKEN", "Choose a unique restaurant name.", () -> id == null
+                ? jdbc.queryForObject("""
+                        INSERT INTO restaurant(name,price_type,default_admission_type,default_seats)
+                        VALUES (?,?,?,?) RETURNING *
+                        """, DiningStore::restaurant, settings.name(), settings.price(), settings.admission(), settings.seats())
+                : jdbc.queryForObject("""
+                        UPDATE restaurant SET name=?,price_type=?,default_admission_type=?,default_seats=?,revision=revision+1
+                        WHERE id=? RETURNING *
+                        """, DiningStore::restaurant, settings.name(), settings.price(), settings.admission(), settings.seats(), id));
+    }
+
+    void versionRestaurant(UUID id, UUID actor) {
+        jdbc.update("""
+                INSERT INTO dining_restaurant_version(restaurant_id,revision,snapshot,changed_by)
+                SELECT id,revision,to_jsonb(r),? FROM restaurant r WHERE id=?
+                """, actor, id);
+    }
+
+    List<DiningSession> sessions(UUID restaurant, UUID voyage) {
+        return jdbc.query("SELECT * FROM dining_session WHERE restaurant_id=? AND voyage_id=? ORDER BY starts_at",
+                DiningSession::read, restaurant, voyage);
+    }
+
+    Optional<DiningSession> lockSession(UUID id) {
+        return jdbc.query("SELECT * FROM dining_session WHERE id=? FOR UPDATE", DiningSession::read, id).stream().findFirst();
+    }
+
+    DiningSession createSession(UUID restaurant, UUID voyage, String timezone, Settings settings) {
+        return translate("23P01", "SESSION_OVERLAP", "Choose a time that does not overlap another session.", () ->
+                jdbc.queryForObject("""
+                        INSERT INTO dining_session(restaurant_id,voyage_id,timezone,session_date,meal_period,local_start,local_end,
+                            seats,admission_type,booking_opens_local,booking_closes_local)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING *
+                        """, DiningSession::read, restaurant, voyage, timezone, settings.date(), settings.mealPeriod(),
+                        settings.start(), settings.end(), settings.seats(), settings.admission(), settings.opens(), settings.closes()));
+    }
+
+    DiningSession changeSession(UUID id, Settings settings) {
+        return translate("23P01", "SESSION_OVERLAP", "Choose a time that does not overlap another session.", () ->
+                jdbc.queryForObject("""
+                        UPDATE dining_session SET session_date=?,meal_period=?,local_start=?,local_end=?,seats=?,admission_type=?,
+                            booking_opens_local=?,booking_closes_local=?,revision=revision+1,updated_at=clock_timestamp()
+                        WHERE id=? RETURNING *
+                        """, DiningSession::read, settings.date(), settings.mealPeriod(), settings.start(), settings.end(),
+                        settings.seats(), settings.admission(), settings.opens(), settings.closes(), id));
+    }
+
+    void versionSession(UUID id, long revision, UUID actor, boolean deleted) {
+        jdbc.update("""
+                INSERT INTO dining_session_version(session_id,revision,snapshot,deleted,changed_by)
+                SELECT id,?::bigint,to_jsonb(s) || jsonb_build_object('revision',?::bigint),?,?
+                FROM dining_session s WHERE id=?
+                """, revision, revision, deleted, actor, id);
+    }
+
+    void deleteSession(UUID id) {
+        jdbc.update("DELETE FROM dining_session WHERE id=?", id);
+    }
+
+    private static Restaurant restaurant(ResultSet rs, int row) throws SQLException {
+        return new Restaurant(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("price_type"),
+                rs.getString("default_admission_type"), rs.getInt("default_seats"), rs.getLong("revision"));
+    }
+
+    private static <T> T translate(String sqlState, String code, String message, Supplier<T> write) {
+        try {
+            return write.get();
+        } catch (DataAccessException failure) {
+            if (failure.getMostSpecificCause() instanceof SQLException sql && sqlState.equals(sql.getSQLState())) {
+                throw new DiningProblem(409, code, message);
+            }
+            throw failure;
+        }
+    }
+}

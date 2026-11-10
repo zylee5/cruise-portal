@@ -70,9 +70,9 @@ class PassengerAuthenticationTests {
                 .hasMessageContaining("20 collisions");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_credential", Integer.class)).isZero();
 
-        var issued = issue(1, 1, 2, 3, 1, 4);
+        var issued = issue(1, 1, 2, 3, 1, 4, 5, 6);
         assertThat(issued).extracting(PassengerFixtureLoader.IssuedPin::pin)
-                .containsExactly(ADA_PIN, BEN_PIN, "000003", ADA_PIN, "000004");
+                .containsExactly(ADA_PIN, BEN_PIN, "000003", ADA_PIN, "000004", "000005", "000006");
         assertThatThrownBy(() -> issue(7)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already exist");
         assertThat(jdbc.queryForList("SELECT pin_hash FROM passenger_credential", String.class))
@@ -99,7 +99,8 @@ class PassengerAuthenticationTests {
             jdbc.update("DELETE FROM passenger_login_failure");
             jdbc.update("DELETE FROM passenger_login_guard");
             jdbc.update("UPDATE passenger_passenger SET participation_active = (given_name <> 'Cy')");
-            jdbc.update("UPDATE voyage_voyage SET status = CASE WHEN name LIKE '%November%' THEN 'ACTIVE' ELSE 'PLANNED' END");
+            jdbc.update("UPDATE voyage_voyage SET status = CASE WHEN name LIKE '%November%' THEN 'ACTIVE' "
+                    + "WHEN name LIKE '%October%' THEN 'COMPLETED' ELSE 'PLANNED' END");
         });
     }
 
@@ -123,7 +124,8 @@ class PassengerAuthenticationTests {
         assertThat(body(response)).isEqualTo(mapper.valueToTree(Map.of(
                 "givenName", "Ada", "surname", "Fictional", "bookingReference", NOVEMBER,
                 "shipName", "Fictional Demonstrator", "voyageName", "Fictional November voyage",
-                "startDate", "2026-11-03", "endDate", "2026-11-07", "shipTimezone", "Asia/Kuala_Lumpur",
+                "startDate", jdbc.queryForObject("SELECT start_date::text FROM voyage_voyage WHERE status='ACTIVE'", String.class),
+                "endDate", jdbc.queryForObject("SELECT end_date::text FROM voyage_voyage WHERE status='ACTIVE'", String.class), "shipTimezone", "Asia/Kuala_Lumpur",
                 "cabinLabel", "DEMO-101")));
         assertThat(body(call("GET", "/me/voyage", session(ben), null, null)).path("givenName").asString()).isEqualTo("Ben");
         assertThat(body(csrf(session(ada))).path("token").asString()).isNotEqualTo(token(anonymous));
@@ -147,6 +149,8 @@ class PassengerAuthenticationTests {
                     UUID.class, attempt.getKey());
             assertAudit(rejected, "PASSENGER_LOGIN", "FAILURE", "BOOKING_GROUP", group.toString());
         }
+        assertThat(body(login(csrf(null), NOVEMBER, "000005")).path("givenName").asString()).isEqualTo("Faye");
+        assertThat(body(login(csrf(null), NOVEMBER, "000006")).path("givenName").asString()).isEqualTo("Gus");
         jdbc.update("UPDATE voyage_voyage SET status = 'COMPLETED' WHERE name LIKE '%December%'");
         assertError(login(anonymous, DECEMBER, "000004"), 401, "INVALID_CREDENTIALS");
         jdbc.update("UPDATE voyage_voyage SET status = 'ACTIVE' WHERE name LIKE '%December%'");
@@ -172,7 +176,7 @@ class PassengerAuthenticationTests {
 
     @Test
     void retainsFailuresOnSuccessAndSerializesConcurrentAttemptsAtTheGroupLimit() throws Exception {
-        seedFailures(NOVEMBER, 28, "1 minute");
+        seedFailures(NOVEMBER, 48, "1 minute");
         seedFailures(NOVEMBER, 4, "15 minutes");
         var ada = login(csrf(null), NOVEMBER, ADA_PIN);
         assertThat(ada.getStatus()).isEqualTo(200);
@@ -202,7 +206,7 @@ class PassengerAuthenticationTests {
                 java.sql.Timestamp.class, NOVEMBER)).isEqualTo(until);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM passenger_login_failure WHERE failed_at > clock_timestamp() - interval '15 minutes'
-                """, Integer.class)).isEqualTo(30);
+                """, Integer.class)).isEqualTo(50);
         jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp() WHERE login_key = ?", NOVEMBER);
         assertThat(login(first, NOVEMBER, BEN_PIN).getStatus()).isEqualTo(200);
     }
@@ -246,7 +250,7 @@ class PassengerAuthenticationTests {
                 status.setRollbackOnly();
             }
         });
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_credential", Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_credential", Integer.class)).isEqualTo(7);
     }
 
     @Test

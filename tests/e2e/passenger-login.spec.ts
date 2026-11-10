@@ -24,7 +24,6 @@ test('a passenger signs in over HTTPS, sees only their own voyage, and signs out
   await expect(facts).toContainText('Ada Fictional');
   await expect(facts).toContainText(reference);
   await expect(facts).toContainText('UTC+08:00');
-  await expect(page.getByText('Tue 3 Nov')).toBeVisible();
 
   const session = (await page.context().cookies()).find(cookie => cookie.name === 'PASSENGER_SESSION');
   expect(session?.secure).toBeTruthy();
@@ -34,6 +33,14 @@ test('a passenger signs in over HTTPS, sees only their own voyage, and signs out
   expect(Object.keys(voyage).sort()).toEqual(['bookingReference', 'cabinLabel', 'endDate', 'givenName', 'shipName',
     'shipTimezone', 'startDate', 'surname', 'voyageName']);
   expect(voyage.givenName).toBe('Ada');
+  // R-01 fixtures: the active voyage starts on the ship-local date before the load date.
+  const shipToday = new Intl.DateTimeFormat('en-CA', { timeZone: voyage.shipTimezone }).format(new Date());
+  const yesterday = new Date(`${shipToday}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  expect(voyage.startDate).toBe(yesterday.toISOString().slice(0, 10));
+  const startDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+    .format(yesterday).replace(',', '');
+  await expect(page.getByText(startDay, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await page.screenshot({ path: `test-results/passenger-summary-${test.info().project.name}.png`, fullPage: true });
 

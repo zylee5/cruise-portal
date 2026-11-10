@@ -82,10 +82,12 @@ if [[ "$mode" == full ]]; then
   fi
   grep -q 'Staff loading failed' reports/build/staff-reload.log
   echo 'PASS: Staff fixture loader rejects a nonempty dataset'
-  # F-04 passengers with fictional verification PINs (Ada, Ben, Cy, Dee, Eli), for the passenger browser tests.
+  # F-04 passengers with fictional verification PINs (Ada, Ben, Cy, Dee, Eli, Faye, Gus), for the passenger browser tests.
   "${compose[@]}" exec -T postgres psql -X -U test -d cruise_portal -v ON_ERROR_STOP=1 --single-transaction -q -f - \
     < backend/src/test/resources/fixtures/F04__fictional_foundation.sql
-  printf '%s\n' 482913 571046 639205 704318 815527 | "${compose[@]}" run --rm -T passenger-verification-fixture
+  printf '%s\n' 482913 571046 639205 704318 815527 926684 317592 | "${compose[@]}" run --rm -T passenger-verification-fixture
+  "${compose[@]}" exec -T postgres psql -X -U test -d cruise_portal -v ON_ERROR_STOP=1 --single-transaction -q -f - \
+    < backend/src/test/resources/fixtures/R01__fictional_dining.sql
   run_service browser browser-test /tests/test-results
   "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
 

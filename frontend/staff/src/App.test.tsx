@@ -22,6 +22,8 @@ it('signs in with CSRF and signs out using fresh CSRF state', async () => {
     .mockResolvedValueOnce({ ok: false, status: 401 })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ token: 'test-csrf' }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ staffId: 'STAFF-000001' }) })
+    // R-01: staff without administrative permissions check whether they can see a restaurant.
+    .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ items: [] }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ token: 'fresh-csrf' }) })
     .mockResolvedValueOnce({ ok: true });
   vi.stubGlobal('fetch', fetch);
@@ -30,6 +32,8 @@ it('signs in with CSRF and signs out using fresh CSRF state', async () => {
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'MixedCase' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByRole('button', { name: 'Sign out' });
+  await screen.findByText("You are signed in. Your account doesn't have access to any portal functions yet.");
+  expect(fetch).toHaveBeenCalledWith('/api/v1/staff/dining/restaurants', expect.anything());
   expect(fetch).toHaveBeenCalledWith('/api/v1/staff/auth/login', expect.objectContaining({
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'test-csrf' },
     body: JSON.stringify({ staffId: 'STAFF-000001', password: 'MixedCase' }),
@@ -95,7 +99,8 @@ it('shows the signed-in user name and Staff ID and hides navigation without perm
   expect(within(banner).getByText('Fictional Deck Officer')).toBeInTheDocument();
   expect(within(banner).getByText(/STAFF-000007/)).toHaveTextContent('Staff ID: STAFF-000007');
   expect(within(banner).getByText('FO')).toHaveAttribute('aria-hidden', 'true');
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Staff portal');
+  // The restaurant list has no items for this staff member, so no Dining navigation shows.
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Staff portal');
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Staff accounts' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();

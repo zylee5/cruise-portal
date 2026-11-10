@@ -370,6 +370,8 @@ A passenger can log in only when both conditions are true:
 
 A passenger with ended voyage participation cannot log in. A passenger cannot log in when the voyage is planned or completed. The login error must not show which condition failed.
 
+## 7.2 Passenger Functions
+
 The passenger portal must show the applicable information.
 
 This information includes:
@@ -445,6 +447,25 @@ The system must also record the current reservation manager.
 
 The reservation creator and the reservation manager can be different persons.
 
+**Reservation eligibility decision approved on 8 November 2026:**
+
+- An adult is a passenger who is 18 years old or older on the voyage start date. A birthday during the voyage does not change adult status.
+- A passenger is eligible for a reservation when the passenger's voyage participation is active and the voyage status is active.
+- The physical location of the passenger has no effect. An ashore passenger with active participation can reserve and can be an attendee.
+- The reservation creator does not have to be an attendee. A reservation can contain only minor attendees.
+
+**Dining reservation limits approved on 8 November 2026:**
+
+These limits apply to each attendee separately. They do not apply to a manager who is not an attendee.
+
+1. An attendee must not have two active reserved places in dining sessions with overlapping times. This rule applies across all restaurants. A session that starts at the end time of another session does not overlap it.
+2. An attendee can have only one active reserved place at a complimentary restaurant for each meal period on each ship-local date.
+3. A second reservation at a complimentary restaurant for the same meal period requires payment. Phase 1 rejects this reservation until the Payment module supports it. The charge and its rules are decided with the payment features.
+4. A reservation at a paid restaurant does not count toward the limit in item 2. Item 1 still applies to it.
+5. A complimentary walk-in admission counts toward the limit in item 2. A paid walk-in admission does not count. The walk-in feature applies this rule.
+
+If one attendee in a reservation request fails a rule, the system must reject the complete request. The response must identify the failure for each affected attendee.
+
 ## 8.3 Reservation Changes
 
 An eligible reservation manager can do these actions before the applicable cutoff:
@@ -456,6 +477,21 @@ An eligible reservation manager can do these actions before the applicable cutof
 An adult attendee can remove themselves from a reservation.
 
 A minor cannot manage a reservation.
+
+**Reservation change cutoff decision approved on 8 November 2026:**
+
+| Action | Cutoff for complimentary dining |
+|---|---|
+| Add attendees | The effective booking closing time of the session |
+| Remove attendees | The scheduled session start |
+| Remove yourself as an adult attendee | The scheduled session start |
+| Cancel the reservation | The scheduled session start |
+| Transfer management | The scheduled session start |
+
+- After the scheduled start, these actions are not available. Attendance and no-show rules (Section 8.5) then apply.
+- A change to the booking closing time does not change the cutoff for removal, cancellation, or transfer.
+- When the last active attendee leaves a reservation, the reservation status becomes cancelled. The system keeps the reservation history.
+- The cancellation cutoff for paid dining is decided with the payment features. For paid dining, the cutoff controls the charge and refund result. It does not prevent the cancellation.
 
 ## 8.4 Reservation Manager Transfer
 
@@ -472,6 +508,8 @@ The system must select the original reservation creator if that person remains a
 If no eligible adult remains, the system must set the reservation to staff-managed.
 
 The system must keep the other attendees in the reservation.
+
+**Manager transfer decision approved on 8 November 2026:** A transfer takes effect immediately. The new manager does not have to accept it. The cutoff is the scheduled session start (Section 8.3).
 
 ## 8.5 No-Shows
 
@@ -503,6 +541,13 @@ Dining sessions in the same restaurant must not overlap.
 
 The system will not assign individual restaurant tables.
 
+**Restaurant and meal-period decision approved on 8 November 2026:**
+
+- Each restaurant is complimentary or paid. Its sessions use this setting. Phase 1 dining reservations use complimentary restaurants until the Payment module supports paid dining.
+- Each dining session has one meal period: breakfast, lunch, or dinner. The meal period is a label that staff select. The system does not limit it to a time of day.
+- A restaurant can offer sessions for one, two, or all three meal periods.
+- A restaurant can have more than one session for the same meal period on the same date.
+
 ## 9.2 Dining Access Types
 
 Restaurants can support:
@@ -512,6 +557,8 @@ Restaurants can support:
 - Walk-in-only service
 
 Reservations and admitted walk-ins must use the same applicable session capacity.
+
+**Access type decision approved on 8 November 2026:** Each restaurant has a default access type. Each session can have a different access type that replaces the default.
 
 ## 9.3 Dining Attendance
 
@@ -574,6 +621,8 @@ Routine menu changes must not automatically send notifications.
 Authorized staff can make audited cancellation exceptions after the normal cancellation cutoff.
 
 Staff can apply these exceptions to selected attendees.
+
+**Note, 8 November 2026:** Complimentary dining has no cancellation cutoff before the scheduled start (Section 8.3). These exceptions therefore apply to paid dining. The payment features define their effect on charges and refunds.
 
 ---
 
@@ -881,6 +930,15 @@ The system must send the applicable notifications for:
 - Significant dining menu changes
 - Pre-check-in correction requests
 - Applicable activity and reservation changes
+
+**Dining reservation notification decision approved on 8 November 2026:**
+
+- The system must notify each affected attendee when a reservation manager removes that attendee or cancels the reservation.
+- The system does not send a notification for a change that a passenger makes for only themselves. Examples: an attendee removes themselves, or a manager who is not an attendee cancels a reservation.
+- The system does not send a notification for a manager transfer. The new manager sees the reservation in the managed-reservations view.
+- A time change or a cancellation of a dining session with active reserved places requires a notification. Staff cannot make these changes until the notification function is available.
+
+Phase 1 can release the reservation changes before the notification function. The notification function must then add the notifications in this list.
 
 ---
 
@@ -1864,8 +1922,10 @@ This PRD is the authoritative source for product behavior and business rules. Th
 
 The following product decisions remain unresolved:
 
-- Normal reservation cancellation and attendee-modification cutoffs. Booking closing times do not define these cutoffs by default.
-- Adult eligibility age threshold and the reference date used to determine age.
+- Cancellation cutoff for paid dining and its effect on charges and refunds. Decide with the payment features. The complimentary dining cutoffs are approved in Section 8.3.
+- Cancellation and attendee-modification cutoffs for ordinary reservable activities. Booking closing times do not define these cutoffs by default.
+
+The adult age threshold and reference date were resolved on 8 November 2026 (Section 8.2).
 - Effect of a ship-local timezone change on existing published schedules and reminders.
 
 The team must confirm each decision before completing the dependent feature. An AI coding agent must not assume an unspecified business rule. Approved decisions must be recorded in this PRD; implementation details belong in the TDD or feature contract.

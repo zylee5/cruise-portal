@@ -1,0 +1,331 @@
+/* R-01 mock additions. staff.css is a copy of frontend/staff/src/styles.css (8 November 2026). */
+@font-face { font-family: 'Outfit'; font-weight: 600; font-display: swap; src: url(fonts/outfit-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Outfit'; font-weight: 700; font-display: swap; src: url(fonts/outfit-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 400; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 500; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-display: swap; src: url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2'); }
+:root { --amber-tint: #FFE8C2; --ember: #7A4300; --beacon-amber: #F4B860; }
+
+/* Restaurants list */
+.restaurant-table td:nth-child(2), .restaurant-table td:nth-child(3) { white-space: nowrap; }
+.restaurant-table tbody tr { position: relative; cursor: pointer; }
+.restaurant-table tbody tr:hover .row-link { text-decoration: underline; }
+.restaurant-table .row-chevron, .session-table .row-chevron { width: 2rem; color: var(--faint-tide); font-size: 1.25rem; text-align: right; }
+.status-complimentary { color: var(--sea-glass); background: var(--sea-glass-tint); }
+.status-paid { color: #0B4A78; background: var(--deck-white); box-shadow: inset 0 0 0 1.5px var(--signal-teal); }
+
+/* Sessions page header */
+.venue-head { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-start; justify-content: space-between; margin-bottom: 1.25rem; }
+.venue-head h1 { margin: 0 0 .5rem; }
+.venue-facts { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 0; color: var(--channel-slate); font-size: .875rem; }
+.venue-facts strong { color: var(--bridge-navy); }
+.head-actions { display: flex; gap: .75rem; }
+.voyage-bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; margin: 0 0 1.25rem; padding: 16px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.voyage-bar .voyage-field { flex: 0 1 380px; min-width: 0; }
+.voyage-bar label { margin-top: 0; }
+.voyage-meta { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; flex: 1 1 320px; margin: 0; padding-bottom: 10px; font-size: .875rem; }
+.voyage-meta div { display: flex; flex-direction: column; }
+.voyage-meta dt { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.voyage-meta dd { margin: 0; font-weight: 600; }
+.voyage-bar .add-session { margin-left: auto; align-self: flex-end; }
+
+/* Session day groups */
+.day-group { margin: 0 0 1.25rem; overflow: hidden; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.day-group.today { box-shadow: 0 0 0 2px var(--beacon-amber), var(--shadow-resting); }
+.day-head { display: flex; align-items: baseline; gap: .75rem; padding: 16px 24px 2px; }
+.day-head h2 { font-size: 1.25rem; margin: 0; }
+.day-head .today-label { font-size: .8125rem; font-weight: 700; color: var(--ember); }
+.day-head .day-count { margin-left: auto; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.day-group .table-scroll { margin: 0; background: none; border-radius: 0; box-shadow: none; }
+.session-table tbody tr { position: relative; }
+.session-table tbody tr.linked { cursor: pointer; }
+.session-table tbody tr.linked:hover .row-link { text-decoration: underline; }
+.session-table tbody tr.past { color: var(--channel-slate); }
+.session-table tbody tr.past:hover { background: none; }
+.session-table th:first-child { width: 22%; }
+.session-table .cap { width: 8rem; }
+.session-table .status-column { width: 8.5rem; }
+.session-name { display: block; font-weight: 700; }
+.session-time { display: block; font-size: .875rem; font-weight: 600; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
+.session-table tbody tr.linked .session-time { color: var(--bridge-navy); }
+.sub { display: block; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); }
+.booking-lines { display: grid; gap: 2px; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.booking-lines .custom { font-size: .75rem; font-weight: 700; color: var(--deep-channel); }
+.status-live { color: var(--ember); background: var(--amber-tint); }
+.status-scheduled { color: #0B4A78; background: var(--deck-white); box-shadow: inset 0 0 0 1.5px var(--signal-teal); }
+.status-ended { color: var(--channel-slate); background: var(--faded-tint); box-shadow: inset 0 0 0 1px var(--tideline); font-weight: 600; }
+.earlier { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; margin: 0 0 1.25rem; min-height: 52px; padding: 12px 24px;
+  color: var(--bridge-navy); background: var(--deck-white); border: 0; border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); text-align: left; }
+.earlier:hover { background: var(--hover-mist); }
+.earlier span { font-size: .875rem; color: var(--channel-slate); font-weight: 500; }
+.readonly-note { display: flex; gap: .75rem; align-items: flex-start; margin: 0 0 1.25rem; padding: .875rem 1rem; background: var(--faded-tint); color: var(--faded); border-radius: var(--radius-md); font-weight: 600; }
+.readonly-note svg { flex: none; margin-top: 2px; }
+.empty-card { padding: 32px 28px; text-align: left; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.empty-card h2 { font-size: 1.25rem; margin-bottom: .5rem; }
+.empty-card p { color: var(--channel-slate); max-width: 60ch; margin-bottom: 0; }
+
+/* Session form */
+.session-form { max-width: 820px; padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.meal-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.meal-row .radio-card { flex: none; align-items: center; padding: 10px 14px; min-height: 48px; }
+.time-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 1.5rem; }
+.ship-time { display: flex; align-items: center; gap: .5rem; margin: .75rem 0 0; font-size: .875rem; color: var(--channel-slate); }
+.ship-time strong { color: var(--bridge-navy); }
+.default-box { margin: .25rem 0 0; padding: 14px 16px; background: var(--hover-mist); border-radius: var(--radius-md); }
+.default-box dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.default-box dt { font-weight: 600; color: var(--channel-slate); }
+.default-box dd { margin: 0; font-weight: 600; }
+.default-box p { margin: .5rem 0 0; font-size: .8125rem; color: var(--channel-slate); }
+.check-label.custom-toggle { margin-top: 1rem; }
+.locked-value { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .6rem .875rem; background: var(--hover-mist); border-radius: var(--radius-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.locked-value svg { flex: none; color: var(--channel-slate); }
+.inline-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+.inline-actions button { width: auto; }
+.form-feedback.info:not(:empty) { color: var(--bridge-navy); background: var(--hairline-mist); }
+.mock-dialog-layer { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(11 42 69 / .5); z-index: 50; }
+.mock-dialog-layer .account-action-dialog { display: block; position: static; }
+.dialog-facts { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; margin: 0 0 1rem; padding: 12px 16px; background: var(--hover-mist); border-radius: var(--radius-md); font-size: .9375rem; }
+.dialog-facts dt { font-weight: 600; color: var(--channel-slate); }
+.dialog-facts dd { margin: 0; font-weight: 600; }
+.radio-card.is-disabled { cursor: not-allowed; opacity: .6; }
+
+@media (max-width: 900px) {
+  .voyage-bar .add-session { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .venue-head { flex-direction: column; }
+  .head-actions, .head-actions button { width: 100%; }
+  .voyage-bar { padding: 16px 20px; }
+  .voyage-bar .voyage-field, .voyage-bar .add-session { flex: 1 1 100%; width: 100%; }
+  .voyage-meta { padding-bottom: 0; }
+  .day-head { padding: 14px 20px 2px; }
+  .session-form { padding-left: 20px; padding-right: 20px; }
+  .meal-row { grid-template-columns: 1fr; }
+  .time-grid { grid-template-columns: 1fr 1fr; }
+  .time-grid > div:last-child { grid-column: 1 / -1; }
+  .inline-actions button { flex: 1; }
+  .restaurant-table thead, .session-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .session-table, .session-table tbody { display: block; }
+  .session-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 14px 10px; border-top: 1px solid var(--hairline-mist); }
+  .session-table tbody tr:first-child { border-top: 0; }
+  .session-table tbody th, .session-table tbody td { display: block; width: auto !important; padding: 0; border: 0; }
+  .session-table td.cap { grid-column: 1; grid-row: 2; }
+  .session-table td.access { grid-column: 1 / -1; grid-row: 3; }
+  .session-table td.booking { grid-column: 1 / -1; grid-row: 4; }
+  .session-table td.status-column { grid-column: 2; grid-row: 1; }
+  .session-table td.row-chevron { grid-column: 2; grid-row: 2; align-self: center; }
+  .restaurant-table td:nth-child(3) { display: none; }
+}
+
+/* Revision 2 (comments, 8 November 2026) */
+.restaurant-table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.day-tabs { display: flex; gap: 8px; margin: 0 0 1rem; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.day-tab { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: auto; min-width: 104px; min-height: 0; padding: 10px 14px;
+  color: var(--bridge-navy); background: var(--deck-white); border: 1px solid var(--tideline); box-shadow: none; text-align: left; }
+.day-tab:hover { background: var(--hover-mist); border-color: var(--tideline); }
+.day-tab .tab-top { font-size: .75rem; font-weight: 700; color: var(--channel-slate); }
+.day-tab .tab-date { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.2; }
+.day-tab .tab-count { font-size: .75rem; font-weight: 500; color: var(--channel-slate); }
+.day-tab.past .tab-date { color: var(--channel-slate); }
+.day-tab[aria-selected=true], .day-tab[aria-selected=true]:hover { color: var(--deck-white); background: var(--bridge-navy); border-color: var(--bridge-navy); }
+.day-tab[aria-selected=true] .tab-top, .day-tab[aria-selected=true] .tab-count, .day-tab[aria-selected=true] .tab-date { color: var(--deck-white); }
+.day-head .today-label { color: var(--channel-slate); }
+.session-table { table-layout: fixed; }
+.session-table th, .session-table td { overflow-wrap: anywhere; }
+.session-table td.status-column { white-space: nowrap; }
+.field-grid + .field-grid { margin-top: 0; }
+.booking-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+.date-time { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; gap: .5rem; }
+.when-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1.5rem; }
+@media (max-width: 640px) {
+  .booking-grid, .when-grid { grid-template-columns: 1fr; }
+  .day-tabs { margin-right: -16px; padding-right: 16px; }
+  .day-tab { min-width: 88px; }
+}
+
+/* Revision 10: date tabs are underlined tabs, not filled boxes, so they do not look like buttons or chips. */
+.day-tabs { gap: 4px; padding: 0; border-bottom: 1px solid var(--tideline); }
+.day-tab, .day-tab:hover { min-width: 96px; padding: 8px 14px 10px; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; }
+.day-tab:hover { background: var(--hover-mist); }
+.day-tab[aria-selected=true], .day-tab[aria-selected=true]:hover { color: var(--bridge-navy); background: transparent; border-color: transparent; border-bottom-color: var(--deep-channel); }
+.day-tab[aria-selected=true] .tab-date { color: var(--bridge-navy); }
+.day-tab[aria-selected=true] .tab-top, .day-tab[aria-selected=true] .tab-count { color: var(--channel-slate); }
+.day-tab[aria-selected=true] .tab-top { color: var(--deep-channel); }
+
+/* Revision 12: clearer type hierarchy in session rows. Values are dark and bold; labels and units are smaller and grey. */
+.session-table tbody td { font-size: .9375rem; color: var(--bridge-navy); }
+.session-name { font-size: 1rem; }
+.session-time { margin-top: 2px; font-family: var(--font-display); font-size: .9375rem; font-weight: 600; letter-spacing: 0; }
+.cap-num { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cap-unit { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.session-table td.access { font-weight: 600; }
+.booking-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-variant-numeric: tabular-nums; }
+.booking-dl dt { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.booking-dl dd { margin: 0; font-size: .875rem; font-weight: 600; }
+.no-booking { font-size: .875rem; font-weight: 600; color: var(--channel-slate); }
+.session-table tbody tr.past td, .session-table tbody tr.past .session-name, .session-table tbody tr.past .cap-num { color: var(--channel-slate); }
+
+
+/* Restaurant facts: labelled values (option B, 9 November 2026) */
+.fact-list { display: flex; flex-wrap: wrap; gap: 8px 0; margin: .5rem 0 0; }
+.fact-list > div { display: flex; flex-direction: column; padding: 0 20px; border-left: 1px solid var(--tideline); }
+.fact-list > div:first-child { padding-left: 0; border-left: 0; }
+.fact-list dt { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
+.fact-list dd { margin: 0; font-size: .9375rem; font-weight: 700; }
+.fact-list .fact-num { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .fact-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .fact-list > div, .fact-list > div:first-child { padding: 0; border-left: 0; }
+}
+
+/* Revision 16: quieter price and numeric seats in the restaurant list. */
+.admission { font-weight: 600; color: var(--bridge-navy); }
+.price-free { color: var(--channel-slate); font-weight: 500; }
+.price-paid { color: var(--bridge-navy); font-weight: 700; }
+.restaurant-table td { vertical-align: middle; }
+.session-table tbody tr.past .admission { color: var(--channel-slate); }
+
+/* Revision 17: voyage bar on one aligned grid. Labels share the top row; values line up with the 44px voyage list. */
+.voyage-bar { display: grid; grid-template-columns: minmax(240px, 380px) auto auto 1fr; column-gap: 32px; row-gap: 12px; align-items: end; }
+.voyage-bar .voyage-field { flex: none; }
+.voyage-bar .voyage-meta { display: contents; }
+.voyage-bar .voyage-meta > div { display: flex; flex-direction: column; justify-content: flex-end; }
+.voyage-bar .voyage-meta dt { margin-bottom: 2px; line-height: 1.3; }
+.voyage-bar .voyage-meta dd { display: flex; align-items: baseline; gap: 6px; padding-bottom: 11px; white-space: nowrap; }
+.voyage-bar .add-session { grid-column: 4; justify-self: end; margin: 0; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .voyage-bar { grid-template-columns: auto auto 1fr; }
+  .voyage-bar .voyage-field { grid-column: 1 / -1; max-width: 420px; }
+  .voyage-bar .add-session { grid-column: 3; }
+}
+@media (max-width: 640px) {
+  .voyage-bar { grid-template-columns: 1fr 1fr; }
+  .voyage-bar .voyage-meta dd { padding-bottom: 0; white-space: normal; flex-wrap: wrap; }
+  .voyage-bar .add-session { grid-column: 1 / -1; justify-self: stretch; width: 100%; }
+}
+/* Explicit areas so items never auto-place into the wrong row. */
+.voyage-bar { grid-template-areas: "voyage dates ship add"; }
+.voyage-bar .voyage-field { grid-area: voyage; }
+.voyage-bar .voyage-meta > div:nth-child(1) { grid-area: dates; }
+.voyage-bar .voyage-meta > div:nth-child(2) { grid-area: ship; }
+.voyage-bar .add-session { grid-area: add; }
+@media (max-width: 1100px) { .voyage-bar { grid-template-areas: "voyage voyage voyage" "dates ship add"; } }
+@media (max-width: 640px) { .voyage-bar { grid-template-areas: "voyage voyage" "dates ship" "add add"; } }
+
+/* Revision 19: date tabs form the top edge of the session card. Selected date is navy with a 4px underline; other dates are grey. */
+.day-panel { margin: 0 0 1.25rem; overflow: hidden; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.day-panel .day-tabs { margin: 0; padding: 6px 16px 0; border-bottom: 1px solid var(--hairline-mist); }
+.day-panel .table-scroll { margin: 0; background: none; border-radius: 0; box-shadow: none; }
+.day-panel .day-tab .tab-date { color: var(--channel-slate); font-weight: 600; }
+.day-panel .day-tab .tab-top, .day-panel .day-tab .tab-count { color: var(--channel-slate); font-weight: 500; }
+.day-panel .day-tab.past .tab-date { font-weight: 500; }
+.day-panel .day-tab[aria-selected=true], .day-panel .day-tab[aria-selected=true]:hover { border-bottom-width: 4px; border-bottom-color: var(--deep-channel); }
+.day-panel .day-tab[aria-selected=true] .tab-date { color: var(--bridge-navy); font-weight: 700; }
+.day-panel .day-tab[aria-selected=true] .tab-top { color: var(--deep-channel); font-weight: 700; }
+.day-panel .day-tab[aria-selected=true] .tab-count { color: var(--bridge-navy); }
+@media (max-width: 640px) { .day-panel .day-tabs { margin-right: 0; padding: 6px 8px 0; } }
+
+
+
+/* Revision 25: on the Sea Mist page, a Tideline border almost disappears, so the outline button reads smaller than the filled one. Field Edge (3.2:1) shows its full shape. */
+.head-actions .secondary, .head-actions .secondary:hover { border-color: var(--field-edge); }
+
+/* Revision 26: fewer lines. Date tabs become a segmented control on a soft track; table rows use faint banding instead of dividers. One hairline remains, under the column headings. */
+.day-panel .day-tabs { display: inline-flex; max-width: calc(100% - 32px); margin: 16px 16px 8px; padding: 4px; gap: 2px; border: 0; background: var(--sea-mist); border-radius: var(--radius-md); }
+.day-panel .day-tab, .day-panel .day-tab:hover { min-width: 92px; padding: 7px 14px 8px; border: 0; border-radius: 9px; background: transparent; box-shadow: none; }
+.day-panel .day-tab:hover { background: rgb(255 255 255 / .55); }
+.day-panel .day-tab[aria-selected=true], .day-panel .day-tab[aria-selected=true]:hover { background: var(--deck-white); border: 0; box-shadow: 0 1px 2px rgb(10 42 74 / .1), 0 2px 6px rgb(10 42 74 / .06); }
+.day-panel .session-table th, .day-panel .session-table td { border-top: 0; }
+.day-panel .session-table thead th { border-bottom: 1px solid var(--hairline-mist); }
+.day-panel .session-table tbody th, .day-panel .session-table tbody td { padding-top: 16px; padding-bottom: 16px; }
+.day-panel .session-table tbody tr:nth-child(even) { background: #F7FBFD; }
+.day-panel .session-table tbody tr.linked:hover { background: var(--hover-mist); }
+.day-panel .table-scroll { padding-top: 0; }
+@media (max-width: 640px) {
+  .day-panel .day-tabs { max-width: calc(100% - 24px); margin: 12px 12px 6px; }
+  .day-panel .day-tab { min-width: 80px; }
+  .day-panel .session-table tbody tr { border-top: 0; border-radius: var(--radius-md); }
+}
+@media (max-width: 640px) {
+  .day-panel .session-table tbody th, .day-panel .session-table tbody td { padding: 0; }
+  .day-panel .session-table tbody tr { padding: 14px 12px; }
+}
+
+/* Revision 27: no alternate row colour (developer choice). Rows are separated by spacing only. */
+.day-panel .session-table tbody tr:nth-child(even) { background: transparent; }
+.day-panel .session-table tbody tr.linked:hover { background: var(--hover-mist); }
+.day-panel .session-table tbody th, .day-panel .session-table tbody td { padding-top: 18px; padding-bottom: 18px; }
+@media (max-width: 640px) {
+  .day-panel .session-table tbody th, .day-panel .session-table tbody td { padding: 0; }
+  .day-panel .session-table tbody tr { padding: 16px 12px; }
+}
+
+/* Revision 28: row dividers back (developer choice). The date bar has no line, so the rows carry the separation. */
+.day-panel .session-table tbody tr + tr th, .day-panel .session-table tbody tr + tr td { border-top: 1px solid var(--hairline-mist); }
+.day-panel .session-table tbody th, .day-panel .session-table tbody td { padding-top: 16px; padding-bottom: 16px; }
+@media (max-width: 640px) {
+  .day-panel .session-table tbody tr + tr th, .day-panel .session-table tbody tr + tr td { border-top: 0; }
+  .day-panel .session-table tbody th, .day-panel .session-table tbody td { padding: 0; }
+  .day-panel .session-table tbody tr + tr { border-top: 1px solid var(--hairline-mist); border-radius: 0; }
+}
+
+.form-voyage { margin: .25rem 0 0; }
+.custom-values { margin-top: .5rem; }
+.day-bar { display: flex; align-items: center; gap: 12px; margin: 18px 24px 8px; min-width: 0; }
+.day-panel .day-bar .day-tabs { margin: 0; max-width: 100%; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
+.day-panel .day-tab, .day-panel .day-tab:hover { flex: none; }
+.day-panel .day-tab.past .tab-date { font-weight: 400; color: var(--channel-slate); }
+.day-panel .day-tab.past .tab-top { color: var(--faint-tide); }
+.tab-none { display: block; font-size: .75rem; font-weight: 700; color: #7A5200; }
+.today-btn { flex: none; margin-left: auto; }
+.booking-label { font-weight: 700; color: var(--bridge-navy); }
+.restaurant-table tbody td, .restaurant-table .price-free, .restaurant-table .admission, .restaurant-table .cap-num,
+.session-table.b-rows td.access, .session-table.b-rows .admission, .session-table.b-rows .cap-num { font-family: var(--font-body); font-size: .9375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.restaurant-table tbody td, .restaurant-table .price-free, .restaurant-table .admission, .restaurant-table .cap-num { color: var(--bridge-navy); }
+.session-table.b-rows .session-time { font-family: var(--font-body); font-size: .9375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.session-table tbody tr.past .session-name, .session-table tbody tr.past .cap-num, .session-table tbody tr.past td.access { font-weight: 500; }
+.session-table tbody tr.past .session-time, .session-table tbody tr.past .cap-num { font-family: var(--font-body); font-weight: 500; color: var(--channel-slate); }
+.b-rows .b-unit { display: none; }
+@media (max-width: 640px) { .b-rows .b-unit { display: inline; } }
+.day-tabs.is-overflowing { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.session-table.b-rows th:first-child { width: auto; }
+.booking-line { display: block; margin-top: 2px; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .day-bar { margin: 12px 16px 4px; } .day-panel .table-scroll { padding-left: 6px; padding-right: 6px; } }
+.delete-zone h2 + button { margin-top: .75rem; }
+.form-feedback a { color: inherit; font-weight: 700; }
+legend:not(.sr-only) + .field-grid > div > label:first-child { margin-top: .25rem; }
+.form-feedback.warning:not(:empty) { color: var(--bridge-navy); background: #FFF6DA; border: 1px solid #D9A93A; }
+.changed-field input { border: 2px solid var(--deep-channel); }
+.changed-note { margin: .4rem 0 0; font-size: .875rem; font-weight: 700; color: var(--deep-channel); }
+.day-empty { padding: 18px 24px 22px; }
+.day-empty p { margin: 0; }
+.day-empty .hint { margin-top: .35rem; }
+
+/* Revision 29: type steps in the restaurant and session tables. Values use the body size (15px), as in the F-08 tables, so the name and the values do not differ by 1px. The session time is secondary: smaller and Channel Slate. An ended row changes colour only, not weight. The custom booking label matches its line. */
+.restaurant-table tbody td, .restaurant-table .price-free, .restaurant-table .admission, .restaurant-table .cap-num,
+.session-table.b-rows td.access, .session-table.b-rows .admission, .session-table.b-rows .cap-num { font-size: 1rem; }
+.session-table.b-rows .session-time, .session-table.b-rows tr.linked .session-time, .session-table tbody tr.past .session-time { margin-top: 2px; font-size: .875rem; font-weight: 500; color: var(--channel-slate); }
+.session-table tbody tr.past .session-name { font-weight: 700; }
+.booking-line { font-size: .875rem; }
+.booking-label { font-weight: 600; color: var(--channel-slate); }
+
+/* Revision 30: an ended row fades as one (developer choice). The name stays bold. Text keeps its normal colours under 72% opacity: Bridge Navy becomes about #546A7D, 5.6:1 on white. Channel Slate would fall below 4.5:1, so the time uses Bridge Navy in this row. The status cell does not fade, so the Ended pill keeps full contrast. */
+.session-table tbody tr.past > :not(.status-column) { opacity: .72; }
+.session-table tbody tr.past td, .session-table tbody tr.past .session-name, .session-table tbody tr.past .cap-num,
+.session-table tbody tr.past td.access, .session-table tbody tr.past .admission,
+.session-table.b-rows tbody tr.past .session-time { color: var(--bridge-navy); }
+
+/* Revision 31: the restaurant header shows only the price, as a quiet line under the name (developer decision, 9 November 2026). Session rows show seats and admission; the restaurant list and form show the restaurant values. */
+.venue-head h1 { margin-bottom: .25rem; }
+.venue-sub { margin: 0; font-size: 1rem; font-weight: 500; color: var(--channel-slate); }
+
+/* Revision 32 (revised): when "Set different seats or admission" is ticked, the restaurant box collapses and the fields take its place (developer choice). A field that differs from the restaurant value adds "Restaurant: ..." to its one hint line, after the range ("1 to 1,000. Restaurant: 250."). */
+.default-box:has(+ .custom-toggle input:checked) { display: none; }
+.custom-toggle:has(input:checked) { margin-top: .25rem; }
+/* Revision 33: booking times work the same way (developer choice). When "Set different booking times" is ticked, the box closes. Each time field has one hint line: the limit, then the usual time when it differs ("Latest: Mon 9 Nov, 18:00. Usually Mon 9 Nov, 17:30."). */
+
+/* Revision 34: the restaurant value (or the usual booking time) sits on the label line, aligned right, so it is read before the field and the inputs stay level. The rule ("1 to 1,000.", "Latest: ...") stays under the field. */
+.label-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; margin: 1.25rem 0 .4rem; }
+.label-row label { margin: 0; }
+.label-source { font-size: .8125rem; font-weight: 500; line-height: 1.3; color: var(--channel-slate); }

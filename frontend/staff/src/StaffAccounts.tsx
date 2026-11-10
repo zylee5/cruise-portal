@@ -17,7 +17,8 @@ function readRoute(): Route {
   return match ? { view: match[2] === 'edit' ? 'edit' : match[2] === 'history' ? 'history' : 'detail', staffId: match[1] } : { view: 'list' };
 }
 const permissionLabel = (permission: string) => ({ 'audit.read': 'View audit records', 'staff.accounts.manage': 'Manage staff accounts',
-  'staff.roles.manage': 'Manage roles', 'staff.assignments.manage': 'Manage venue assignments' }[permission] ?? 'Other administrative access');
+  'staff.roles.manage': 'Manage roles', 'staff.assignments.manage': 'Manage venue assignments',
+  'dining.restaurants.manage': 'Manage restaurants' }[permission] ?? 'Other administrative access');
 const documentLabel = (type: string) => type === 'PASSPORT' ? 'Passport' : type === 'NATIONAL_ID' ? 'National identity document' : 'Identity document';
 type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string; changedAt: string };
 type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[];
