@@ -29,6 +29,7 @@ final class PassengerApiDescription {
                         "properties", Map.of("token", STRING, "headerName", STRING));
                 case LOGIN, SESSION -> GIVEN_NAME;
                 case VOYAGE -> voyageSummary();
+                case DINING_SESSIONS -> diningWindow();
                 default -> null;
             };
             if (body != null) {
@@ -46,7 +47,8 @@ final class PassengerApiDescription {
                                         "description", "Letters, digits, and hyphens. Lower-case letters are accepted."),
                                 "pin", Map.of("type", "string", "format", "password", "pattern", "^[0-9]{6}$"))))));
             }
-            if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE) {
+            if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
+                    || route == PassengerApi.Route.DINING_SESSIONS) {
                 operation.put("security", List.of(Map.of("passengerSession", List.of())));
             }
             @SuppressWarnings("unchecked")
@@ -69,6 +71,40 @@ final class PassengerApiDescription {
         properties.put("shipTimezone", Map.of("type", "string", "description", "IANA time zone name"));
         properties.put("cabinLabel", Map.of("type", List.of("string", "null")));
         return Map.of("type", "object", "required", List.copyOf(properties.keySet()), "properties", properties);
+    }
+
+    private static Map<String, Object> diningWindow() {
+        var properties = new LinkedHashMap<String, Object>();
+        for (String field : List.of("id", "restaurantId")) {
+            properties.put(field, Map.of("type", "string", "format", "uuid"));
+        }
+        for (String field : List.of("restaurantName", "timezone")) {
+            properties.put(field, STRING);
+        }
+        properties.put("priceType", Map.of("type", "string", "enum", List.of("COMPLIMENTARY", "PAID")));
+        properties.put("sessionDate", Map.of("type", "string", "format", "date"));
+        properties.put("mealPeriod", Map.of("type", "string", "enum", List.of("BREAKFAST", "LUNCH", "DINNER")));
+        for (String field : List.of("localStart", "localEnd")) {
+            properties.put(field, Map.of("type", "string", "pattern", "^[0-9]{2}:[0-9]{2}$"));
+        }
+        for (String field : List.of("startsAt", "endsAt")) {
+            properties.put(field, Map.of("type", "string", "format", "date-time"));
+        }
+        properties.put("admissionType", Map.of("type", "string",
+                "enum", List.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY")));
+        properties.put("seats", Map.of("type", "integer", "minimum", 1, "maximum", 1000));
+        properties.put("seatsLeft", Map.of("type", "integer", "minimum", 0));
+        for (String field : List.of("bookingOpensLocal", "bookingClosesLocal")) {
+            properties.put(field, Map.of("type", List.of("string", "null"),
+                    "pattern", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$"));
+        }
+        properties.put("availability", Map.of("type", "string",
+                "enum", List.of("WALK_IN_ONLY", "NOT_YET_OPEN", "CLOSED", "FULL", "OPEN")));
+        return Map.of("type", "object", "required", List.of("timezone", "today", "dates", "items"), "properties", Map.of(
+                "timezone", STRING, "today", Map.of("type", "string", "format", "date"),
+                "dates", Map.of("type", "array", "items", Map.of("type", "string", "format", "date")),
+                "items", Map.of("type", "array", "items", Map.of("type", "object", "required", List.copyOf(properties.keySet()),
+                        "properties", properties))));
     }
 
     private static Map<String, Object> json(Map<String, Object> schema) {

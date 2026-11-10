@@ -1,0 +1,12 @@
+package com.cruiseportal.passenger.api;
+
+import java.util.UUID;
+
+/** Handles module routes after passenger authentication, eligibility, and CSRF checks. */
+public interface PassengerRouteHandler {
+    record Response(int status, Object body) {}
+
+    String prefix();
+
+    Response handle(String method, String path, UUID requestId);
+}

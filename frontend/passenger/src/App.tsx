@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DiningPage } from './Dining';
 import { HorizonArt } from './HorizonArt';
+import { Icon } from './icons';
 import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
 import type { VoyageSummary } from './passengerApi';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
 
 type View = 'checking' | 'signed-out' | 'signed-in';
+type Route = 'dining' | 'voyage';
+
+/** The signed-in page comes from the URL hash, so the browser Back button works. */
+const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : 'dining';
 type Focus = 'sign-in' | 'summary' | 'feedback' | 'errors' | null;
 
 const signInFailed = 'Sign-in failed. Check your booking reference and PIN.';
@@ -17,6 +23,7 @@ const isAuthenticationRequired = (error: unknown) => error instanceof PassengerA
 
 export function App() {
   const [view, setView] = useState<View>('checking');
+  const [route, setRoute] = useState<Route>(() => routeOf(window.location.hash));
   const [givenName, setGivenName] = useState('');
   const [voyage, setVoyage] = useState<VoyageSummary | null>(null);
   const [voyageError, setVoyageError] = useState('');
@@ -37,7 +44,13 @@ export function App() {
   useEffect(() => {
     const target = { 'sign-in': signInHeading, summary: summaryHeading, feedback, errors }[focus ?? 'sign-in'];
     if (focus && target.current) { target.current.focus(); setFocus(null); }
-  }, [focus, view]);
+  }, [focus, view, route]);
+
+  useEffect(() => {
+    const follow = () => { setRoute(routeOf(window.location.hash)); setFocus('summary'); };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
 
   const endSession = useCallback((withNotice: boolean) => {
     setView('signed-out');
@@ -47,7 +60,11 @@ export function App() {
     setMessage('');
     setNotice(withNotice ? sessionEnded : '');
     setFocus('sign-in');
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setRoute('dining');
   }, []);
+
+  const signedOut = useCallback(() => endSession(true), [endSession]);
 
   const loadVoyage = useCallback(async () => {
     setVoyageError('');
@@ -66,6 +83,9 @@ export function App() {
   const enter = useCallback((name: string) => {
     setGivenName(name);
     setView('signed-in');
+    // Sign-in lands on Dining (R-02 contract, Decision 6).
+    window.history.replaceState(null, '', '#/dining');
+    setRoute('dining');
     setFocus('summary');
     void loadVoyage();
   }, [loadVoyage]);
@@ -139,9 +159,9 @@ export function App() {
       await passengerApi('/auth/logout', 'POST');
       endSession(false);
     } catch (error) {
-      let signedOut = isAuthenticationRequired(error);
-      if (!signedOut) { try { signedOut = await currentSession() === null; } catch { /* Keep the original failure. */ } }
-      if (signedOut) endSession(false);
+      let ended = isAuthenticationRequired(error);
+      if (!ended) { try { ended = await currentSession() === null; } catch { /* Keep the original failure. */ } }
+      if (ended) endSession(false);
       else { setMessage(messageOf(error)); setFocus('feedback'); }
     } finally {
       setPending(false);
@@ -157,30 +177,31 @@ export function App() {
 
   if (view === 'signed-in') {
     return <div className="portal">
-      <header className="topbar">
-        <div className="wordmark"><span className="wm-name">Moon Voyager</span><span className="wm-portal">Passenger portal</span></div>
-        <div className="user">
-          {voyage && <><span className="avatar" aria-hidden="true">{initials(voyage.givenName, voyage.surname)}</span>
-            <span className="user-name">{voyage.givenName} {voyage.surname}</span></>}
-          <button type="button" className="sign-out" disabled={pending} onClick={() => void signOut()}>
-            {pending ? 'Signing out…' : 'Sign out'}</button>
+      <header className="band">
+        <div className="band-row">
+          <div className="wm"><span className="wm-name">Moon Voyager</span><span className="wm-portal">Passenger portal</span></div>
+          <div className="band-actions">
+            <a className="avatar" href="#/voyage" aria-label="Your voyage and sign out" aria-current={route === 'voyage' ? 'page' : undefined}>
+              {voyage ? initials(voyage.givenName, voyage.surname) : initials(givenName, '')}</a>
+          </div>
         </div>
       </header>
-      <section className="hero">
-        <div className="hero-inner">
-          <h1 ref={summaryHeading} tabIndex={-1}>Welcome aboard, {givenName}</h1>
-          <HorizonArt className="hero-art" />
-        </div>
-      </section>
-      <main className="content">
+      {route === 'voyage' ? <main className="page">
+        <div className="back"><a className="iconbtn" href="#/dining" aria-label="Back to Dining"><Icon name="back" /></a>
+          <h1 ref={summaryHeading} tabIndex={-1}>Your voyage</h1></div>
         {voyage ? <VoyageCard voyage={voyage} />
           : voyageError ? <section className="card load-error">
             <p role="alert">{voyageError}</p>
             <button type="button" className="secondary compact" onClick={() => void loadVoyage()}>Try again</button>
           </section>
           : <section className="card"><p role="status" className="loading">Loading your voyage…</p></section>}
+        <button type="button" className="secondary" disabled={pending} onClick={() => void signOut()}>
+          {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
-      </main>
+      </main> : <>
+        <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
+        <DiningPage heading={summaryHeading} onSignedOut={signedOut} />
+      </>}
     </div>;
   }
 

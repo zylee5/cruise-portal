@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
 
@@ -16,12 +16,13 @@ type Reply = { status: number; body?: unknown } | Error;
 const errorBody = (code: string, message: string) => ({ code, message, requestId: 'test-request' });
 const signedOut: Reply = { status: 401, body: errorBody('AUTHENTICATION_REQUIRED', 'Sign in to continue.') };
 const csrf: Reply = { status: 200, body: { token: 'test-csrf', headerName: 'X-CSRF-TOKEN' } };
+const dining: Reply = { status: 200, body: { timezone: 'Asia/Kuala_Lumpur', today: '2026-11-04', dates: ['2026-11-04'], items: [] } };
 
 /** Replies to each "METHOD path" in order. The last reply for a route repeats. */
 function server(routes: Record<string, Reply[]>) {
   const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
     const key = `${options.method ?? 'GET'} ${url.replace('/api/v1/passenger', '')}`;
-    const queue = routes[key];
+    const queue = routes[key] ?? (key === 'GET /dining/sessions' ? [dining] : undefined);
     if (!queue) throw new Error(`Unexpected request: ${key}`);
     const reply = queue.length > 1 ? queue.shift()! : queue[0];
     if (reply instanceof Error) throw reply;
@@ -39,7 +40,7 @@ async function fillAndSubmit(pin = testPin, bookingReference = 'fictional-nov-00
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
 describe('sign in', () => {
   it('draws no form while the session check runs', () => {
@@ -84,20 +85,25 @@ describe('sign in', () => {
     expect(field).toHaveValue(reference);
   });
 
-  it('signs in with CSRF, shows the voyage summary, and focuses its heading', async () => {
+  it('signs in with CSRF, lands on Dining, and opens the voyage summary from the avatar', async () => {
     const fetch = server({
       'GET /auth/session': [signedOut], 'GET /auth/csrf': [csrf],
       'POST /auth/login': [{ status: 200, body: { givenName: 'Ada' } }], 'GET /me/voyage': [{ status: 200, body: ada }],
     });
     render(<App />);
     await fillAndSubmit();
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Welcome aboard, Ada' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Dining' });
     await waitFor(() => expect(heading).toHaveFocus());
+    expect(window.location.hash).toBe('#/dining');
     expect(calls(fetch, '/auth/login')[0][1]).toMatchObject({
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'test-csrf' },
       body: JSON.stringify({ bookingReference: reference, pin: testPin }),
     });
+    fireEvent.click(await screen.findByRole('link', { name: 'Your voyage and sign out' }));
+    window.location.hash = '#/voyage';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Your voyage' })).toHaveFocus());
     expect(await screen.findByRole('heading', { level: 2, name: 'Fictional November voyage' })).toBeInTheDocument();
     expect(screen.getByText('Aboard Fictional Demonstrator')).toBeInTheDocument();
     expect(screen.getByText('Tue 3 Nov')).toBeInTheDocument();
@@ -168,7 +174,7 @@ describe('sign in', () => {
     });
     render(<App />);
     await fillAndSubmit();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome aboard, Ada' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dining' })).toBeInTheDocument();
     expect(calls(fetch, '/auth/login')).toHaveLength(1);
   });
 
@@ -180,7 +186,7 @@ describe('sign in', () => {
     });
     render(<App />);
     await fillAndSubmit();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome aboard, Ada' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dining' })).toBeInTheDocument();
   });
 
   it('sends one request only while a sign-in is pending', async () => {
@@ -212,6 +218,8 @@ describe('sign in', () => {
 
 describe('signed in', () => {
   const signedIn = { 'GET /auth/session': [{ status: 200, body: { givenName: 'Ada' } }] as Reply[] };
+  // These tests open the Your voyage page, which holds the F-09 card and Sign out (R-02 contract, Decision 6).
+  beforeEach(() => window.history.replaceState(null, '', '/#/voyage'));
 
   it('opens the summary for an existing session and shows initials and the full name', async () => {
     server({ ...signedIn, 'GET /me/voyage': [{ status: 200, body: ada }] });
@@ -225,7 +233,8 @@ describe('signed in', () => {
     server({ ...signedIn, 'GET /me/voyage': [{ status: 200, body: { ...ada, givenName: 'Ben', cabinLabel: null } }] });
     render(<App />);
     expect(await screen.findByText('No cabin assigned')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Welcome aboard, Ben' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Your voyage' })).toBeInTheDocument();
+    expect(screen.getByText('Ben Fictional')).toBeInTheDocument();
   });
 
   it('returns to sign in with a notice and focuses the heading on 401 AUTHENTICATION_REQUIRED', async () => {
@@ -265,7 +274,7 @@ describe('signed in', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The service is unavailable. Try again later.');
-    expect(screen.getByRole('heading', { level: 1, name: 'Welcome aboard, Ada' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Your voyage' })).toBeInTheDocument();
   });
 });
 

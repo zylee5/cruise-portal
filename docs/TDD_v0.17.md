@@ -135,7 +135,7 @@ Represent voyage participation separately from physical onboard/ashore location.
 | Record group | Data |
 |---|---|
 | Restaurants and dining sessions | Permanent restaurant; voyage-specific interval, capacity and booking settings |
-| Reservation headers | Session, original creator, manager or staff-managed state |
+| Reservation headers | Session, original creator, current manager, reservation status (PRD 8.4: no staff-managed state) |
 | Reservation attendees | Per-passenger allocation and current state |
 | Dining attendance | Reserved/walk-in admission in one model, with optional attendee association |
 | Dining state history | Prior reservation/attendee states |
@@ -440,8 +440,9 @@ The following decisions are not authorized defaults. Record their approved outco
 
 | Authority | Decision or unfinished contract | Required before |
 |---|---|---|
-| Product (PRD) | Reservation cancellation and attendee-modification cutoffs, distinct from booking closure | Completion of reservation changes |
-| Product (PRD) | Adult age threshold and age reference date | Completion of group reservation eligibility |
+| Product (PRD) | Reservation cancellation and attendee-modification cutoffs, distinct from booking closure. Complimentary dining resolved on 8 November 2026 (PRD 8.3). Activities and paid dining remain open. | Completion of reservation changes |
+| Product (PRD) | Adult age threshold and age reference date. Resolved on 8 November 2026 (PRD 8.2). | Completion of group reservation eligibility |
+| Product (PRD) | Reservation without an eligible adult attendee. Resolved on 10 November 2026: the system cancels the reservation, with no staff-managed state (PRD 8.4). | Completion of reservation changes |
 | Product (PRD) | Effect of ship-local timezone changes on published schedules and reminders | Timezone-change behavior and dependent jobs |
 | Technical | Passenger PIN generation, within-group collision handling and attribution of failed PIN attempts to an individual passenger without a third login field. Resolved on 7 November 2026 (§6.1). | Passenger login and lockout completion |
 | Technical | Passenger session inactivity duration. Resolved on 7 November 2026 (§6.1). | Passenger authentication completion |

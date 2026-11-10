@@ -81,6 +81,32 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
             String bookingOpensLocal, String bookingClosesLocal, String effectiveBookingOpensLocal,
             String effectiveBookingClosesLocal, boolean editable, long revision) {}
 
+    record PassengerView(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
+            String mealPeriod, String localStart, String localEnd, String timezone, String startsAt, String endsAt,
+            String admissionType, int seats, int seatsLeft, String bookingOpensLocal, String bookingClosesLocal,
+            String availability) {}
+
+    PassengerView passengerView(String restaurantName, String priceType, int seatsLeft, Instant now) {
+        var zone = ZoneId.of(timezone);
+        var opens = settings.effectiveOpens();
+        var closes = settings.effectiveCloses(startsAt, zone);
+        int remaining = Math.max(0, seatsLeft);
+        String availability;
+        if (settings.walkInOnly()) {
+            availability = "WALK_IN_ONLY";
+        } else if (now.isBefore(opens.atZone(zone).toInstant())) {
+            availability = "NOT_YET_OPEN";
+        } else if (!now.isBefore(closes.atZone(zone).toInstant())) {
+            availability = "CLOSED";
+        } else {
+            availability = remaining == 0 ? "FULL" : "OPEN";
+        }
+        return new PassengerView(id, restaurantId, restaurantName, priceType, settings.date().toString(),
+                settings.mealPeriod(), settings.start().toString(), settings.end().toString(), timezone,
+                startsAt.toString(), endsAt.toString(), settings.admission(), settings.seats(), remaining,
+                local(opens), local(closes), availability);
+    }
+
     View view(Schedule voyage, Instant now) {
         return new View(id, restaurantId, voyageId, settings.date().toString(), settings.mealPeriod(),
                 settings.start().toString(), settings.end().toString(), timezone, startsAt.toString(), endsAt.toString(),

@@ -2,10 +2,18 @@ package com.cruiseportal.passenger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +37,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -47,7 +56,7 @@ class PassengerAuthenticationTests {
 
     @Autowired private FilterChainProxy security;
     @Autowired private ObjectMapper mapper;
-    @Autowired private JdbcTemplate jdbc;
+    @MockitoSpyBean private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private PassengerPinLookup lookup;
     @Autowired private PassengerAuthentication authentication;
@@ -264,7 +273,7 @@ class PassengerAuthenticationTests {
         assertThat(description.path("info").path("title").asString()).isEqualTo("Cruise Portal Passenger API");
         var paths = description.path("paths");
         assertThat(paths.propertyNames()).containsExactlyInAnyOrder(PREFIX + "/auth/csrf", PREFIX + "/auth/login",
-                PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage");
+                PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/dining/sessions");
         var login = paths.path(PREFIX + "/auth/login").path("post");
         assertThat(login.path("parameters").get(0).path("name").asString()).isEqualTo("X-CSRF-TOKEN");
         assertThat(login.path("requestBody").path("content").path("application/json").path("schema").path("required"))
@@ -276,6 +285,12 @@ class PassengerAuthenticationTests {
                         "startDate", "endDate", "shipTimezone", "cabinLabel");
         assertThat(description.path("components").path("securitySchemes").path("passengerSession").path("name").asString())
                 .isEqualTo("PASSENGER_SESSION");
+        var dining = paths.path(PREFIX + "/dining/sessions").path("get");
+        assertThat(dining.path("security").get(0).has("passengerSession")).isTrue();
+        var window = dining.path("responses").path("200").path("content").path("application/json").path("schema");
+        assertThat(window.path("required")).extracting(JsonNode::asString).containsExactly("timezone", "today", "dates", "items");
+        assertThat(window.path("properties").path("items").path("items").path("properties").path("availability").path("enum"))
+                .extracting(JsonNode::asString).containsExactly("WALK_IN_ONLY", "NOT_YET_OPEN", "CLOSED", "FULL", "OPEN");
         var insecure = new MockHttpServletRequest("GET", PREFIX + "/openapi");
         var refused = new MockHttpServletResponse();
         security.doFilter(insecure, refused, (req, res) -> { throw new AssertionError("Escaped the security chain"); });
@@ -283,7 +298,7 @@ class PassengerAuthenticationTests {
     }
 
     @Test
-    void onlyVoyageReadRenewsTheTimerAndExpiredSessionsCannotReturn() throws Exception {
+    void voyageAndDiningReadsRenewTheTimerAndExpiredSessionsCannotReturn() throws Exception {
         var ada = login(csrf(null), NOVEMBER, ADA_PIN);
         String cookie = session(ada);
         long before = accessTime(cookie);
@@ -382,6 +397,189 @@ class PassengerAuthenticationTests {
             jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(ADA_PIN), ada);
             jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(BEN_PIN), ben);
         }
+    }
+
+    @Test
+    void diningListsOnlyOwnVoyageWindowInRestaurantAndStartOrder() throws Exception {
+        withPassengerDining((voyage, now) -> {
+            String cookie = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            LocalDate today = now.toLocalDate();
+            UUID alpha = diningRestaurant("alpha");
+            UUID beta = diningRestaurant("Beta");
+            UUID late = diningSession(alpha, voyage, today.plusDays(1).atTime(12, 0), today.plusDays(1).atTime(13, 0));
+            UUID early = diningSession(alpha, voyage, today.plusDays(1).atTime(10, 0), today.plusDays(1).atTime(11, 0));
+            UUID secondDay = diningSession(beta, voyage, today.plusDays(2).atTime(9, 0), today.plusDays(2).atTime(10, 0));
+            diningSession(beta, voyage, today.plusDays(3).atTime(9, 0), today.plusDays(3).atTime(10, 0));
+            diningSession(beta, voyage, today.minusDays(1).atTime(9, 0), today.minusDays(1).atTime(10, 0));
+            UUID otherVoyage = jdbc.queryForObject("SELECT id FROM voyage_voyage WHERE name LIKE '%December%'", UUID.class);
+            diningSession(diningRestaurant("Other voyage"), otherVoyage, today.atTime(9, 0), today.atTime(10, 0));
+
+            long access = accessTime(cookie);
+            // A passenger cannot select another voyage with a query parameter.
+            var response = request("GET", PREFIX + "/dining/sessions", new Cookie(COOKIE, cookie), null, null,
+                    Map.of("voyageId", otherVoyage.toString()));
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(accessTime(cookie)).isGreaterThanOrEqualTo(access);
+            var window = body(response);
+            assertThat(window.propertyNames()).containsExactlyInAnyOrder("timezone", "today", "dates", "items");
+            assertThat(window.path("timezone").asString()).isEqualTo("Asia/Kuala_Lumpur");
+            assertThat(window.path("today").asString()).isEqualTo(today.toString());
+            assertThat(window.path("dates")).extracting(JsonNode::asString)
+                    .containsExactly(today.toString(), today.plusDays(1).toString(), today.plusDays(2).toString());
+            assertThat(window.path("items")).extracting(item -> item.path("id").asString())
+                    .containsExactly(early.toString(), late.toString(), secondDay.toString());
+            for (var item : window.path("items")) {
+                assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "restaurantId", "restaurantName", "priceType",
+                        "sessionDate", "mealPeriod", "localStart", "localEnd", "timezone", "startsAt", "endsAt", "admissionType",
+                        "seats", "seatsLeft", "bookingOpensLocal", "bookingClosesLocal", "availability");
+                assertThat(item.path("seatsLeft").asInt()).isEqualTo(42);
+                assertThat(item.path("seats").asInt()).isEqualTo(42);
+                assertThat(item.path("priceType").asString()).isEqualTo("COMPLIMENTARY");
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE request_id=?", Integer.class, requestId(response))).isZero();
+        });
+    }
+
+    @Test
+    void diningClipsBothVoyageBoundariesAndKeepsEmptyWindowDates() throws Exception {
+        withPassengerDining((voyage, now) -> {
+            String cookie = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            LocalDate today = now.toLocalDate();
+            UUID restaurant = diningRestaurant("Window");
+            diningSession(restaurant, voyage, today.plusDays(2).atTime(12, 0), today.plusDays(2).atTime(13, 0));
+            for (int days : List.of(1, 0)) {
+                jdbc.update("UPDATE voyage_voyage SET end_date=? WHERE id=?", today.plusDays(days), voyage);
+                var window = body(call("GET", "/dining/sessions", cookie, null, null));
+                assertThat(window.path("dates")).extracting(JsonNode::asString)
+                        .containsExactlyElementsOf(today.datesUntil(today.plusDays(days + 1)).map(Object::toString).toList());
+                assertThat(window.path("items")).isEmpty();
+            }
+            jdbc.update("UPDATE voyage_voyage SET start_date=?,end_date=? WHERE id=?", today.plusDays(1), today.plusDays(4), voyage);
+            var window = body(call("GET", "/dining/sessions", cookie, null, null));
+            assertThat(window.path("dates")).extracting(JsonNode::asString)
+                    .containsExactly(today.plusDays(1).toString(), today.plusDays(2).toString());
+        });
+    }
+
+    @Test
+    void diningExcludesEndedSessionsAndUsesEffectiveBookingTimesAtExactBoundaries() throws Exception {
+        withPassengerDining((voyage, now) -> {
+            String cookie = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID ended = diningSession(diningRestaurant("Ended"), voyage, now.minusMinutes(2), now);
+            UUID progress = diningSession(diningRestaurant("In progress"), voyage, now.minusMinutes(1), now.plusMinutes(1));
+            var future = now.toLocalDate().plusDays(1).atTime(12, 0);
+            UUID open = diningSession(diningRestaurant("Open"), voyage, future, future.plusHours(1));
+            UUID notYet = diningSession(diningRestaurant("Not yet"), voyage, future, future.plusHours(1));
+            UUID closed = diningSession(diningRestaurant("Closed"), voyage, future, future.plusHours(1));
+            UUID walkIn = diningSession(diningRestaurant("Walk in"), voyage, future, future.plusHours(1));
+            jdbc.update("UPDATE dining_session SET booking_opens_local=?,booking_closes_local=? WHERE id=?",
+                    now, now.plusHours(1), open);
+            jdbc.update("UPDATE dining_session SET booking_opens_local=? WHERE id=?", now.plusMinutes(1), notYet);
+            jdbc.update("UPDATE dining_session SET booking_closes_local=? WHERE id=?", now, closed);
+            jdbc.update("UPDATE dining_session SET admission_type='WALK_IN_ONLY' WHERE id=?", walkIn);
+            var items = body(call("GET", "/dining/sessions", cookie, null, null)).path("items");
+            assertThat(items).extracting(item -> item.path("id").asString()).doesNotContain(ended.toString()).hasSize(5);
+            for (var entry : Map.of(progress, "CLOSED", open, "OPEN", notYet, "NOT_YET_OPEN", closed, "CLOSED", walkIn, "WALK_IN_ONLY").entrySet()) {
+                var item = diningItem(items, entry.getKey());
+                assertThat(item.path("availability").asString()).isEqualTo(entry.getValue());
+                assertThat(item.path("seatsLeft").asInt()).isEqualTo(item.path("seats").asInt());
+            }
+            assertThat(diningItem(items, open).path("bookingOpensLocal").asString()).isEqualTo(now.toString());
+            assertThat(diningItem(items, open).path("bookingClosesLocal").asString()).isEqualTo(now.plusHours(1).toString());
+            assertThat(diningItem(items, progress).path("bookingOpensLocal").asString())
+                    .isEqualTo(now.toLocalDate().minusDays(2) + "T00:00");
+            assertThat(diningItem(items, progress).path("bookingClosesLocal").asString()).isEqualTo(now.minusMinutes(31).toString());
+            assertThat(diningItem(items, walkIn).path("bookingOpensLocal").isNull()).isTrue();
+            assertThat(diningItem(items, walkIn).path("bookingClosesLocal").isNull()).isTrue();
+        });
+    }
+
+    @Test
+    void diningUsesVoyageTodayButPreservesStoredSessionTimezoneAndLocalTimes() throws Exception {
+        withPassengerDining((voyage, now) -> {
+            String cookie = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            var starts = now.toLocalDate().plusDays(1).atTime(12, 0);
+            UUID id = diningSession(diningRestaurant("Timezone"), voyage, starts, starts.plusHours(1));
+            var before = diningItem(body(call("GET", "/dining/sessions", cookie, null, null)).path("items"), id);
+            jdbc.update("UPDATE voyage_voyage SET ship_timezone='Pacific/Honolulu' WHERE id=?", voyage);
+            var after = body(call("GET", "/dining/sessions", cookie, null, null));
+            assertThat(after.path("timezone").asString()).isEqualTo("Pacific/Honolulu");
+            assertThat(after.path("today").asString()).isEqualTo(now.atZone(ZoneId.of("Asia/Kuala_Lumpur"))
+                    .withZoneSameInstant(ZoneId.of("Pacific/Honolulu")).toLocalDate().toString());
+            assertThat(diningItem(after.path("items"), id)).isEqualTo(before);
+            assertThat(before.path("localStart").asString()).isEqualTo("12:00");
+            assertThat(before.path("localEnd").asString()).isEqualTo("13:00");
+            assertThat(before.path("timezone").asString()).isEqualTo("Asia/Kuala_Lumpur");
+            assertThat(before.path("startsAt").asString()).isEqualTo(starts.toLocalDate() + "T04:00:00Z");
+        });
+    }
+
+    @Test
+    void diningRequiresAuthenticationRenewsActivityAndEndsIneligibleSessions() throws Exception {
+        assertError(call("GET", "/dining/sessions", null, null, null), 401, "AUTHENTICATION_REQUIRED");
+        var ada = login(csrf(null), NOVEMBER, ADA_PIN);
+        String cookie = session(ada);
+        jdbc.update("UPDATE passenger_session SET last_access_time=last_access_time-1000 WHERE session_id=?", cookie);
+        long before = accessTime(cookie);
+        assertThat(call("GET", "/dining/sessions", cookie, null, null).getStatus()).isEqualTo(200);
+        assertThat(accessTime(cookie)).isGreaterThan(before);
+        jdbc.update("UPDATE passenger_passenger SET participation_active=false WHERE id=?", passengerId("Ada"));
+        var rejected = call("GET", "/dining/sessions", cookie, null, null);
+        assertError(rejected, 401, "AUTHENTICATION_REQUIRED");
+        assertThat(rejected.getHeader("Set-Cookie")).contains("Max-Age=0");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_session WHERE session_id=?", Integer.class, cookie)).isZero();
+        assertError(call("GET", "/dining/sessions", cookie, null, null), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    private interface DiningCheck {
+        void run(UUID voyage, LocalDateTime now) throws Exception;
+    }
+
+    private void withPassengerDining(DiningCheck check) {
+        // Keep exact minute boundaries deterministic while session expiry remains near the real database clock.
+        Instant clock = jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant().truncatedTo(ChronoUnit.MINUTES);
+        var zone = ZoneId.of("Asia/Kuala_Lumpur");
+        var local = clock.atZone(zone).toLocalDateTime();
+        if (local.toLocalTime().isBefore(LocalTime.of(0, 2))) {
+            local = local.withHour(0).withMinute(2);
+        } else if (local.toLocalTime().isAfter(LocalTime.of(23, 57))) {
+            local = local.withHour(23).withMinute(57);
+        }
+        var now = local;
+        doReturn(Timestamp.from(now.atZone(zone).toInstant())).when(jdbc).queryForObject("SELECT clock_timestamp()", Timestamp.class);
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            try {
+                UUID voyage = jdbc.queryForObject("SELECT voyage_id FROM passenger_booking_group WHERE booking_reference=?", UUID.class, NOVEMBER);
+                jdbc.update("UPDATE voyage_voyage SET start_date=?,end_date=?,ship_timezone='Asia/Kuala_Lumpur' WHERE id=?",
+                        now.toLocalDate().minusDays(1), now.toLocalDate().plusDays(4), voyage);
+                check.run(voyage, now);
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            } finally {
+                status.setRollbackOnly();
+            }
+        });
+    }
+
+    private UUID diningRestaurant(String name) {
+        return jdbc.queryForObject("INSERT INTO restaurant(name) VALUES (?) RETURNING id", UUID.class, name + " " + UUID.randomUUID());
+    }
+
+    private UUID diningSession(UUID restaurant, UUID voyage, LocalDateTime start, LocalDateTime end) {
+        return jdbc.queryForObject("""
+                INSERT INTO dining_session(restaurant_id,voyage_id,session_date,local_start,local_end,timezone,meal_period,seats,admission_type)
+                VALUES (?,?,?,?,?,'Asia/Kuala_Lumpur','LUNCH',42,'RESERVATION_ONLY') RETURNING id
+                """, UUID.class, restaurant, voyage, start.toLocalDate(), start.toLocalTime(), end.toLocalTime());
+    }
+
+    private static JsonNode diningItem(JsonNode items, UUID id) {
+        for (var item : items) {
+            if (item.path("id").asString().equals(id.toString())) {
+                return item;
+            }
+        }
+        throw new AssertionError("Dining session is absent: " + id);
     }
 
     private boolean setLookup(CountDownLatch start, UUID passenger, String value) throws InterruptedException {

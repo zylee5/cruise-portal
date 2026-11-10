@@ -3,7 +3,7 @@
 Cruise Portal provides passenger services and selected crew operations for one cruise ship across multiple voyages.
 Phase 1 uses fictional data only.
 
-Passengers can sign in, view their own voyage summary, and sign out.
+Passengers can sign in, view the dining sessions of today and the next two days, view their own voyage summary, and sign out.
 Staff can manage accounts, temporary passwords, roles, venue access, restaurants, and dining sessions, including repeat and copy operations.
 Staff authentication and protected audit access are available.
 PostgreSQL stores application data with Flyway migrations.

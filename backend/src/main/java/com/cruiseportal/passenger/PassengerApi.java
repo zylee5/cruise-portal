@@ -1,5 +1,6 @@
 package com.cruiseportal.passenger;
 
+import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +37,7 @@ class PassengerApi extends OncePerRequestFilter {
         SESSION("GET", "/auth/session", "Get the given name of the signed-in passenger", "200"),
         LOGOUT("POST", "/auth/logout", "End the current passenger session", "204"),
         VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200"),
+        DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200"),
         OPENAPI("GET", "/openapi", "Read the passenger API description", "200");
 
         final String method;
@@ -87,13 +89,15 @@ class PassengerApi extends OncePerRequestFilter {
     private final PassengerSessions sessions;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
+    private final List<PassengerRouteHandler> handlers;
 
     PassengerApi(PassengerAuthentication authentication, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers) {
         this.authentication = authentication;
         this.sessions = sessions;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
+        this.handlers = List.copyOf(handlers);
     }
 
     @Override
@@ -156,7 +160,7 @@ class PassengerApi extends OncePerRequestFilter {
                 return authenticationRequired(state.id, "");
             }
             SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                    new PassengerAuthentication.Actor(passengerId), null, List.of()));
+                    new PassengerAuthentication.Actor(passengerId, state.passenger.voyageId()), null, List.of()));
         }
         try {
             chain.doFilter(request, response);
@@ -189,7 +193,19 @@ class PassengerApi extends OncePerRequestFilter {
                 yield new Result(200, state.passenger.summary(), null);
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
+            case DINING_SESSIONS -> moduleRoute(state);
         };
+    }
+
+    private Result moduleRoute(RequestState state) {
+        if (state.passenger == null) {
+            return authenticationRequired(state.id, null);
+        }
+        var handler = handlers.stream().filter(candidate -> state.route.path.startsWith(candidate.prefix() + "/"))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Passenger route handler is unavailable"));
+        var result = handler.handle(state.route.method, state.route.path, state.id);
+        sessions.renew(state.session);
+        return new Result(result.status(), result.body(), null);
     }
 
     private Result login(RequestState state) {
