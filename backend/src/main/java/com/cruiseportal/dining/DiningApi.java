@@ -122,7 +122,7 @@ class DiningApi implements StaffRouteHandler {
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), SESSION_PERMISSION);
         Schedule voyage = voyage(DiningRequest.uuid(input.get("voyageId"), "voyageId"));
         Instant now = now();
-        return store.sessions(restaurantId, voyage.id()).stream().map(session -> session.view(voyage, now)).toList();
+        return store.sessions(restaurantId, voyage.id()).stream().map(session -> store.view(session, voyage, now)).toList();
     }
 
     private Response write(String method, String path, Map<String, String> input, UUID requestId) {
@@ -211,7 +211,7 @@ class DiningApi implements StaffRouteHandler {
         }
         var saved = store.createSession(mutation.target(), voyage.id(), voyage.shipTimezone(), settings, 0);
         versionSession(mutation, saved.id(), saved.revision(), false);
-        return new Response(201, saved.view(voyage, now));
+        return new Response(201, store.view(saved, voyage, now));
     }
 
     private Response createBatch(Mutation mutation) {
@@ -234,6 +234,9 @@ class DiningApi implements StaffRouteHandler {
         if (mutation.action() == Action.SESSION_DELETE) {
             var confirmation = mutation.request().body().path("confirmed");
             DiningProblem.require(confirmation.isBoolean() && confirmation.booleanValue(), "confirmed");
+            if (store.hadReservations(current.id())) {
+                throw new DiningProblem(409, "SESSION_HAS_RESERVATIONS", "You cannot delete a session that has had reservations.");
+            }
             if (!now.isBefore(current.startsAt())) {
                 throw started("You cannot delete a session after it starts.");
             }
@@ -245,6 +248,14 @@ class DiningApi implements StaffRouteHandler {
             throw started("You cannot change a session after it ends.");
         }
         var settings = Settings.from(mutation.request(), voyage);
+        int activePlaces = store.activePlaces(current.id());
+        if (settings.seats() < activePlaces) {
+            throw new DiningProblem(409, "SEATS_BELOW_RESERVED", "Seats must cover all reserved places.")
+                    .details(Map.of("fields", List.of("seats")));
+        }
+        if (activePlaces > 0 && !settings.sameSchedule(current.settings())) {
+            throw new DiningProblem(409, "SESSION_HAS_RESERVATIONS", "You cannot change the schedule while passengers hold places.");
+        }
         boolean started = !now.isBefore(current.startsAt());
         if (started && !settings.sameSchedule(current.settings())) {
             throw started("You cannot change the schedule after the session starts.");
@@ -255,7 +266,7 @@ class DiningApi implements StaffRouteHandler {
         }
         var saved = store.changeSession(current.id(), settings);
         versionSession(mutation, saved.id(), saved.revision(), false);
-        return new Response(200, saved.view(voyage, now));
+        return new Response(200, store.view(saved, voyage, now));
     }
 
     private Receipt receipt(Mutation mutation) {

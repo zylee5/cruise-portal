@@ -1,6 +1,7 @@
 package com.cruiseportal.dining;
 
 import com.cruiseportal.dining.DiningSession.Settings;
+import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -66,10 +67,25 @@ class DiningStore {
                 ORDER BY lower(r.name),r.id,s.starts_at
                 """, (rs, row) -> {
                     var session = DiningSession.read(rs, row);
-                    // R-02 has no reservations or admitted walk-ins. Later tasks deduct them here.
                     return session.passengerView(rs.getString("restaurant_name"), rs.getString("price_type"),
-                            session.settings().seats(), now);
+                            session.settings().seats() - activePlaces(session.id()), now);
                 }, voyage, first, last, now.atOffset(ZoneOffset.UTC));
+    }
+
+    int activePlaces(UUID session) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM dining_reservation_attendee a
+                JOIN dining_reservation r ON r.id=a.reservation_id
+                WHERE a.session_id=? AND a.status='ACTIVE' AND r.status='ACTIVE'
+                """, Integer.class, session);
+    }
+
+    boolean hadReservations(UUID session) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM dining_reservation WHERE session_id=?)", Boolean.class, session);
+    }
+
+    DiningSession.View view(DiningSession session, Schedule voyage, Instant now) {
+        return session.view(voyage, now, activePlaces(session.id()), hadReservations(session.id()));
     }
 
     Optional<DiningSession> lockSession(UUID id) {

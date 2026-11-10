@@ -8,5 +8,5 @@ public interface PassengerRouteHandler {
 
     String prefix();
 
-    Response handle(String method, String path, UUID requestId);
+    Response handle(String method, String path, String body, UUID requestId);
 }

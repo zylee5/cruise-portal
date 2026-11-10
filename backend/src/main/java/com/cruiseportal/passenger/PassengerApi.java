@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,8 @@ class PassengerApi extends OncePerRequestFilter {
         LOGOUT("POST", "/auth/logout", "End the current passenger session", "204"),
         VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200"),
         DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200"),
+        DINING_RESERVE("POST", "/dining/reservations", "Create an individual dining reservation", "201"),
+        DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200"),
         OPENAPI("GET", "/openapi", "Read the passenger API description", "200");
 
         final String method;
@@ -54,7 +57,10 @@ class PassengerApi extends OncePerRequestFilter {
 
         static Route find(HttpServletRequest request) {
             for (Route route : values()) {
-                if (route.method.equals(request.getMethod()) && (PREFIX + route.path).equals(request.getRequestURI())) {
+                boolean matches = route == DINING_RESERVATION
+                        ? request.getRequestURI().matches(PREFIX + "/dining/reservations/[^/]+")
+                        : (PREFIX + route.path).equals(request.getRequestURI());
+                if (route.method.equals(request.getMethod()) && matches) {
                     return route;
                 }
             }
@@ -73,15 +79,19 @@ class PassengerApi extends OncePerRequestFilter {
         final UUID id;
         final Route route;
         final Input input;
+        final String path;
+        final String body;
         Session session;
         PassengerAuthentication.SignedIn passenger;
         String newCsrfCookie;
         Result result;
 
-        RequestState(UUID id, Route route, Input input) {
+        RequestState(UUID id, Route route, Input input, String path, String body) {
             this.id = id;
             this.route = route;
             this.input = input;
+            this.path = path;
+            this.body = body;
         }
     }
 
@@ -118,7 +128,8 @@ class PassengerApi extends OncePerRequestFilter {
                 return;
             }
             Input input = null;
-            if (route == Route.LOGIN || route == Route.LOGOUT) {
+            String moduleBody = "{}";
+            if ("POST".equals(route.method)) {
                 byte[] body = request.getInputStream().readNBytes(BODY_LIMIT + 1);
                 if (body.length > BODY_LIMIT) {
                     write(response, error(413, "REQUEST_TOO_LARGE", "The request is too large.", id));
@@ -131,11 +142,13 @@ class PassengerApi extends OncePerRequestFilter {
                         throw new IllegalArgumentException("Invalid login input");
                     }
                     input = new Input(json.path("bookingReference").asString(), json.path("pin").asString());
+                } else if (route == Route.DINING_RESERVE) {
+                    moduleBody = new String(body, StandardCharsets.UTF_8);
                 } else if (body.length != 0) {
                     throw new IllegalArgumentException("Logout requires an empty body");
                 }
             }
-            var state = new RequestState(id, route, input);
+            var state = new RequestState(id, route, input, request.getRequestURI().substring(PREFIX.length()), moduleBody);
             request.setAttribute(REQUEST_STATE, state);
             result = transactions.execute(status -> transact(request, response, chain, state));
         } catch (IllegalArgumentException | JacksonException invalid) {
@@ -193,7 +206,7 @@ class PassengerApi extends OncePerRequestFilter {
                 yield new Result(200, state.passenger.summary(), null);
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case DINING_SESSIONS -> moduleRoute(state);
+            case DINING_SESSIONS, DINING_RESERVE, DINING_RESERVATION -> moduleRoute(state);
         };
     }
 
@@ -203,7 +216,7 @@ class PassengerApi extends OncePerRequestFilter {
         }
         var handler = handlers.stream().filter(candidate -> state.route.path.startsWith(candidate.prefix() + "/"))
                 .findFirst().orElseThrow(() -> new IllegalStateException("Passenger route handler is unavailable"));
-        var result = handler.handle(state.route.method, state.route.path, state.id);
+        var result = handler.handle(state.route.method, state.path, state.body, state.id);
         sessions.renew(state.session);
         return new Result(result.status(), result.body(), null);
     }

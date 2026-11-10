@@ -3,12 +3,14 @@ package com.cruiseportal.dining;
 import com.cruiseportal.staffaccess.api.StaffRouteHandler.Response;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 final class DiningProblem extends RuntimeException {
     private final int status;
     private final String code;
     private final String field;
+    private Map<String, Object> details = Map.of();
 
     DiningProblem(int status, String code, String message) {
         this(status, code, message, null);
@@ -19,6 +21,11 @@ final class DiningProblem extends RuntimeException {
         this.status = status;
         this.code = code;
         this.field = field;
+    }
+
+    DiningProblem details(Map<String, Object> value) {
+        details = value;
+        return this;
     }
 
     static DiningProblem field(String field) {
@@ -47,6 +54,7 @@ final class DiningProblem extends RuntimeException {
         if (field != null) {
             body.put("fields", List.of(field));
         }
+        body.putAll(details);
         return new Response(status, body);
     }
 }

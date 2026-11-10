@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiningPage } from './Dining';
+import { ReservationPage } from './Reservation';
 import { HorizonArt } from './HorizonArt';
 import { Icon } from './icons';
 import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
@@ -7,10 +8,11 @@ import type { VoyageSummary } from './passengerApi';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
 
 type View = 'checking' | 'signed-out' | 'signed-in';
-type Route = 'dining' | 'voyage';
+type Route = 'dining' | 'voyage' | 'reservation';
 
 /** The signed-in page comes from the URL hash, so the browser Back button works. */
-const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : 'dining';
+const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : hash.startsWith('#/reservations/') ? 'reservation' : 'dining';
+const reservationId = () => decodeURIComponent(window.location.hash.slice('#/reservations/'.length));
 type Focus = 'sign-in' | 'summary' | 'feedback' | 'errors' | null;
 
 const signInFailed = 'Sign-in failed. Check your booking reference and PIN.';
@@ -198,9 +200,10 @@ export function App() {
         <button type="button" className="secondary" disabled={pending} onClick={() => void signOut()}>
           {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
-      </main> : <>
+      </main> : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
+        onSignedOut={signedOut} backHref="#/dining" /> : <>
         <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
-        <DiningPage heading={summaryHeading} onSignedOut={signedOut} />
+        <DiningPage heading={summaryHeading} onSignedOut={signedOut} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
       </>}
     </div>;
   }

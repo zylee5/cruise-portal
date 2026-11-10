@@ -7,6 +7,9 @@ import com.cruiseportal.voyage.api.VoyageDirectory;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +69,21 @@ class PassengerAuthentication implements PassengerAccess {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof Actor actor
                 ? Optional.of(actor.voyageId()) : Optional.empty();
+    }
+
+    @Override
+    public List<Eligibility> eligibility(List<UUID> passengerIds) {
+        return passengerIds.stream().distinct().flatMap(id -> jdbc.query("""
+                SELECT p.*,g.voyage_id FROM passenger_passenger p
+                JOIN passenger_booking_group g ON g.id=p.booking_group_id WHERE p.id=?
+                """, (rs, row) -> {
+                    UUID voyageId = rs.getObject("voyage_id", UUID.class);
+                    var voyage = voyages.find(voyageId).orElseThrow();
+                    boolean adult = Period.between(rs.getObject("birth_date", LocalDate.class), voyage.startDate()).getYears() >= 18;
+                    return new Eligibility(id, rs.getObject("booking_group_id", UUID.class), voyageId,
+                            rs.getString("given_name"), rs.getString("surname"), adult,
+                            rs.getBoolean("participation_active") && "ACTIVE".equals(voyage.status()));
+                }, id).stream()).toList();
     }
 
     Optional<SignedIn> eligiblePassenger(UUID passengerId) {

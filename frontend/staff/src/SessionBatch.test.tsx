@@ -21,7 +21,7 @@ function session(id: string, date: string, mealPeriod: Session['mealPeriod'], lo
   return { id, restaurantId: coral.id, voyageId: voyage.id, sessionDate: date, mealPeriod, localStart, localEnd, timezone: 'UTC',
     startsAt: `${date}T${localStart}:00Z`, endsAt: `${date}T${localEnd}:00Z`, seats: 250, admissionType: 'RESERVATION_AND_WALK_IN',
     bookingOpensLocal: null, bookingClosesLocal: null, effectiveBookingOpensLocal: `${addDays(date, -2)}T00:00`,
-    effectiveBookingClosesLocal: defaultCloses(date, localStart), editable: true, revision: 1, ...extra };
+    effectiveBookingClosesLocal: defaultCloses(date, localStart), editable: true, revision: 1, activePlaces: 0, hadReservations: false, ...extra };
 }
 const lunch = session('0190f000-0000-7000-8000-0000000000d1', tomorrow, 'LUNCH', '12:00', '14:00');
 const dinner = session('0190f000-0000-7000-8000-0000000000d2', tomorrow, 'DINNER', '20:00', '21:45', {

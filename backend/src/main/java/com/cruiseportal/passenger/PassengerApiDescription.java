@@ -7,6 +7,8 @@ import java.util.Map;
 
 /** OpenAPI 3.1 description generated from the passenger route catalog (TDD §6). */
 final class PassengerApiDescription {
+    private static final Map<String, Object> UUID_SCHEMA = Map.of("type", "string", "format", "uuid");
+    private static final Map<String, Object> BOOLEAN = Map.of("type", "boolean");
     private static final Map<String, Object> STRING = Map.of("type", "string");
     private static final Map<String, Object> ERROR = Map.of("description", "JSON error: code, message, requestId",
             "content", json(Map.of("type", "object", "required", List.of("code", "message", "requestId"),
@@ -30,6 +32,7 @@ final class PassengerApiDescription {
                 case LOGIN, SESSION -> GIVEN_NAME;
                 case VOYAGE -> voyageSummary();
                 case DINING_SESSIONS -> diningWindow();
+                case DINING_RESERVE, DINING_RESERVATION -> reservation();
                 default -> null;
             };
             if (body != null) {
@@ -40,6 +43,15 @@ final class PassengerApiDescription {
                 operation.put("parameters", List.of(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true,
                         "schema", STRING)));
             }
+            if (route == PassengerApi.Route.DINING_RESERVATION) {
+                operation.put("parameters", List.of(Map.of("name", "reservationId", "in", "path", "required", true,
+                        "schema", UUID_SCHEMA)));
+            }
+            if (route == PassengerApi.Route.DINING_RESERVE) {
+                operation.put("requestBody", Map.of("required", true, "content", json(object(Map.of(
+                        "mutationId", UUID_SCHEMA, "sessionId", UUID_SCHEMA,
+                        "attendeeIds", Map.of("type", "array", "minItems", 1, "maxItems", 1, "items", UUID_SCHEMA))))));
+            }
             if (route == PassengerApi.Route.LOGIN) {
                 operation.put("requestBody", Map.of("required", true, "content", json(Map.of("type", "object",
                         "required", List.of("bookingReference", "pin"), "additionalProperties", false, "properties", Map.of(
@@ -48,7 +60,8 @@ final class PassengerApiDescription {
                                 "pin", Map.of("type", "string", "format", "password", "pattern", "^[0-9]{6}$"))))));
             }
             if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
-                    || route == PassengerApi.Route.DINING_SESSIONS) {
+                    || route == PassengerApi.Route.DINING_SESSIONS || route == PassengerApi.Route.DINING_RESERVE
+                    || route == PassengerApi.Route.DINING_RESERVATION) {
                 operation.put("security", List.of(Map.of("passengerSession", List.of())));
             }
             @SuppressWarnings("unchecked")
@@ -73,7 +86,7 @@ final class PassengerApiDescription {
         return Map.of("type", "object", "required", List.copyOf(properties.keySet()), "properties", properties);
     }
 
-    private static Map<String, Object> diningWindow() {
+    private static Map<String, Object> diningSession() {
         var properties = new LinkedHashMap<String, Object>();
         for (String field : List.of("id", "restaurantId")) {
             properties.put(field, Map.of("type", "string", "format", "uuid"));
@@ -100,11 +113,45 @@ final class PassengerApiDescription {
         }
         properties.put("availability", Map.of("type", "string",
                 "enum", List.of("WALK_IN_ONLY", "NOT_YET_OPEN", "CLOSED", "FULL", "OPEN")));
-        return Map.of("type", "object", "required", List.of("timezone", "today", "dates", "items"), "properties", Map.of(
-                "timezone", STRING, "today", Map.of("type", "string", "format", "date"),
-                "dates", Map.of("type", "array", "items", Map.of("type", "string", "format", "date")),
-                "items", Map.of("type", "array", "items", Map.of("type", "object", "required", List.copyOf(properties.keySet()),
-                        "properties", properties))));
+        properties.put("mine", Map.of("anyOf", List.of(Map.of("type", "null"), object(Map.of(
+                "reservationId", UUID_SCHEMA, "manager", BOOLEAN, "attending", BOOLEAN,
+                "attendeeNames", array(STRING), "managerGivenName", STRING)))));
+        properties.put("ownConflict", Map.of("anyOf", List.of(Map.of("type", "null"), object(Map.of(
+                "reason", Map.of("type", "string", "enum", List.of("OVERLAP", "MEAL_LIMIT")),
+                "restaurantName", STRING, "mealPeriod", STRING, "localStart", STRING, "sessionDate", STRING)))));
+        return object(properties);
+    }
+
+    private static Map<String, Object> diningWindow() {
+        return object(Map.of("timezone", STRING, "today", Map.of("type", "string", "format", "date"),
+                "dates", array(Map.of("type", "string", "format", "date")), "items", array(diningSession()),
+                "viewer", object(Map.of("passengerId", UUID_SCHEMA, "adult", BOOLEAN, "eligible", BOOLEAN))));
+    }
+
+    private static Map<String, Object> reservation() {
+        var person = Map.<String, Object>of("passengerId", UUID_SCHEMA, "givenName", STRING, "surname", STRING);
+        var attendee = new LinkedHashMap<>(person);
+        attendee.put("minor", BOOLEAN);
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("id", UUID_SCHEMA);
+        fields.put("status", Map.of("type", "string", "enum", List.of("ACTIVE", "CANCELLED")));
+        fields.put("revision", Map.of("type", "integer", "minimum", 0));
+        fields.put("session", diningSession());
+        fields.put("createdBy", object(person));
+        fields.put("manager", object(person));
+        fields.put("attendees", array(object(attendee)));
+        fields.put("viewer", object(Map.of("passengerId", UUID_SCHEMA, "manager", BOOLEAN, "attendee", BOOLEAN)));
+        fields.put("addUntilLocal", Map.of("type", List.of("string", "null")));
+        fields.put("changeUntilLocal", STRING);
+        return object(fields);
+    }
+
+    private static Map<String, Object> object(Map<String, Object> properties) {
+        return Map.of("type", "object", "required", List.copyOf(properties.keySet()), "properties", properties);
+    }
+
+    private static Map<String, Object> array(Map<String, Object> items) {
+        return Map.of("type", "array", "items", items);
     }
 
     private static Map<String, Object> json(Map<String, Object> schema) {

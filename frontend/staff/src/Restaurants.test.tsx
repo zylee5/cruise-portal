@@ -20,7 +20,7 @@ function session(id: string, date: string, mealPeriod: Session['mealPeriod'], lo
   return { id, restaurantId: coral.id, voyageId: voyage.id, sessionDate: date, mealPeriod, localStart, localEnd, timezone: 'UTC',
     startsAt: `${date}T${localStart}:00Z`, endsAt: `${date}T${localEnd}:00Z`, seats: 250, admissionType: 'RESERVATION_AND_WALK_IN',
     bookingOpensLocal: null, bookingClosesLocal: null, effectiveBookingOpensLocal: `${addDays(date, -2)}T00:00`,
-    effectiveBookingClosesLocal: defaultCloses(date, localStart), editable: true, revision: 1, ...extra };
+    effectiveBookingClosesLocal: defaultCloses(date, localStart), editable: true, revision: 1, activePlaces: 0, hadReservations: false, ...extra };
 }
 const tomorrow = addDays(today, 1);
 const dinner = session('0190f000-0000-7000-8000-0000000000d1', tomorrow, 'DINNER', '18:00', '19:45');
@@ -288,6 +288,20 @@ it('locks the schedule of a started session and hides delete', async () => {
   expect(screen.queryByLabelText('Start')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Delete session' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Set different seats or admission')).toBeEnabled();
+});
+
+it('R-03: locks the time while passengers hold places, keeps seats above them, and blocks delete after a reservation', async () => {
+  const reserved = { ...dinner, activePlaces: 12, hadReservations: true };
+  serve(path => path.includes('/sessions?') ? { items: [reserved] } : base()(path, 'GET'));
+  show(`#/restaurants/${coral.id}/sessions/${dinner.id}?voyage=${voyage.id}`);
+  expect(await screen.findByText('Passengers have reserved places, so the time cannot change.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Start')).not.toBeInTheDocument();
+  expect(screen.getByText('This session has had reservations, so it cannot be deleted.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete session' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Set different seats or admission'));
+  fireEvent.change(screen.getByLabelText(/^Seats/u), { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect((await screen.findAllByText(/Enter 12 or more\. Passengers hold 12 reserved places\./u))[0]).toBeInTheDocument();
 });
 
 it('builds booking lists from the default opening time to the session start', () => {

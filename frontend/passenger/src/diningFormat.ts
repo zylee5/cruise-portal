@@ -50,3 +50,9 @@ export function usedShare(session: DiningSession) {
   if (session.seats <= 0) return 100;
   return Math.round(((session.seats - session.seatsLeft) / session.seats) * 100);
 }
+
+/** "Faye", "Faye and Gus", or "Ada, Faye and Gus". */
+export function nameList(names: string[]) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}

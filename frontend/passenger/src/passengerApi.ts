@@ -1,7 +1,8 @@
 export const unavailable = 'The service is unavailable. Try again later.';
 
 export class PassengerApiError extends Error {
-  constructor(public code: string, message: string, public status: number) { super(message); }
+  /** The complete error body, for codes that carry extra fields (R-03 §3). */
+  constructor(public code: string, message: string, public status: number, public body: Record<string, unknown> = {}) { super(message); }
 }
 
 export type VoyageSummary = {
@@ -15,9 +16,29 @@ export type DiningSession = {
   id: string; restaurantId: string; restaurantName: string; priceType: string; sessionDate: string; mealPeriod: string;
   localStart: string; localEnd: string; timezone: string; startsAt: string; endsAt: string; admissionType: string;
   seats: number; seatsLeft: number; bookingOpensLocal: string | null; bookingClosesLocal: string | null; availability: Availability;
+  /** R-03: the viewer's active reservation in this session. */
+  mine?: { reservationId: string; manager: boolean; attending: boolean; attendeeNames: string[]; managerGivenName: string } | null;
+  /** R-03: the viewer's own dining-limit conflict as an attendee. */
+  ownConflict?: Conflict | null;
 };
 
-export type DiningWindow = { timezone: string; today: string; dates: string[]; items: DiningSession[] };
+export type Conflict = { reason: string; restaurantName: string; mealPeriod: string; localStart: string; sessionDate: string };
+
+export type Viewer = { passengerId: string; adult: boolean; eligible: boolean };
+
+export type DiningWindow = { timezone: string; today: string; dates: string[]; items: DiningSession[]; viewer?: Viewer };
+
+export type Person = { passengerId: string; givenName: string; surname: string; minor?: boolean };
+
+export type Attendee = Person & { minor: boolean; canManage?: boolean };
+
+export type Reservation = {
+  id: string; status: 'ACTIVE' | 'CANCELLED'; revision: number; session: DiningSession;
+  createdBy: Person; manager: Person; attendees: Attendee[];
+  viewer: { passengerId: string; manager: boolean; attendee: boolean };
+  addUntilLocal: string | null; changeUntilLocal: string;
+  leavePreview?: { successor: Person | null; cancels: boolean; losing: Person[] } | null;
+};
 
 const base = '/api/v1/passenger';
 const timeout = () => AbortSignal.timeout(15000);
@@ -26,7 +47,7 @@ async function errorFrom(response: Response): Promise<PassengerApiError> {
   try {
     const body = await response.json();
     if (typeof body?.code === 'string' && typeof body?.message === 'string') {
-      return new PassengerApiError(body.code, body.message, response.status);
+      return new PassengerApiError(body.code, body.message, response.status, body);
     }
   } catch { /* A body that is not the error format is a service failure. */ }
   return new PassengerApiError('SERVICE_UNAVAILABLE', unavailable, response.status);
