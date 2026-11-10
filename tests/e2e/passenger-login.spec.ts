@@ -17,8 +17,8 @@ test('a passenger signs in over HTTPS, sees only their own voyage, and signs out
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await signIn(page, 'fictional-nov-001', pins.ada);
-  // R-02: sign-in lands on Dining. The avatar opens Your voyage, which holds the F-09 card and Sign out.
-  await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
+  // R-07: sign-in lands on My plans. The avatar opens Your voyage, which holds the F-09 card and Sign out.
+  await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeFocused();
   await page.getByRole('link', { name: 'Your voyage and sign out' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Your voyage' })).toBeFocused();
   await expect(page.getByRole('heading', { level: 2, name: 'Fictional November voyage' })).toBeVisible();
@@ -60,7 +60,7 @@ test('two passengers in one group see different summaries in separate sessions',
   await signIn(ada, reference, pins.ada);
   await signIn(ben, reference, pins.ben);
   for (const page of [ada, ben]) {
-    await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeAttached();
+    await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeAttached();
     await page.getByRole('link', { name: 'Your voyage and sign out' }).click();
   }
   await expect(ada.locator('dl')).toContainText('Ada Fictional');
@@ -136,7 +136,7 @@ test('local Swagger UI signs a passenger in, reads the voyage, and signs out wit
     '/api/v1/passenger/dining/reservations/{reservationId}/attendees/{passengerId}/remove',
     '/api/v1/passenger/dining/reservations/{reservationId}/cancel',
     '/api/v1/passenger/dining/reservations/{reservationId}/transfer', '/api/v1/passenger/dining/sessions',
-    '/api/v1/passenger/me/voyage']);
+    '/api/v1/passenger/me/itinerary', '/api/v1/passenger/me/managed-reservations', '/api/v1/passenger/me/voyage']);
   await page.screenshot({ path: `test-results/passenger-docs-${test.info().project.name}.png`, fullPage: true });
 });
 

@@ -6,3 +6,4 @@ if [[ $# != 2 ]]; then
   exit 1
 fi
 docker compose run --rm -T -e "STAFF_SETUP_ADMIN_ID=$1" -e "STAFF_SETUP_ORDINARY_ID=$2" staff-loader
+printf '%s\n' 'The ordinary demo account has dining.reservations.access at Fictional Coral Dining. Existing grants remain.'

@@ -78,7 +78,7 @@ public class StaffFixtureLoader {
             }
         }
     }
-    private static void loadVenues(java.sql.Connection db, UUID ordinaryAccount) throws java.sql.SQLException {
+    static void loadVenues(java.sql.Connection db, UUID ordinaryAccount) throws java.sql.SQLException {
         try (var statement = db.createStatement()) {
             statement.executeUpdate("""
                     WITH changed AS (
@@ -100,9 +100,20 @@ public class StaffFixtureLoader {
 
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(db, true));
         UUID restaurant = jdbc.queryForObject("SELECT id FROM restaurant WHERE lower(name)='fictional coral dining'", UUID.class);
-        if (Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM staff_venue_assignment WHERE staff_account_id=? AND restaurant_id=?)
-                """, Boolean.class, ordinaryAccount, restaurant))) {
+        var assigned = jdbc.queryForList("""
+                SELECT role_id FROM staff_venue_assignment WHERE staff_account_id=? AND restaurant_id=? FOR UPDATE
+                """, UUID.class, ordinaryAccount, restaurant);
+        if (!assigned.isEmpty()) {
+            UUID role = assigned.getFirst();
+            jdbc.queryForList("SELECT id FROM staff_role WHERE id=? FOR UPDATE", UUID.class, role);
+            int added = jdbc.update("""
+                    INSERT INTO staff_role_permission(role_id,venue_type,permission)
+                    VALUES (?,'RESTAURANT','dining.reservations.access') ON CONFLICT DO NOTHING
+                    """, role);
+            if (added > 0) {
+                jdbc.update("UPDATE staff_role SET revision=revision+1,updated_at=clock_timestamp() WHERE id=?", role);
+                versionRole(jdbc, role, ordinaryAccount);
+            }
             return;
         }
         UUID role = jdbc.queryForObject("""
@@ -111,15 +122,20 @@ public class StaffFixtureLoader {
                 """, UUID.class);
         jdbc.update("""
                 INSERT INTO staff_role_permission(role_id,venue_type,permission)
-                VALUES (?,'RESTAURANT','dining.sessions.manage')
-                """, role);
-        jdbc.update("""
-                INSERT INTO staff_role_version(role_id,revision,name,permissions,changed_by)
-                SELECT id,revision,name,ARRAY['dining.sessions.manage'],? FROM staff_role WHERE id=?
-                """, ordinaryAccount, role);
+                VALUES (?,'RESTAURANT','dining.sessions.manage'),(?,'RESTAURANT','dining.reservations.access')
+                """, role, role);
+        versionRole(jdbc, role, ordinaryAccount);
         jdbc.update("INSERT INTO staff_venue_assignment(staff_account_id,role_id,restaurant_id) VALUES (?,?,?)",
                 ordinaryAccount, role, restaurant);
         jdbc.update("UPDATE staff_account SET assignment_revision=assignment_revision+1 WHERE id=?", ordinaryAccount);
+    }
+
+    private static void versionRole(JdbcTemplate jdbc, UUID role, UUID actor) {
+        jdbc.update("""
+                INSERT INTO staff_role_version(role_id,revision,name,permissions,changed_by)
+                SELECT id,revision,name,ARRAY(SELECT permission FROM staff_role_permission WHERE role_id=? ORDER BY permission),?
+                FROM staff_role WHERE id=?
+                """, role, actor, role);
     }
 
     private static void resetPassword(String staffId) throws Exception {

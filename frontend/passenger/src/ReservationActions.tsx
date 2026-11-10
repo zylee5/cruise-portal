@@ -190,7 +190,7 @@ function useRun(reservation: Reservation, update: Update, close: () => void) {
   };
 }
 
-type ActionProps = { reservation: Reservation; update: Update; onGone: (notice: string) => void };
+type ActionProps = { reservation: Reservation; update: Update; onGone: (notice: string, to?: 'managed') => void };
 
 /** The Leave or Remove button in a person row, for the manager (mock 3.3, 5.2, 5.3, 5.4, 5.8). */
 export function RowAction({ reservation, person, update, onGone }: ActionProps & { person: Person }) {
@@ -274,7 +274,7 @@ export function ReservationActions({ reservation, update, onGone }: ActionProps)
       const result = await run('/cancel');
       if (result === undefined) return;
       setSheet(null);
-      onGone('Reservation cancelled.');
+      onGone('Reservation cancelled.', 'managed');
     },
   };
   function openAdd() {

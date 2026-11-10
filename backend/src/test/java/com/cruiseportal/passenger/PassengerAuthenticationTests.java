@@ -274,7 +274,8 @@ class PassengerAuthenticationTests {
         assertThat(description.path("info").path("title").asString()).isEqualTo("Cruise Portal Passenger API");
         var paths = description.path("paths");
         assertThat(paths.propertyNames()).containsExactlyInAnyOrder(PREFIX + "/auth/csrf", PREFIX + "/auth/login",
-                PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/dining/sessions",
+                PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/me/itinerary",
+                PREFIX + "/me/managed-reservations", PREFIX + "/dining/sessions",
                 PREFIX + "/dining/group", PREFIX + "/dining/reservations", PREFIX + "/dining/reservations/{reservationId}",
                 PREFIX + "/dining/reservations/{reservationId}/transfer", PREFIX + "/dining/reservations/{reservationId}/attendees",
                 PREFIX + "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", PREFIX + "/dining/reservations/{reservationId}/cancel");
@@ -289,6 +290,20 @@ class PassengerAuthenticationTests {
                         "startDate", "endDate", "shipTimezone", "cabinLabel");
         assertThat(description.path("components").path("securitySchemes").path("passengerSession").path("name").asString())
                 .isEqualTo("PASSENGER_SESSION");
+        for (String path : List.of("/me/itinerary", "/me/managed-reservations")) {
+            var operation = paths.path(PREFIX + path).path("get");
+            assertThat(operation.path("security").get(0).has("passengerSession")).isTrue();
+            assertThat(operation.has("parameters")).isFalse();
+            var schema = operation.path("responses").path("200").path("content").path("application/json").path("schema");
+            assertThat(schema.path("properties").path("items").path("items").path("properties").path("attendees")
+                    .path("items").path("required")).extracting(JsonNode::asString)
+                    .containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor");
+            if (path.equals("/me/itinerary")) {
+                assertThat(schema.path("required")).extracting(JsonNode::asString).containsExactlyInAnyOrder("today", "viewer", "items");
+                assertThat(schema.path("properties").path("viewer").path("required"))
+                        .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "adult");
+            }
+        }
         var dining = paths.path(PREFIX + "/dining/sessions").path("get");
         assertThat(dining.path("security").get(0).has("passengerSession")).isTrue();
         var window = dining.path("responses").path("200").path("content").path("application/json").path("schema");
@@ -1757,6 +1772,155 @@ class PassengerAuthenticationTests {
             assertError(change(ada, id, "/attendees/invalid/remove", changeRequest(0)), 400, "INVALID_REQUEST");
             assertHistory(id, "CREATE");
         });
+    }
+
+    @Test
+    void itineraryIncludesAttendanceAndManagedIncludesOwnershipWithoutInventingASeat() {
+        withPassengerDining((voyage, now) -> {
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String faye = session(login(csrf(null), NOVEMBER, "000005"));
+            var day = now.toLocalDate().plusDays(1);
+            UUID attendingSession = diningSession(diningRestaurant("Attending"), voyage, day.atTime(12, 0), day.atTime(13, 0));
+            UUID managedSession = diningSession(diningRestaurant("Managing"), voyage, day.plusDays(1).atTime(12, 0), day.plusDays(1).atTime(13, 0));
+            UUID invitedSession = diningSession(diningRestaurant("Invited"), voyage, day.plusDays(1).atTime(18, 0), day.plusDays(1).atTime(19, 0));
+            UUID own = reservationId(reserve(ada, reservationRequest(attendingSession, passengerId("Ada"), passengerId("Gus"))));
+            UUID managed = reservationId(reserve(ada, reservationRequest(managedSession, passengerId("Gus"))));
+            UUID invited = reservationId(reserve(faye, reservationRequest(invitedSession, passengerId("Ada"), passengerId("Faye"))));
+            var itinerary = body(call("GET", "/me/itinerary", ada, null, null));
+            assertThat(itinerary.propertyNames()).containsExactlyInAnyOrder("today", "viewer", "items");
+            assertThat(itinerary.path("today").asString()).isEqualTo(now.toLocalDate().toString());
+            assertThat(itinerary.path("viewer")).isEqualTo(mapper.valueToTree(Map.of("passengerId", passengerId("Ada"), "adult", true)));
+            assertThat(itinerary.path("items")).extracting(item -> item.path("reservationId").asString())
+                    .containsExactly(own.toString(), invited.toString());
+            var item = itinerary.path("items").get(1);
+            assertThat(item.propertyNames()).containsExactlyInAnyOrder("reservationId", "sessionDate", "mealPeriod", "localStart",
+                    "localEnd", "startsAt", "endsAt", "restaurantName", "ended", "attendees", "manager", "viewerManages");
+            assertThat(item.path("manager").path("givenName").asString()).isEqualTo("Faye");
+            assertThat(item.path("manager").propertyNames()).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor");
+            assertThat(item.path("viewerManages").asBoolean()).isFalse();
+            assertThat(item.path("ended").asBoolean()).isFalse();
+            var list = body(call("GET", "/me/managed-reservations", ada, null, null)).path("items");
+            assertThat(list).extracting(row -> row.path("reservationId").asString()).containsExactly(own.toString(), managed.toString());
+            assertThat(list.get(0).path("viewerAttends").asBoolean()).isTrue();
+            assertThat(list.get(1).propertyNames()).containsExactlyInAnyOrder("reservationId", "sessionDate", "mealPeriod",
+                    "localStart", "localEnd", "restaurantName", "attendees", "viewerAttends");
+            assertThat(list.get(1).path("viewerAttends").asBoolean()).isFalse();
+            assertThat(list.get(1).path("attendees")).extracting(person -> person.path("givenName").asString()).containsExactly("Gus");
+        });
+    }
+
+    @Test
+    void minorItineraryNamesTheManagerAndMinorManagedListIsEmpty() {
+        withPassengerDining((voyage, now) -> {
+            var day = now.toLocalDate().plusDays(1);
+            UUID slot = diningSession(diningRestaurant("Minor plans"), voyage, day.atTime(12, 0), day.atTime(13, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Gus"))));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            var itinerary = body(call("GET", "/me/itinerary", gus, null, null));
+            assertThat(itinerary.path("viewer").path("adult").asBoolean()).isFalse();
+            assertThat(itinerary.path("items")).hasSize(1);
+            var item = itinerary.path("items").get(0);
+            assertThat(item.path("reservationId").asString()).isEqualTo(id.toString());
+            assertThat(item.path("manager").path("givenName").asString()).isEqualTo("Ada");
+            assertThat(item.path("attendees").get(0).path("minor").asBoolean()).isTrue();
+            assertThat(call("GET", "/me/managed-reservations", gus, null, null).getStatus()).isEqualTo(200);
+            assertThat(body(call("GET", "/me/managed-reservations", gus, null, null)).path("items")).isEmpty();
+        });
+    }
+
+    @Test
+    void removalAndCancellationImmediatelyRemovePlanItems() {
+        withPassengerDining((voyage, now) -> {
+            var day = now.toLocalDate().plusDays(1);
+            UUID slot = diningSession(diningRestaurant("Plan changes"), voyage, day.atTime(12, 0), day.atTime(13, 0));
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String gus = session(login(csrf(null), NOVEMBER, "000006"));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"), passengerId("Gus"))));
+            assertThat(body(call("GET", "/me/itinerary", gus, null, null)).path("items")).hasSize(1);
+            assertThat(change(ada, id, removePath("Gus"), changeRequest(0)).getStatus()).isEqualTo(200);
+            assertThat(body(call("GET", "/me/itinerary", gus, null, null)).path("items")).isEmpty();
+            assertThat(body(call("GET", "/me/itinerary", ada, null, null)).path("items").get(0).path("attendees"))
+                    .extracting(person -> person.path("givenName").asString()).containsExactly("Ada");
+            assertThat(change(ada, id, "/cancel", changeRequest(1)).getStatus()).isEqualTo(200);
+            assertThat(body(call("GET", "/me/itinerary", ada, null, null)).path("items")).isEmpty();
+            assertThat(body(call("GET", "/me/managed-reservations", ada, null, null)).path("items")).isEmpty();
+        });
+    }
+
+    @Test
+    void plansUseAllVoyageDatesAndServerEndTimeAndSortPastDatesDescending() {
+        withPassengerDining((voyage, now) -> {
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            UUID restaurant = diningRestaurant("All dates");
+            var today = now.toLocalDate();
+            UUID yesterday = seedPlanReservation(diningSession(restaurant, voyage, today.minusDays(1).atTime(12, 0),
+                    today.minusDays(1).atTime(13, 0)), passengerId("Ada"), passengerId("Ada"));
+            UUID ended = seedPlanReservation(diningSession(restaurant, voyage, now.minusMinutes(1), now), passengerId("Ada"), passengerId("Ada"));
+            UUID tomorrow = seedPlanReservation(diningSession(restaurant, voyage, today.plusDays(1).atTime(12, 0),
+                    today.plusDays(1).atTime(13, 0)), passengerId("Ada"), passengerId("Ada"));
+            UUID lastDay = seedPlanReservation(diningSession(restaurant, voyage, today.plusDays(4).atTime(12, 0),
+                    today.plusDays(4).atTime(13, 0)), passengerId("Ada"), passengerId("Ada"));
+            // A session that started but has not ended remains managed.
+            UUID ongoing = seedPlanReservation(diningSession(diningRestaurant("Ongoing"), voyage, now.minusMinutes(1), now.plusMinutes(1)),
+                    passengerId("Ada"), passengerId("Ada"));
+            var itinerary = body(call("GET", "/me/itinerary", ada, null, null)).path("items");
+            assertThat(itinerary).extracting(item -> item.path("reservationId").asString())
+                    .containsExactly(ongoing.toString(), tomorrow.toString(), lastDay.toString(), ended.toString(), yesterday.toString());
+            assertThat(itinerary).extracting(item -> item.path("ended").asBoolean()).containsExactly(false, false, false, true, true);
+            assertThat(body(call("GET", "/me/managed-reservations", ada, null, null)).path("items"))
+                    .extracting(item -> item.path("reservationId").asString()).containsExactly(ongoing.toString(), tomorrow.toString(), lastDay.toString());
+        });
+    }
+
+    @Test
+    void plansIgnoreSuppliedIdentityAndDoNotExposeAnotherBookingGroup() {
+        withPassengerDining((voyage, now) -> {
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            String ben = session(login(csrf(null), NOVEMBER, BEN_PIN));
+            UUID group = jdbc.queryForObject("INSERT INTO passenger_booking_group(voyage_id,booking_reference,primary_passenger_id) "
+                    + "VALUES (?,?,?) RETURNING id", UUID.class, voyage, "R07-" + UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT), passengerId("Ben"));
+            // The isolated test keeps Ben's established session and removes the credential before moving its member.
+            jdbc.update("DELETE FROM passenger_credential WHERE passenger_id=?", passengerId("Ben"));
+            jdbc.update("UPDATE passenger_passenger SET booking_group_id=? WHERE id=?", group, passengerId("Ben"));
+            var day = now.toLocalDate().plusDays(1);
+            UUID slot = diningSession(diningRestaurant("Private plans"), voyage, day.atTime(12, 0), day.atTime(13, 0));
+            UUID id = reservationId(reserve(ada, reservationRequest(slot, passengerId("Ada"))));
+            for (String path : List.of("/me/itinerary", "/me/managed-reservations")) {
+                var response = request("GET", PREFIX + path, new Cookie(COOKIE, ben), null, null,
+                        Map.of("passengerId", passengerId("Ada").toString(), "reservationId", id.toString()));
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(body(response).path("items")).isEmpty();
+            }
+            assertError(call("GET", "/dining/reservations/" + id, ben, null, null), 404, "RESERVATION_NOT_FOUND");
+        });
+    }
+
+    @Test
+    void planRoutesRequireEligibilityRenewTheSessionAndKeepVoyageDispatch() throws Exception {
+        for (String path : List.of("/me/itinerary", "/me/managed-reservations")) {
+            assertError(call("GET", path, null, null, null), 401, "AUTHENTICATION_REQUIRED");
+            String ada = session(login(csrf(null), NOVEMBER, ADA_PIN));
+            jdbc.update("UPDATE passenger_session SET last_access_time=last_access_time-1000 WHERE session_id=?", ada);
+            long before = accessTime(ada);
+            var response = call("GET", path, ada, null, null);
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(accessTime(ada)).isGreaterThan(before);
+            assertThat(call("GET", "/me/voyage", ada, null, null).getStatus()).isEqualTo(200);
+            jdbc.update("UPDATE passenger_passenger SET participation_active=false WHERE id=?", passengerId("Ada"));
+            assertError(call("GET", path, ada, null, null), 401, "AUTHENTICATION_REQUIRED");
+            jdbc.update("UPDATE passenger_passenger SET participation_active=true WHERE id=?", passengerId("Ada"));
+        }
+    }
+
+    private UUID seedPlanReservation(UUID slot, UUID owner, UUID... attendees) {
+        UUID id = jdbc.queryForObject("INSERT INTO dining_reservation(session_id,created_by,manager_id) VALUES (?,?,?) RETURNING id",
+                UUID.class, slot, owner, owner);
+        for (UUID attendee : attendees) {
+            jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)", id, slot, attendee);
+        }
+        return id;
     }
 
     private Map<String, Object> changeRequest(long revision) {

@@ -3,11 +3,11 @@
 Cruise Portal provides passenger services and selected crew operations for one cruise ship across multiple voyages.
 Phase 1 uses fictional data only.
 
-Passengers can sign in, view the dining sessions of today and the next two days, reserve seats for themselves and their booking group, transfer reservation management, change or cancel reservations, view their own voyage summary, and sign out.
+Passengers can sign in, view the dining sessions of today and the next two days, reserve seats for themselves and their booking group, transfer reservation management, change or cancel reservations, see their itinerary and managed reservations, view their own voyage summary, and sign out.
 Staff can manage accounts, temporary passwords, roles, venue access, restaurants, and dining sessions, including repeat and copy operations.
 Staff authentication and protected audit access are available.
 PostgreSQL stores application data with Flyway migrations.
-Planned Phase 1 features include dining and activity reservations, passenger itineraries, notifications, and manual payment records.
+Planned Phase 1 features include activity reservations, dining menus and attendance, notifications, and manual payment records.
 
 The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
 See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md) for technical design.
@@ -89,7 +89,7 @@ The loader privately prompts for two passwords you supply and prints the generat
 It creates a designated administrator and an ordinary staff account with fictional identities.
 The administrator can read audit events and manage accounts, roles, venue assignments, and restaurants.
 The loader adds two fictional restaurants and two fictional activity venues.
-The ordinary staff account can manage sessions at Fictional Coral Dining.
+The ordinary staff account can manage sessions and view their reservations at Fictional Coral Dining.
 It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
 Use a printed Staff ID and its supplied password to sign in.
 

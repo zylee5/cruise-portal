@@ -43,6 +43,7 @@ final class StaffApiRoutes {
             new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch-preview", "Preview a batch of dining sessions", Activity.RENEWS),
             new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch", "Create a batch of dining sessions", Activity.RENEWS),
             new Route("PUT", "/dining/sessions/{sessionId}", "Change a dining session", Activity.RENEWS),
+            new Route("GET", "/dining/sessions/{sessionId}/reservations", "Read active reservations with dining.reservations.access at the restaurant", Activity.RENEWS),
             new Route("POST", "/dining/sessions/{sessionId}/delete", "Delete a dining session", Activity.RENEWS),
             new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
             new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),

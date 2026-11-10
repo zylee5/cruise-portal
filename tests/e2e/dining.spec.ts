@@ -84,7 +84,8 @@ test('a session manager adds, changes, and deletes a session at their restaurant
   await expect(row).toContainText('Scheduled');
 
   // Custom booking times show on the session row.
-  await row.getByRole('link').click();
+  // R-07 adds a Reservations link to each row. Select the edit link by its name.
+  await row.getByRole('link', { name: /^(Breakfast|Lunch|Dinner), /u }).click();
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^Edit lunch, .*${slot[0]}$`) })).toBeVisible();
   await expect(page.getByLabel('Set different seats or admission')).toBeChecked();
   await page.getByLabel('Set different booking times').check();
@@ -96,7 +97,8 @@ test('a session manager adds, changes, and deletes a session at their restaurant
   await expect(row).toContainText('Custom booking times:');
   await expect(row).toContainText('closes 14:00');
 
-  await row.getByRole('link').click();
+  // R-07 adds a Reservations link to each row. Select the edit link by its name.
+  await row.getByRole('link', { name: /^(Breakfast|Lunch|Dinner), /u }).click();
   await page.getByRole('button', { name: 'Delete session', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete this session?' });
   await expect(dialog).toContainText('You cannot undo this.');
@@ -215,4 +217,20 @@ test('a session manager repeats a session on another date and copies it to a thi
   await expect(page.getByRole('row', { name: new RegExp(`Breakfast, ${time}`) })).toContainText('New');
   expect(await noHorizontalScroll(page)).toBeTruthy();
   expect(errors).toEqual([]);
+});
+
+test('R-07: a staff member with reservation access opens the read-only reservations of a session', async ({ page }) => {
+  await signIn(page, 'STAFF-000002', 'Disposable-Ordinary-Test-Only');
+  await openRestaurants(page);
+  await page.getByRole('link', { name: 'Fictional Coral Dining', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Fictional Coral Dining' })).toBeVisible();
+  // The active voyage starts yesterday, so the third date tab is tomorrow. Its sessions have not ended.
+  await page.getByRole('tablist', { name: 'Session dates' }).getByRole('tab').nth(2).click();
+  const link = page.getByRole('link', { name: /^Reservations, Dinner/u }).first();
+  await link.click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Dinner, /u })).toBeVisible();
+  await expect(page.getByText('Read only. Passengers change their own reservations.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Reserved places')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Remove|Cancel|Delete/u })).toHaveCount(0);
+  expect(await noHorizontalScroll(page)).toBeTruthy();
 });

@@ -14,6 +14,9 @@ async function signIn(page: Page, pin: string) {
   await page.getByLabel('Booking reference', { exact: true }).fill(reference);
   await page.getByLabel('PIN', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  // R-07: sign-in lands on My plans. These tests start from What's on, Dining.
+  await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeFocused();
+  await page.getByRole('navigation', { name: 'Portal' }).getByRole('link', { name: "What's on" }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
 }
 /** "Mon 9 Nov" for the ship-local date that is `days` after today. */
@@ -182,8 +185,44 @@ test('R-06: a manager removes an attendee and cancels the reservation', async ({
   await expect(cancel).toContainText('The seat is released: you. You cannot undo this.');
   await page.screenshot({ path: `test-results/passenger-cancel-${test.info().project.name}.png` });
   await cancel.getByRole('button', { name: 'Cancel reservation' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Dining' })).toBeFocused();
+  // R-07 Decision 5: after a cancel the page returns to Managed.
+  await expect(page.getByRole('heading', { level: 1, name: 'Reservations you manage' })).toBeFocused();
   await expect(page.getByText('Reservation cancelled.')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Portal' }).getByRole('link', { name: "What's on" }).click();
   await page.getByRole('group', { name: 'Day' }).getByRole('button').nth(2).click();
   await expect(row.getByRole('button', { name: new RegExp(`^Reserve ${word}`, 'u') })).toBeVisible();
+});
+
+test('R-07: My plans shows own seats in the itinerary and managed reservations separately', async ({ page }) => {
+  const meal = mealFor(test.info().project.name);
+  // R-03 and R-04 above gave Ada this meal on the next two days. Ada manages both.
+  await signIn(page, pins.ada);
+  await page.getByRole('navigation', { name: 'Portal' }).getByRole('link', { name: 'My plans' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeFocused();
+  const items = page.locator('a.stub').filter({ hasText: meal });
+  await expect(page.getByRole('heading', { name: shipDay(1), exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: shipDay(2), exact: true })).toBeVisible();
+  await expect(items).toHaveCount(2);
+  await expect(items.filter({ hasText: 'You and Gus' })).toHaveCount(1);
+  await page.screenshot({ path: `test-results/passenger-itinerary-${test.info().project.name}.png`, fullPage: true });
+
+  await page.getByRole('navigation', { name: 'My plans' }).getByRole('link', { name: /^Managed/u }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reservations you manage' })).toBeFocused();
+  const managed = page.locator('a.resrow').filter({ hasText: `${meal}, Fictional Coral Dining` });
+  await expect(managed.filter({ hasText: 'You and Gus' })).toHaveCount(1);
+  await managed.filter({ hasText: 'You and Gus' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reservation' })).toBeFocused();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reservations you manage' })).toBeFocused();
+  expect(await noHorizontalScroll(page)).toBeTruthy();
+});
+
+test('R-07: a minor sees own seats with the manager and has no Managed tab', async ({ page }) => {
+  await page.goto(origin);
+  await page.getByLabel('Booking reference', { exact: true }).fill(reference);
+  await page.getByLabel('PIN', { exact: true }).fill(pins.gus);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeFocused();
+  await expect(page.locator('a.stub').filter({ hasText: 'Ada manages' }).first()).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'My plans' }).getByRole('link', { name: /^Managed/u })).toHaveCount(0);
 });

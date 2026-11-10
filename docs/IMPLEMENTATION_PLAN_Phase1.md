@@ -285,10 +285,11 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ### R-07 — Show dining reservations and the passenger itinerary
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 10 November 2026 under the developer's delegated approval. See [review record](reviews/R-07.md).
 - **Result:** A passenger can view their own confirmed dining items and the dining reservations that they manage. Authorized restaurant staff can view the reservations of a session.
 - **Acceptance checks:** My Itinerary shows only the passenger's own confirmed attendance items. Managed Reservations is a separate view. A manager who is not an attendee does not appear as an attendee. The passenger cannot see an unrelated group's private reservations. The staff view is read-only and needs `dining.reservations.access` at the restaurant.
 - **Developer decision, 10 November 2026:** The developer approved the [passenger dining mock](design/R-02-R-07-dining-mockup/index.html) for R-02 to R-07. An approved feature contract still controls the final API, state, and retry rules.
+- **Decision gate:** The [R-07 contract](contracts/R-07-dining-itinerary-and-managed-reservations.md) is approved (10 November 2026).
 - **References:** PRD 7.4; TDD 2.1, 7.3.
 
 ## M3. REMAINING DINING FUNCTIONS

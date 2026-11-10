@@ -32,6 +32,9 @@ final class PassengerApiDescription {
                         "properties", Map.of("token", STRING, "headerName", STRING));
                 case LOGIN, SESSION -> GIVEN_NAME;
                 case VOYAGE -> voyageSummary();
+                case ITINERARY -> object(Map.of("today", Map.of("type", "string", "format", "date"),
+                        "viewer", object(Map.of("passengerId", UUID_SCHEMA, "adult", BOOLEAN)), "items", array(planItem(true))));
+                case MANAGED_RESERVATIONS -> object(Map.of("items", array(planItem(false))));
                 case DINING_SESSIONS -> diningWindow();
                 case DINING_GROUP -> object(Map.of("items", array(object(Map.of("passengerId", UUID_SCHEMA,
                         "givenName", STRING, "surname", STRING, "minor", BOOLEAN, "onboard", BOOLEAN, "viewer", BOOLEAN)))));
@@ -98,7 +101,8 @@ final class PassengerApiDescription {
             if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
                     || route == PassengerApi.Route.DINING_SESSIONS || route == PassengerApi.Route.DINING_RESERVE
                     || route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_GROUP
-                    || route == PassengerApi.Route.DINING_TRANSFER || changesReservation(route)) {
+                    || route == PassengerApi.Route.DINING_TRANSFER || route == PassengerApi.Route.ITINERARY
+                    || route == PassengerApi.Route.MANAGED_RESERVATIONS || changesReservation(route)) {
                 operation.put("security", List.of(Map.of("passengerSession", List.of())));
             }
             @SuppressWarnings("unchecked")
@@ -163,6 +167,28 @@ final class PassengerApiDescription {
         return object(Map.of("timezone", STRING, "today", Map.of("type", "string", "format", "date"),
                 "dates", array(Map.of("type", "string", "format", "date")), "items", array(diningSession()),
                 "viewer", object(Map.of("passengerId", UUID_SCHEMA, "adult", BOOLEAN, "eligible", BOOLEAN))));
+    }
+
+    private static Map<String, Object> planItem(boolean itinerary) {
+        var person = object(Map.of("passengerId", UUID_SCHEMA, "givenName", STRING, "surname", STRING, "minor", BOOLEAN));
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("reservationId", UUID_SCHEMA);
+        fields.put("sessionDate", Map.of("type", "string", "format", "date"));
+        for (String field : List.of("mealPeriod", "localStart", "localEnd", "restaurantName")) {
+            fields.put(field, STRING);
+        }
+        fields.put("attendees", array(person));
+        if (itinerary) {
+            for (String field : List.of("startsAt", "endsAt")) {
+                fields.put(field, Map.of("type", "string", "format", "date-time"));
+            }
+            fields.put("ended", BOOLEAN);
+            fields.put("manager", person);
+            fields.put("viewerManages", BOOLEAN);
+        } else {
+            fields.put("viewerAttends", BOOLEAN);
+        }
+        return object(fields);
     }
 
     private static Map<String, Object> reservation() {

@@ -45,23 +45,28 @@ class DiningApi implements StaffRouteHandler {
     private record Mutation(StaffActor actor, UUID requestId, String operation, Action action, UUID target,
             DiningRequest request, UUID id, byte[] digest) {}
     private record Receipt(String operation, byte[] digest, UUID restaurant, int status, String body) {}
+    private record RestaurantView(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats,
+            long revision, boolean reservationsAccess) {}
 
     private final StaffAccess access;
     private final VoyageDirectory voyages;
     private final AuditTrail audit;
     private final DiningStore store;
     private final DiningBatch batch;
+    private final DiningReservationQueries queries;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final TransactionTemplate writeTransaction;
 
-    DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch, JdbcTemplate jdbc,
+    DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch,
+            DiningReservationQueries queries, JdbcTemplate jdbc,
             ObjectMapper mapper, PlatformTransactionManager manager) {
         this.access = access;
         this.voyages = voyages;
         this.audit = audit;
         this.store = store;
         this.batch = batch;
+        this.queries = queries;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.writeTransaction = new TransactionTemplate(manager);
@@ -78,6 +83,9 @@ class DiningApi implements StaffRouteHandler {
     public Response handle(String method, String path, Map<String, String> input, UUID requestId) {
         try {
             if ("GET".equals(method)) {
+                if (path.startsWith("/dining/sessions/") && path.endsWith("/reservations")) {
+                    return new Response(200, queries.sessionReservations(UUID.fromString(path.split("/")[3])));
+                }
                 return new Response(200, Map.of("items", read(path, input)));
             }
             if (path.endsWith("/sessions/batch-preview")) {
@@ -103,12 +111,14 @@ class DiningApi implements StaffRouteHandler {
 
     private List<?> read(String path, Map<String, String> input) {
         if (RESTAURANTS.equals(path)) {
-            if (access.hasAdministrativePermission(RESTAURANT_PERMISSION)
-                    || access.hasAdministrativePermission(StaffVenueDirectory.ASSIGNMENT_PERMISSION)) {
-                return store.restaurants();
-            }
+            boolean all = access.hasAdministrativePermission(RESTAURANT_PERMISSION)
+                    || access.hasAdministrativePermission(StaffVenueDirectory.ASSIGNMENT_PERMISSION);
             var visible = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
-            return store.restaurants().stream().filter(restaurant -> visible.contains(restaurant.id())).toList();
+            var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningReservationQueries.RESERVATIONS_PERMISSION));
+            return store.restaurants().stream().filter(restaurant -> all || visible.contains(restaurant.id()))
+                    .map(restaurant -> new RestaurantView(restaurant.id(), restaurant.name(), restaurant.priceType(),
+                            restaurant.defaultAdmissionType(), restaurant.defaultSeats(), restaurant.revision(),
+                            reservations.contains(restaurant.id()))).toList();
         }
         if ("/dining/voyages".equals(path)) {
             if (!access.hasAdministrativePermission(RESTAURANT_PERMISSION)
