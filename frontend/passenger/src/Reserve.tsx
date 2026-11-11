@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './icons';
 import { PassengerApiError, unavailable } from './passengerApi';
 import type { Conflict, DiningSession, Person, Reservation } from './passengerApi';
-import { dayName, localMoment, mealWord, seatsText } from './diningFormat';
+import { dayName, localMoment, mealWord, nameList, seatsText } from './diningFormat';
 
 /** A person that the sheet can offer. `locked` people show checked and cannot change (R-06 Add people). */
 export type Choice = Person & { minor: boolean; onboard?: boolean; viewer?: boolean; locked?: boolean; unavailable?: string };
@@ -22,7 +22,7 @@ export function conflictText(reason: string, conflict: Conflict | undefined, mea
 }
 
 /** Turns an error from a reservation write into the sheet message (mock 2.4–2.6). */
-export function problemFrom(error: unknown, session: DiningSession, people: Person[], me: string): Problem {
+export function problemFrom(error: unknown, session: DiningSession, people: Person[], me: string, chosen: string[] = []): Problem {
   const meal = mealWord(session.mealPeriod);
   const named = (id: string) => people.find(person => person.passengerId === id);
   if (!(error instanceof PassengerApiError)) {
@@ -36,15 +36,30 @@ export function problemFrom(error: unknown, session: DiningSession, people: Pers
   if (error.code === 'DINING_LIMIT') {
     const entries = (body.attendees as { passengerId: string; reason: string; conflict?: Conflict }[] | undefined) ?? [];
     const byPerson: Record<string, string> = {};
-    const lines = entries.map(entry => {
-      const person = named(entry.passengerId);
+    // One line for each different conflict names everyone who has it (R-04 Amendment 1).
+    const groups = new Map<string, { text: string; names: string[]; others: number }>();
+    for (const entry of entries) {
       const text = conflictText(entry.reason, entry.conflict, meal);
       byPerson[entry.passengerId] = text.charAt(0).toUpperCase() + text.slice(1);
-      if (!person) return `One person ${text}.`;
-      const who = person.passengerId === me ? 'You' : person.givenName;
-      const verb = person.passengerId === me ? text.replace(/^has /u, 'have ').replace(/^already has /u, 'already have ') : text;
-      return people.length > 1 ? `${who} ${verb}. Clear ${person.passengerId === me ? 'yourself' : person.givenName} to reserve for the others.` : `${who} ${verb}.`;
+      const group = groups.get(text) ?? { text, names: [], others: 0 };
+      const person = named(entry.passengerId);
+      if (!person) group.others += 1;
+      else if (person.passengerId === me) group.names.unshift('You');
+      else group.names.push(person.givenName);
+      groups.set(text, group);
+    }
+    const lines = [...groups.values()].map(({ text, names, others }) => {
+      const all = others === 0 ? names : [...names, others === 1 ? 'one other person' : `${others} other people`];
+      const subject = all.length === 0 ? 'One person' : nameList(all);
+      const plural = all.length > 1 || names[0] === 'You' || others > 1;
+      return `${subject} ${plural ? text.replace(/^has /u, 'have ').replace(/^already has /u, 'already have ') : text}.`;
     });
+    if (people.length > 1 && entries.length > 0) {
+      const clashing = new Set(entries.map(entry => entry.passengerId));
+      const only = entries.length === 1 ? named(entries[0].passengerId) : undefined;
+      lines.push(!chosen.some(id => !clashing.has(id)) ? 'Choose people who are free at that time.'
+        : only ? `Clear ${only.passengerId === me ? 'yourself' : only.givenName} to reserve for the others.` : 'Clear them to reserve for the others.');
+    }
     return { tone: 'fixable', lines, byPerson };
   }
   if (error.code === 'BOOKING_NOT_OPEN') {
@@ -109,7 +124,7 @@ export function PeopleSheet({ title, session, people, me, hint, submitLabel, pen
       if (error instanceof PassengerApiError && error.status === 401) { onDone(null); return; }
       // A definite answer from the server ends the attempt. A lost response keeps the ID for the retry.
       if (error instanceof PassengerApiError) mutation.current = null;
-      const next = problemFrom(error, session, people, me);
+      const next = problemFrom(error, session, people, me, selected);
       if (error instanceof PassengerApiError && error.code === 'NOT_ENOUGH_SEATS') setLeft(Number(error.body.seatsLeft ?? 0));
       setProblem(next);
     } finally {
@@ -144,13 +159,18 @@ export function PeopleSheet({ title, session, people, me, hint, submitLabel, pen
               const notes = [person.viewer ? 'You' : null, person.minor ? 'Minor' : null, person.onboard === false ? 'Ashore now' : null,
                 person.locked ? 'On this reservation' : null].filter(Boolean).join(' · ');
               const id = `who-${person.passengerId}`;
-              return <label key={person.passengerId} htmlFor={id} className={`check${reason ? ' bad' : ''}${person.locked || person.unavailable ? ' off' : ''}`}>
+              // A disabled row only explains itself. The error style marks a row that the passenger can clear (mock 2.4).
+              const off = person.locked || Boolean(person.unavailable);
+              const bad = Boolean(reason) && !off;
+              return <label key={person.passengerId} htmlFor={id} className={`check${bad ? ' bad' : ''}${off ? ' off' : ''}`}>
                 <input id={id} type="checkbox" checked={checked} disabled={person.locked || Boolean(person.unavailable)}
                   aria-describedby={reason ? `${id}-why` : undefined}
                   onChange={event => setSelected(current => event.target.checked
                     ? [...current, person.passengerId] : current.filter(entry => entry !== person.passengerId))} />
                 <span className="who"><span>{fullName(person)}</span>
-                  {(notes || reason) && <small>{notes}{notes && reason ? ' · ' : ''}{reason && <span className="err" id={`${id}-why`}>{reason}</span>}</small>}</span>
+                  {notes && <small>{notes}</small>}
+                  {/* The reason has its own line, so it stays apart from the notes. */}
+                  {reason && <small className={bad ? 'err' : undefined} id={`${id}-why`}>{reason}</small>}</span>
               </label>;
             })}
           </fieldset>
@@ -168,7 +188,7 @@ export function PeopleSheet({ title, session, people, me, hint, submitLabel, pen
 }
 
 /** The reservation result (mock 2.2). */
-export function ReservedResult({ reservation, me, onPlans }: { reservation: Reservation; me: string; onPlans?: () => void }) {
+export function ReservedResult({ reservation, me, onPlans }: { reservation: Reservation; me: string; onPlans?: (tab: 'itinerary' | 'managed') => void }) {
   const session = reservation.session;
   const seats = reservation.attendees;
   const mine = seats.some(person => person.passengerId === me);
@@ -181,6 +201,7 @@ export function ReservedResult({ reservation, me, onPlans }: { reservation: Rese
       <div><dt>Seats</dt><dd>{seats.map(person => person.passengerId === me ? `${fullName(person)} (you)` : fullName(person)).join(', ')}</dd></div>
       {(seats.length > 1 || !mine) && <div><dt>Manager</dt><dd>{nameOf(reservation.manager, me) === 'You' ? 'You' : fullName(reservation.manager)}</dd></div>}
     </dl>
-    {onPlans && <button type="button" className="secondary" onClick={onPlans}>See in My plans</button>}
+    {/* The itinerary holds only reservations that the viewer attends, so a manager who does not attend goes to Managed (R-07 Amendment 2). */}
+    {onPlans && <button type="button" className="secondary" onClick={() => onPlans(mine ? 'itinerary' : 'managed')}>See in My plans</button>}
   </div>;
 }

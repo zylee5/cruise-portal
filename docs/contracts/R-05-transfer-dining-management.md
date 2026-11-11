@@ -4,6 +4,7 @@
 **Date:** 2026-11-10
 **Sources:** [PRD v1.2 §§8.2–8.4, 13.5](../PRD_v1.2.md), [TDD v0.17 §§3.2–3.3](../TDD_v0.17.md), [Phase 1 plan R-05](../IMPLEMENTATION_PLAN_Phase1.md#r-05--transfer-dining-reservation-management), [R-03 contract](R-03-individual-dining-reservation.md), [passenger dining mock](../design/R-02-R-07-dining-mockup/index.html) frames 3.3, 4.1–4.3.
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
+**Amendment 1 (approved, 11 November 2026):** The developer approved this change in chat on 11 November 2026 (R-07.3). When the actor loses access after a transfer, the message names the reservation, and the page returns to the list that the actor came from. §3 Frontend records it.
 
 ## 1. Scope
 
@@ -49,7 +50,7 @@ R-05 does not deliver automatic succession for permanent early disembarkation (P
 - The consequence text: "<Name> takes over right away. You keep your seat, but only <Name> can make changes. <Name> won't get a message, so let them know." The text uses the name, not a gendered pronoun, because the system does not store pronouns. When the manager does not attend: "You lose access to this reservation.".
 - The button "Transfer to <Name>". After success (mock 4.2), the page reloads the reservation and shows "<Full name> now manages this reservation.".
 - `MANAGER_NOT_ELIGIBLE` (mock 4.3): "Management was not transferred." and the reason, for example "<Name> has left this reservation.". With no eligible person left: "No other adult on this reservation can manage it. You still manage it." and only "Close".
-- When the manager does not attend, after the transfer the actor cannot read the reservation. The page returns to Dining and shows the success message there.
+- When the manager does not attend, after the transfer the actor cannot read the reservation. The page returns to the list that the actor came from (Dining, Itinerary, or Managed) and shows: "<Full name> now manages the <meal> on <date> at <restaurant>. You no longer have access to it." (Amendment 1).
 
 ## 4. Failure and Consistency Rules
 

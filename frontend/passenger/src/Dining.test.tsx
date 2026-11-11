@@ -39,9 +39,33 @@ function reply(...bodies: ({ status: number; body: unknown } | Error)[]) {
 const show = (onSignedOut = vi.fn()) => render(<DiningPage heading={createRef()} onSignedOut={onSignedOut} me={{ givenName: 'Ada', surname: 'Fictional' }} />);
 const row = (meal: string, time: string) => screen.getByText(time).closest('.sess') as HTMLElement;
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.sessionStorage.clear(); });
 
 describe('dining list', () => {
+  it('keeps the selected day after a reload, and uses today when that day has left the window', async () => {
+    reply({ status: 200, body: window3 });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mon 9 Nov' }));
+    cleanup();
+    show();
+    expect(await screen.findByRole('button', { name: 'Mon 9 Nov' })).toHaveAttribute('aria-pressed', 'true');
+    cleanup();
+    reply({ status: 200, body: { ...window3, today: '2026-11-10', dates: ['2026-11-10', '2026-11-11', '2026-11-12'], items: [] } });
+    show();
+    expect(await screen.findByRole('button', { name: 'Today, Tue 10 Nov' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('still works when the browser blocks storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    reply({ status: 200, body: window3 });
+    show();
+    expect(await screen.findByRole('button', { name: 'Today, Sun 8 Nov' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Mon 9 Nov' }));
+    expect(screen.getByRole('button', { name: 'Mon 9 Nov' })).toHaveAttribute('aria-pressed', 'true');
+    vi.restoreAllMocks();
+  });
+
   it('shows today first, groups sessions by restaurant, and states each row', async () => {
     const fetch = reply({ status: 200, body: window3 });
     show();
@@ -58,6 +82,8 @@ describe('dining list', () => {
     expect(within(dinner).getByText('38 seats left')).toBeInTheDocument();
     expect(dinner).toHaveTextContent('Booking closes 17:30');
     expect(within(row('Dinner', '20:00–21:45')).getByText('Booking closed')).toBeInTheDocument();
+    expect(row('Dinner', '20:00–21:45')).not.toHaveTextContent('Booking closes');
+    expect(lunch).not.toHaveTextContent('Booking closes');
     const grill = row('Dinner', '18:30–20:30');
     expect(within(grill).getByText('Full')).toBeInTheDocument();
     expect(within(grill).getByText('0 seats left')).toBeInTheDocument();
