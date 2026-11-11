@@ -110,7 +110,8 @@ function ItineraryList({ itinerary, me, voyage }: { itinerary: Itinerary; me: st
   </section>;
   return <>
     {byDate(upcoming).map(([date, items]) => day(date, items, false))}
-    {past.length > 0 && <h2 className="pasthead">Past</h2>}
+    {/* The divider separates Past from upcoming items. With no upcoming item, Past starts the page without it. */}
+    {past.length > 0 && <h2 className={`pasthead${upcoming.length === 0 ? ' first' : ''}`}>Past</h2>}
     {byDate(past).map(([date, items]) => day(date, items, true))}
   </>;
 }

@@ -218,6 +218,18 @@ describe('R-03 reservation page', () => {
     expect(rows).toHaveLength(3);
   });
 
+  it('R-07.2: shows Ended for an active reservation after its session ends, and Reserved while it runs', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ session: { ...lunch, startsAt: ago(120), endsAt: ago(5) } }) }] });
+    show();
+    expect(await screen.findByText('Ended')).toHaveClass('pill');
+    expect(screen.queryByText('Reserved')).not.toBeInTheDocument();
+    cleanup();
+    server({ 'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ session: { ...lunch, startsAt: ago(30), endsAt: ago(-60) } }) }] });
+    show();
+    expect(await screen.findByText('Reserved')).toBeInTheDocument();
+  });
+
   it('says the reservation is not available on 404', async () => {
     server({ 'GET /dining/reservations/res-1': [error(404, 'RESERVATION_NOT_FOUND')] });
     show();

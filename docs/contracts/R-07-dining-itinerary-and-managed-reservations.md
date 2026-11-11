@@ -4,6 +4,7 @@
 **Date:** 2026-11-10
 **Sources:** [PRD v1.2 §§7.2–7.4, 8.4](../PRD_v1.2.md), [TDD v0.17 §§2.1, 2.3, 7.3](../TDD_v0.17.md), [Phase 1 plan R-07](../IMPLEMENTATION_PLAN_Phase1.md#r-07--show-dining-reservations-and-the-passenger-itinerary), [R-03 contract](R-03-individual-dining-reservation.md), [F-08 contract](F-08-venue-scoped-access.md), [passenger dining mock](../design/R-02-R-07-dining-mockup/index.html) frames 1.7, 3.1–3.6.
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
+**Amendment 1 (approved, 10 November 2026):** The developer selected the R-07.1 visibility rule in chat on 10 November 2026: keep the two permissions separate, and show a restaurant to staff who hold either one. §2 Decision 6 records it. It replaces the Decision 4 bullet that kept R-01 Decision 5 unchanged.
 
 ## 1. Scope
 
@@ -25,6 +26,9 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 - Each item: restaurant, meal period, local times, the active attendees ("You, Faye and Gus"), and the manager ("Ada manages", "You manage") when the manager is another person or the viewer manages a group.
 - A cancelled reservation or a removed place leaves the itinerary at once.
 
+- R-07.2 (developer request, 11 November 2026): when no item is upcoming, the "Past" heading starts the list without its top divider. The divider only separates Past from upcoming items.
+- R-07.2: the reservation page shows the pill "Ended" for an active reservation whose session has ended, as the itinerary does. A session that has started but not ended keeps "Reserved". A cancelled reservation keeps "Cancelled".
+
 ### Decision 2 — Managed (PRD §7.4, TDD §7.3)
 
 - Managed holds each active reservation that the viewer manages and whose session has not ended. Attending is not necessary.
@@ -45,8 +49,23 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 - Staff identity data rules apply (F-06). The route shows passenger names only. It does not show PINs, booking references, or birth dates.
 - A read adds no audit event, as for other staff list reads (R-01 §4).
 - `GET /api/v1/staff/dining/restaurants` items add `reservationsAccess` (boolean): the staff member holds `dining.reservations.access` at the restaurant. The staff frontend uses it only to show the link. The route check stays the authority.
-- R-01 Decision 5 list visibility does not change. A staff member who holds only `dining.reservations.access` at a restaurant does not see it in Phase 1. That case needs a separate decision.
+- R-01 Decision 5 list visibility changes in R-07.1 (Decision 6).
 - Fixtures: the staff loader and `complete-staff-data.sh` add `dining.reservations.access` to the ordinary demo staff account's restaurant role at Fictional Coral Dining, so that the demo can show the page. The loaders keep existing grants.
+
+### Decision 6 — Restaurant access with reservation access only (R-07.1, Amendment 1)
+
+- `dining.sessions.manage` and `dining.reservations.access` stay separate permissions. The developer rejected a merge on 10 November 2026: a merge does not let a host see reservations only.
+- `GET /api/v1/staff/dining/restaurants` also lists a restaurant where the staff member holds `dining.reservations.access`. Staff with `dining.restaurants.manage` or `staff.assignments.manage` still see all restaurants.
+- Each item adds `sessionsManage` (boolean): the staff member holds `dining.sessions.manage` at the restaurant. The frontend uses it only to show or hide controls.
+- `GET /dining/voyages` and `GET /dining/restaurants/{restaurantId}/sessions` accept either permission at the restaurant. All session writes (create, change, delete, batch, copy) still need `dining.sessions.manage`.
+- A staff member with reservation access only sees the sessions page read-only: no "Add session", no "Copy this day", and no edit links. Each row that has not ended has "Reservations".
+- The navigation shows "Restaurants" to staff who see one restaurant or more under this rule.
+
+| Staff member holds | Sees the restaurant | Can change sessions | Can see reservations |
+|---|---|---|---|
+| `dining.sessions.manage` only | Yes | Yes | No |
+| `dining.reservations.access` only | Yes, read-only | No | Yes |
+| Both | Yes | Yes | Yes |
 
 ### Decision 5 — Navigation
 
@@ -89,4 +108,5 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 5. After cancellation or removal, the item leaves the itinerary.
 6. A passenger in another booking group cannot see Ada's reservations through any route.
 7. Staff without `dining.reservations.access` at the restaurant get `403`. With it, they see the session reservations read-only.
+7a. R-07.1: staff with only `dining.reservations.access` at a restaurant see it in the list, read its sessions, and open its reservations. Their session writes return `403`. Staff with only `dining.sessions.manage` see no Reservations link and get `403` from the reservations route.
 8. Browser: Ada reserves, opens My plans, sees the item, and opens the reservation page from it.

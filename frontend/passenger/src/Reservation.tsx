@@ -19,6 +19,9 @@ export type Update = (next: Reservation | null, notice?: string) => void;
 
 const fullName = (person: Person) => `${person.givenName} ${person.surname}`;
 
+/** True when the session has ended. An active reservation then shows "Ended", as in My plans (R-07 Decision 1). */
+export const sessionEnded = (reservation: Reservation, now = Date.now()) => now >= Date.parse(reservation.session.endsAt);
+
 export function ReservationPage({ id, heading, onSignedOut, backHref, actions, deadlines, rowAction }: Props) {
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing'>('loading');
@@ -67,12 +70,13 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions, d
     {attends && rowAction?.(reservation, person, update)}
   </li>;
   const cancelled = reservation.status === 'CANCELLED';
+  const ended = !cancelled && sessionEnded(reservation);
   return <main className="page">
     <div className="back">{back}<h1 ref={heading} tabIndex={-1}>Reservation</h1></div>
     <section className="card res" aria-labelledby="res-title">
       <div className="head"><div><h2 id="res-title">{mealName(session.mealPeriod)}</h2>
         <p className="when">{session.restaurantName} · {dayName(session.sessionDate)}, {session.localStart}–{session.localEnd}</p></div>
-        <span className={`pill ${cancelled ? 'void' : 'active'}`}>{cancelled ? 'Cancelled' : 'Reserved'}</span></div>
+        <span className={`pill ${cancelled ? 'void' : ended ? 'full' : 'active'}`}>{cancelled ? 'Cancelled' : ended ? 'Ended' : 'Reserved'}</span></div>
       {notice && <p className="note" role="status"><Icon name="check" />{notice}</p>}
       {deadlines?.(reservation)}
       <ul className="people" aria-label="People">

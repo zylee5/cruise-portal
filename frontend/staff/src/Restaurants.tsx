@@ -354,7 +354,9 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
   }
 
   const today = voyage ? shipToday(voyage.shipTimezone) : '';
-  const canSchedule = Boolean(voyage && schedulable(voyage) && state === 'ready');
+  // R-07.1: staff with reservation access only read the sessions. The flag hides controls. The server checks each write.
+  const manages = restaurant?.sessionsManage !== false;
+  const canSchedule = Boolean(manages && voyage && schedulable(voyage) && state === 'ready');
   const addDate = voyage && date >= today ? date : undefined;
   return <section aria-busy={state === 'loading' || sessionsLoading} className="account-workspace">
     <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
@@ -369,6 +371,7 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
       </div>}
     </div>
     <DiningFeedback feedback={feedback} />
+    {restaurant && !manages && state === 'ready' && <p className="hint">You can view the sessions and their reservations. A restaurant role with session management is necessary to change sessions.</p>}
     {state === 'loading' && <><p role="status" className="sr-only">Loading sessions…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
     {state === 'missing' && <p>This restaurant does not exist, or you cannot see it. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'no-access' && restaurant && <div className="empty-card"><h2>Sessions are managed by restaurant staff</h2>
@@ -391,16 +394,18 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
         <p>{schedulable(voyage) ? `Passengers cannot dine at ${restaurant.name} on the ${voyage.name} until sessions are added.`
           : `${restaurant.name} had no sessions on the ${voyage.name}.`}</p></div>
         : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate}
-          reservationsAccess={Boolean(restaurant?.reservationsAccess)}
+          reservationsAccess={Boolean(restaurant?.reservationsAccess)} manages={manages}
           added={notice?.added ?? []} onCopy={() => navigate(`#/restaurants/${restaurantId}/copy?${new URLSearchParams({ voyage: voyage.id, date })}`)} />}
     </>}
   </section>;
 }
 
-function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy, reservationsAccess = false }: {
+function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy, reservationsAccess = false, manages = true }: {
   voyage: Voyage; date: string; today: string; sessions: Session[]; restaurantId: string; busy: boolean; onSelect: (date: string) => void;
   /** R-07: show the read-only Reservations link on each row. */
   reservationsAccess?: boolean;
+  /** R-07.1: false for staff who hold reservation access only. Hides copy, edit links, and the add hint. */
+  manages?: boolean;
   added: string[]; onCopy: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
@@ -408,7 +413,7 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect,
   const dates = datesBetween(voyage.startDate, voyage.endDate);
   const daySessions = sessions.filter(session => session.sessionDate === date);
   const includesToday = today >= voyage.startDate && today <= voyage.endDate;
-  const canCopy = daySessions.length > 0 && copyTargets(voyage, date).length > 0;
+  const canCopy = manages && daySessions.length > 0 && copyTargets(voyage, date).length > 0;
   const now = new Date();
 
   const measure = useCallback(() => {
@@ -457,7 +462,7 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect,
     </div>
     {daySessions.length === 0 ? <div className="day-empty" role="tabpanel" id="day-panel" aria-labelledby={`day-${date}`}>
       <p><strong>No sessions on {formatDay(date)}.</strong></p>
-      {schedulable(voyage) && date >= today && <p className="hint">Use Add session to schedule one.</p>}
+      {manages && schedulable(voyage) && date >= today && <p className="hint">Use Add session to schedule one.</p>}
     </div>
       : <div className={busy ? 'table-scroll is-busy' : 'table-scroll'} role="tabpanel" id="day-panel" aria-labelledby={`day-${date}`}>
         <table className="session-table">
@@ -466,7 +471,7 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect,
             <th scope="col"><span className="sr-only">Edit</span></th></tr></thead>
           <tbody>{daySessions.map(session => {
             const status = sessionStatus(session, now);
-            const linked = session.editable && status !== 'ended';
+            const linked = manages && session.editable && status !== 'ended';
             const time = `${session.localStart}–${session.localEnd}`;
             const isNew = added.includes(session.id);
             return <tr key={session.id} className={[status === 'ended' ? 'past' : linked ? 'linked' : '', isNew ? 'is-new' : ''].filter(Boolean).join(' ') || undefined}>

@@ -65,6 +65,17 @@ describe('R-07 my plans', () => {
     expect(screen.queryByRole('link', { name: /Managed/u })).not.toBeInTheDocument();
   });
 
+  it('R-07.2: starts with Past and no divider when nothing is upcoming', async () => {
+    server(itinerary([item('past', { ended: true })]), managed([]));
+    show();
+    const past = await screen.findByRole('heading', { level: 2, name: 'Past' });
+    expect(past).toHaveClass('pasthead', 'first');
+    cleanup();
+    server(itinerary([item('next', {}), item('old', { sessionDate: '2026-11-07', startsAt: '2026-11-07T10:00:00Z', ended: true })]), managed([]));
+    show();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Past' })).not.toHaveClass('first');
+  });
+
   it('offers a retry after a load failure', async () => {
     server(new TypeError('Network error'), managed([]));
     show();
