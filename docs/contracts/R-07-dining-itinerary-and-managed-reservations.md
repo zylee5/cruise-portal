@@ -26,6 +26,9 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 - Each item: restaurant, meal period, local times, the active attendees ("You, Faye and Gus"), and the manager ("Ada manages", "You manage") when the manager is another person or the viewer manages a group.
 - A cancelled reservation or a removed place leaves the itinerary at once.
 
+- R-07.2 (developer request, 11 November 2026): when no item is upcoming, the "Past" heading starts the list without its top divider. The divider only separates Past from upcoming items.
+- R-07.2: the reservation page shows the pill "Ended" for an active reservation whose session has ended, as the itinerary does. A session that has started but not ended keeps "Reserved". A cancelled reservation keeps "Cancelled".
+
 ### Decision 2 — Managed (PRD §7.4, TDD §7.3)
 
 - Managed holds each active reservation that the viewer manages and whose session has not ended. Attending is not necessary.
