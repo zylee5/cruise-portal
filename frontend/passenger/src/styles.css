@@ -150,7 +150,7 @@ form > button[type=submit] { margin-top: 1.75rem; }
 .sess .meter { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
 .track { flex: 1; height: 10px; border-radius: 999px; background: var(--hairline-mist); overflow: hidden; }
 .track i { display: block; height: 100%; border-radius: 999px; background: var(--open-water); }
-.track.done i { background: var(--logged-navy); }
+.track.is-full i { background: var(--logged-navy); }
 .meter .left { font-size: .8125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pill.sched { background: var(--deck-white); color: var(--sched-ink); box-shadow: inset 0 0 0 1.5px var(--signal-teal); }
 .pill.full { background: var(--faded-tint); color: var(--faded); }

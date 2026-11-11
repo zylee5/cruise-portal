@@ -641,7 +641,8 @@ legend + .custom-toggle { margin-top: .25rem; }
   .cap-unit { display: inline; }
 }
 @media (forced-colors: active) {
-  .voyage-bar, .day-panel, .session-form, .empty-card, .default-box, .day-tabs { border: 1px solid CanvasText; }
+  .voyage-bar, .day-panel, .reservation-card, .meter, .minor-tag, .session-form, .empty-card, .default-box, .day-tabs { border: 1px solid CanvasText; }
+  .meter span { background: CanvasText; }
   .day-tab[aria-selected=true] { outline: 2px solid Highlight; }
   .changed-field input, .changed-field select { border-color: Highlight; }
 }
@@ -717,3 +718,46 @@ legend + .custom-toggle { margin-top: .25rem; }
 
 /* R-07: the read-only Reservations link under the session time. It sits above the full-row edit link. */
 .row-sub-link { position: relative; z-index: 2; display: inline-block; margin-top: 4px; font-size: .8125rem; font-weight: 700; color: var(--deep-channel); text-underline-offset: .2em; }
+
+/* R-07.4: one card holds the session's capacity and its reservations. */
+.reservation-card { margin: 0 0 1.25rem; overflow: hidden; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.capacity-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 20px 24px; border-bottom: 1px solid var(--hairline-mist); }
+.capacity-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.capacity-admission { font-size: .9375rem; font-weight: 600; color: var(--channel-slate); }
+.capacity { flex: 0 1 360px; min-width: 220px; }
+.capacity-text { margin: 0 0 8px; font-size: .9375rem; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
+.capacity-text strong { font-family: var(--font-display); font-size: 1.0625rem; font-weight: 700; color: var(--bridge-navy); }
+.meter { height: 10px; overflow: hidden; background: var(--hairline-mist); border-radius: 999px; }
+.meter span { display: block; height: 100%; background: var(--open-water); border-radius: inherit; }
+.meter.is-past span { background: var(--logged-navy); }
+.reservation-empty { margin: 0; padding: 22px 24px 24px; color: var(--channel-slate); }
+.reservation-card .table-scroll { margin: 0; padding: 0 12px 6px; background: none; border-radius: 0; box-shadow: none; }
+.reservation-table { table-layout: fixed; }
+.reservation-table .col-attendees { width: 48%; }
+.reservation-table .col-seats { width: 12%; }
+.reservation-table th, .reservation-table td { overflow-wrap: anywhere; border-top: 0; vertical-align: top; }
+.reservation-table thead th { border-bottom: 1px solid var(--hairline-mist); }
+.reservation-table .num { text-align: right; padding-right: 32px; }
+.reservation-table tbody th, .reservation-table tbody td { padding-top: 16px; padding-bottom: 16px; font-size: 1rem; font-weight: 500; color: var(--bridge-navy); }
+.reservation-table tbody tr + tr th, .reservation-table tbody tr + tr td { border-top: 1px solid var(--hairline-mist); }
+.reservation-table tbody tr:hover { background: none; }
+.reservation-table td.cap { font-weight: 700; }
+.attendee-list { margin: 0; padding: 0; list-style: none; }
+.attendee-list li + li { margin-top: 4px; }
+.minor-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; font-size: .6875rem; font-weight: 700; line-height: 1.5; vertical-align: 1px; color: var(--faded); background: var(--faded-tint); border-radius: 999px; }
+.reservation-table .row-meta { display: block; margin-top: 2px; font-size: .8125rem; font-weight: 500; color: var(--channel-slate); }
+.cell-label { display: none; }
+@media (max-width: 640px) {
+  .reservation-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reservation-table, .reservation-table tbody { display: block; }
+  .reservation-table colgroup { display: none; }
+  .reservation-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 16px 12px; }
+  .reservation-table tbody tr + tr { border-top: 1px solid var(--hairline-mist); }
+  .reservation-table tbody th, .reservation-table tbody td, .reservation-table tbody tr + tr th, .reservation-table tbody tr + tr td { display: block; width: auto; padding: 0; border: 0; text-align: left; }
+  .reservation-table td.attendees { grid-column: 1; grid-row: 1; }
+  .reservation-table td.cap { grid-column: 2; grid-row: 1; }
+  .reservation-table th.manager { grid-column: 1 / -1; grid-row: 2; font-size: .875rem; color: var(--channel-slate); }
+  .reservation-table .cell-label { display: inline; font-weight: 600; }
+  .capacity-bar { padding: 18px 20px; }
+  .capacity { flex-basis: 100%; }
+}

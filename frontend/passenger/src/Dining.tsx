@@ -158,7 +158,7 @@ function SessionRow({ session, today, canReserve, onReserve }: { session: Dining
       {mine && <span className="ln mine">{mineLine(mine)}</span>}
     </span>
     {showsSeats && <div className="meter">
-      <span className={`track${session.seatsLeft === 0 ? ' done' : ''}`} aria-hidden="true"><i style={{ width: `${usedShare(session)}%` }} /></span>
+      <span className={`track${session.seatsLeft === 0 ? ' is-full' : ''}`} aria-hidden="true"><i style={{ width: `${usedShare(session)}%` }} /></span>
       <span className="left">{seatsText(session.seatsLeft)} left</span>
     </div>}
   </div>;

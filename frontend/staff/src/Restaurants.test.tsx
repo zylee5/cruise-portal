@@ -347,10 +347,14 @@ it('R-07: links each session to its read-only reservations when the staff member
   cleanup();
   show(`#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
   expect(await screen.findByRole('heading', { level: 1, name: 'Dinner, 18:00–19:45' })).toBeInTheDocument();
+  expect(screen.getByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/u)).toHaveClass('venue-sub');
+  expect(screen.getByText('Passengers change their own reservations. You can’t change them here.')).toBeInTheDocument();
   const row = screen.getByRole('row', { name: /Faye Fictional/u });
-  expect(row).toHaveTextContent('Ada Fictional, Faye Fictional, Gus Fictional (minor)');
-  expect(row).toHaveTextContent('Ada Fictional');
+  const attendees = within(row).getAllByRole('listitem').map(item => item.textContent);
+  expect(attendees).toEqual(['Ada Fictional', 'Faye Fictional', 'Gus FictionalMinor']);
+  expect(row).toHaveTextContent('Created by Ada Fictional');
   expect(screen.getByText('247 of 250')).toBeInTheDocument();
+  expect(screen.getByText('Scheduled')).toBeInTheDocument();
 });
 
 it('R-07: hides the reservations link without access and explains a denied page', async () => {
@@ -360,16 +364,29 @@ it('R-07: hides the reservations link without access and explains a denied page'
   expect(screen.queryByRole('link', { name: /^Reservations/u })).not.toBeInTheDocument();
   cleanup();
   show(`#/restaurants/${coral.id}/sessions/${dinner.id}/reservations?voyage=${voyage.id}`);
-  expect(await screen.findByText(/You need a restaurant role with reservation access/u)).toBeInTheDocument();
+  expect(await screen.findByText('You don’t have access to reservations at this restaurant.', { exact: false })).toBeInTheDocument();
 });
 
 it('R-07.1: a staff member with reservation access only reads sessions without edit controls', async () => {
   serve(path => path === '/dining/restaurants' ? { items: [{ ...coral, reservationsAccess: true, sessionsManage: false }] } : base()(path, 'GET'));
   show(`#/restaurants/${coral.id}?voyage=${voyage.id}&date=${tomorrow}`);
-  expect(await screen.findByText(/You can view the sessions and their reservations\./u)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Reservations, Dinner, 18:00–19:45' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Reservations, Dinner, 18:00–19:45' })).toBeInTheDocument();
+  expect(screen.queryByText(/can’t add or change sessions/u)).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Dinner, 18:00–19:45' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add session' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Copy this day' })).not.toBeInTheDocument();
   expect(screen.getAllByText('Dinner')).toHaveLength(2);
+});
+
+it('R-07.4: staff with reservation access only cannot open the session form or Copy this day', async () => {
+  serve(path => path === '/dining/restaurants' ? { items: [{ ...coral, reservationsAccess: true, sessionsManage: false }] } : base()(path, 'GET'));
+  show(`#/restaurants/${coral.id}/sessions/new?voyage=${voyage.id}`);
+  expect(await screen.findByText('You can’t add or change sessions at this restaurant.', { exact: false })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /save|add session/iu })).not.toBeInTheDocument();
+  cleanup();
+  show(`#/restaurants/${coral.id}/sessions/${dinner.id}?voyage=${voyage.id}`);
+  expect(await screen.findByText('You can’t add or change sessions at this restaurant.', { exact: false })).toBeInTheDocument();
+  cleanup();
+  show(`#/restaurants/${coral.id}/copy?voyage=${voyage.id}&date=${tomorrow}`);
+  expect(await screen.findByText('You can’t copy sessions at this restaurant.', { exact: false })).toBeInTheDocument();
 });

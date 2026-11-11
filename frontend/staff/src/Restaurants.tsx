@@ -371,11 +371,10 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
       </div>}
     </div>
     <DiningFeedback feedback={feedback} />
-    {restaurant && !manages && state === 'ready' && <p className="hint">You can view the sessions and their reservations. A restaurant role with session management is necessary to change sessions.</p>}
     {state === 'loading' && <><p role="status" className="sr-only">Loading sessions…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
     {state === 'missing' && <p>This restaurant does not exist, or you cannot see it. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'no-access' && restaurant && <div className="empty-card"><h2>Sessions are managed by restaurant staff</h2>
-      <p>{canEdit ? 'You can change this restaurant’s details. ' : ''}To view or manage its sessions, you need a restaurant role with session management at {restaurant.name}.</p></div>}
+      <p>{canEdit ? 'You can change this restaurant’s details. ' : ''}To see its sessions, you need a role at {restaurant.name} with Session management or Reservation access.</p></div>}
     {state === 'ready' && restaurant && !voyage && <div className="empty-card"><h2>No voyages</h2><p>Sessions belong to a voyage. No voyage exists yet.</p></div>}
     {state === 'ready' && restaurant && voyage && <>
       <div className="voyage-bar">

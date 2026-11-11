@@ -140,6 +140,8 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
         if (!foundRestaurant || !foundVoyage) { setState('missing'); return; }
         setRestaurant(foundRestaurant);
         setVoyage(foundVoyage);
+        // R-07.4: staff with reservation access only can read sessions but not change them. The server still checks each write.
+        if (foundRestaurant.sessionsManage === false) { setState('no-access'); return; }
         const items = await listSessions(foundVoyage.id);
         if (!active) return;
         if (sessionId) {
@@ -381,7 +383,7 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
       <DiningFeedback feedback={feedback} summaryRef={summary} />
       {state === 'loading' && <><p role="status" className="sr-only">Loading session…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
       {state === 'missing' && <p>This session or voyage does not exist. <a href={backHash()}>Return to the restaurant</a>.</p>}
-      {state === 'no-access' && <p>You need a restaurant role with session management at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
+      {state === 'no-access' && <p>You can’t add or change sessions at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
       {state === 'read-only' && <p className="readonly-note"><LockIcon /><span>{editing ? 'This session has ended or its voyage is completed. You cannot change it.'
         : 'You cannot add a session to this voyage. It is completed, or no voyage date is left.'} <a href={backHash()}>Return to the restaurant</a>.</span></p>}
     </section>;
