@@ -50,6 +50,7 @@ export function App() {
   const feedback = useRef<HTMLParagraphElement>(null);
   const errors = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
+  const flashLanding = useRef(false);
 
   useEffect(() => {
     const target = { 'sign-in': signInHeading, summary: summaryHeading, feedback, errors }[focus ?? 'sign-in'];
@@ -62,7 +63,8 @@ export function App() {
       setRoute(next);
       const list = listHash[next];
       if (list) setLastList(list);
-      // The message belongs to the list page that follows it. Other pages clear it.
+      // The message shows once, on the list page that follows it. The next navigation clears it.
+      if (flashLanding.current) flashLanding.current = false;
       else setFlash('');
       setFocus('summary');
     };
@@ -85,7 +87,12 @@ export function App() {
 
   const signedOut = useCallback(() => endSession(true), [endSession]);
   /** The viewer can no longer read or change the reservation: go back to the list with the message (R-05, R-06, R-07 Decision 5). */
-  const leaveReservation = (text: string, to?: 'managed') => { setFlash(text); window.location.hash = to ? '#/plans/managed' : lastList; };
+  const leaveReservation = (text: string, to?: 'managed') => {
+    const target = to ? '#/plans/managed' : lastList;
+    setFlash(text);
+    flashLanding.current = window.location.hash !== target;
+    window.location.hash = target;
+  };
 
   const loadVoyage = useCallback(async () => {
     setVoyageError('');
@@ -232,7 +239,7 @@ export function App() {
           onSignedOut={signedOut} flash={flash} voyage={voyage} /> : <>
         <nav className="subtabs" aria-label="What's on"><a href="#/dining" aria-current="page">Dining</a></nav>
         <DiningPage heading={summaryHeading} onSignedOut={signedOut} flash={flash}
-          onPlans={() => { window.location.hash = '#/plans'; }} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
+          onPlans={tab => { window.location.hash = tab === 'managed' ? '#/plans/managed' : '#/plans'; }} me={voyage ? { givenName: voyage.givenName, surname: voyage.surname } : null} />
       </>}
     </div>;
   }

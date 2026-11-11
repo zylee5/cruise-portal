@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 import { DiningPage, conflictLine, mineLine } from './Dining';
 import { ReservationPage } from './Reservation';
+import { ReservedResult, problemFrom } from './Reserve';
+import { PassengerApiError } from './passengerApi';
 import type { DiningSession, Reservation } from './passengerApi';
 
 // Fictional people and sessions for these disposable tests only.
@@ -45,7 +47,7 @@ const posts = (fetch: ReturnType<typeof server>) => fetch.mock.calls.filter(([ur
 const showDining = () => render(<DiningPage heading={createRef()} onSignedOut={vi.fn()} me={{ givenName: 'Ada', surname: 'Fictional' }} />);
 const error = (status: number, code: string, extra: object = {}) => ({ status, body: { code, message: 'Fictional message.', requestId: 'r', ...extra } });
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.sessionStorage.clear(); });
 
 describe('R-03 reserve one seat', () => {
   it('reserves one seat with a new mutation ID, shows the server result, and reloads the list', async () => {
@@ -120,7 +122,13 @@ describe('R-03 reserve one seat', () => {
     showDining();
     expect(await screen.findByText('You already have a lunch reservation today, at 12:30.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Reserve lunch/u }));
-    expect(await screen.findByRole('checkbox', { name: /Ada Fictional/u })).toBeDisabled();
+    const own = await screen.findByRole('checkbox', { name: /Ada Fictional/u });
+    expect(own).toBeDisabled();
+    expect(own).toHaveAccessibleDescription(/You have a lunch reservation/u);
+    // A disabled row explains itself without the error style (mock 2.4).
+    expect(own.closest('label')).toHaveClass('off');
+    expect(own.closest('label')).not.toHaveClass('bad');
+    expect(screen.getByText(/You have a lunch reservation/u)).not.toHaveClass('err');
     expect(screen.getByRole('button', { name: 'Reserve 0 seats' })).toBeDisabled();
   });
 
@@ -183,7 +191,7 @@ describe('R-04 reserve for the group', () => {
     fireEvent.click(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Reserve 2 seats' }));
     expect(await within(sheet).findByRole('alert')).toHaveTextContent(
-      'Nothing was reserved.Faye has a lunch reservation at 12:30, Fictional Harbor Grill. Clear Faye to reserve for the others.');
+      'Nothing was reserved.Faye has a lunch reservation at 12:30, Fictional Harbor Grill.Clear Faye to reserve for the others.');
     expect(within(sheet).getByRole('checkbox', { name: /Faye Fictional/u })).toHaveAccessibleDescription('Has a lunch reservation at 12:30, Fictional Harbor Grill');
   });
 
@@ -194,6 +202,51 @@ describe('R-04 reserve for the group', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Reserve lunch' });
     expect(sheet).toHaveTextContent('Your booking group could not load. You can reserve for yourself.');
     expect(within(sheet).getAllByRole('checkbox')).toHaveLength(1);
+  });
+});
+
+describe('R-04 Amendment 1: grouped dining-limit lines', () => {
+  const ben = { passengerId: 'p-ben', givenName: 'Ben', surname: 'Fictional', minor: false };
+  const coral = { restaurantName: 'Fictional Coral Dining', mealPeriod: 'DINNER', localStart: '18:00', sessionDate: '2026-11-10' };
+  const grill = { restaurantName: 'Fictional Harbor Grill', mealPeriod: 'LUNCH', localStart: '12:30', sessionDate: '2026-11-10' };
+  const limit = (attendees: object[]) => new PassengerApiError('DINING_LIMIT', 'Fictional message.', 409, { attendees });
+  const everyone = [ada, ben, faye, gus];
+
+  it('names everyone with the same conflict in one line, and asks for free people when all clash', () => {
+    const problem = problemFrom(limit(['p-gus', 'p-ada', 'p-faye'].map(passengerId => ({ passengerId, reason: 'OVERLAP', conflict: coral }))),
+      lunch, everyone, 'p-ada', ['p-ada', 'p-faye', 'p-gus']);
+    expect(problem.lines).toEqual(['You, Gus and Faye have a reservation at that time, at 18:00, Fictional Coral Dining.',
+      'Choose people who are free at that time.']);
+    expect(problem.byPerson['p-faye']).toBe('Has a reservation at that time, at 18:00, Fictional Coral Dining');
+  });
+
+  it('keeps one line for each different conflict and says "Clear them" when others are free', () => {
+    const problem = problemFrom(limit([{ passengerId: 'p-faye', reason: 'OVERLAP', conflict: coral },
+      { passengerId: 'p-gus', reason: 'OVERLAP', conflict: coral }, { passengerId: 'p-ben', reason: 'MEAL_LIMIT', conflict: grill }]),
+    lunch, everyone, 'p-ada', ['p-ada', 'p-ben', 'p-faye', 'p-gus']);
+    expect(problem.lines).toEqual(['Faye and Gus have a reservation at that time, at 18:00, Fictional Coral Dining.',
+      'Ben has a lunch reservation at 12:30, Fictional Harbor Grill.', 'Clear them to reserve for the others.']);
+  });
+
+  it('says "Clear yourself" when only the actor clashes', () => {
+    const problem = problemFrom(limit([{ passengerId: 'p-ada', reason: 'OVERLAP', conflict: coral }]), lunch, everyone, 'p-ada', ['p-ada', 'p-faye']);
+    expect(problem.lines).toEqual(['You have a reservation at that time, at 18:00, Fictional Coral Dining.', 'Clear yourself to reserve for the others.']);
+  });
+});
+
+describe('R-07 Amendment 2: See in My plans', () => {
+  it('opens Itinerary when the viewer attends', () => {
+    const onPlans = vi.fn();
+    render(<ReservedResult reservation={reservation({ attendees: [ada, faye] })} me="p-ada" onPlans={onPlans} />);
+    fireEvent.click(screen.getByRole('button', { name: 'See in My plans' }));
+    expect(onPlans).toHaveBeenCalledWith('itinerary');
+  });
+
+  it('opens Managed when the viewer manages but does not attend', () => {
+    const onPlans = vi.fn();
+    render(<ReservedResult reservation={reservation({ attendees: [faye, gus] })} me="p-ada" onPlans={onPlans} />);
+    fireEvent.click(screen.getByRole('button', { name: 'See in My plans' }));
+    expect(onPlans).toHaveBeenCalledWith('managed');
   });
 });
 
