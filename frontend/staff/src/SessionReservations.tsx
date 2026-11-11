@@ -54,7 +54,7 @@ export function SessionReservations({ route, listName, onAuthenticationRequired 
     {state === 'no-access' && <p>You don’t have access to reservations at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'failed' && <p role="alert">The reservations could not load. Try again later.</p>}
     {state === 'ready' && result && session && <>
-      <p className="readonly-note"><LockIcon /><span>Passengers change their own reservations. You can’t change them here.</span></p>
+      <p className="readonly-note"><LockIcon /><span>Read only. </span><span>Passengers change their own reservations. You can’t change them here.</span></p>
       <ReservationCard result={result} session={session} />
     </>}
   </section>;
