@@ -43,6 +43,7 @@ Identify the current **approved** document versions and **active phase** from do
 ## Task Branches and Automatic Merging
 
 Use one short-lived `task/<task-id>-<description>` branch per implementation task. Do not implement directly on `main`.
+You can combine small tasks so CI runs one time. Treat them as one task with the ID `<first-id>-<last-id>`, for example `R-07.4-R-07.5`.
 Contract approval authorizes implementation only. Follow this sequence:
 
 1. Run the applicable local checks.

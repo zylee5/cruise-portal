@@ -310,6 +310,15 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Dependencies:** R-07.2.
 - **References:** R-07 Decision 5; R-06 contract §2.
 
+### R-07.4-R-07.5 — Polish staff access messages, the staff reservations page, and the full seat bar
+
+- [x] **Task complete** — Approved on 11 November 2026 by the developer in chat. See [review record](reviews/R-07.4-R-07.5.md).
+- **Result:** Staff access messages use plain language. Staff without session management cannot open the session and copy forms. The staff reservations page shows capacity and reservations in one card. A full passenger session shows a filled seat bar.
+- **Acceptance checks:** Session writes still need `dining.sessions.manage` on the server. The reservations page shows names only (R-07 Decision 4). A session with 0 seats left shows a 100% bar.
+- **Developer decision, 11 November 2026:** The developer reported the issues, approved the changes in chat, and combined the two tasks into one pull request.
+- **Dependencies:** R-07.3.
+- **References:** R-07 Decisions 4 and 6.
+
 
 
 ### D-01 — Publish structured dining menus

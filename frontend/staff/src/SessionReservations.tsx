@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { staffApi, StaffApiError } from './staffApi';
-import { formatDay, mealLabel } from './diningModel';
+import { admissionLabel, formatDay, mealLabel, sessionStatus, statusLabel } from './diningModel';
 import type { Restaurant, Session } from './diningModel';
-import { isDenied, restaurantHash } from './diningShared';
+import { isDenied, LockIcon, restaurantHash } from './diningShared';
 import type { DiningRoute } from './diningShared';
 
 type Name = { givenName: string; surname: string };
@@ -45,25 +45,45 @@ export function SessionReservations({ route, listName, onAuthenticationRequired 
       {restaurant && <li><a href={back}>{restaurant.name}</a></li>}
       <li><span aria-current="page">Reservations</span></li>
     </ol></nav>
-    <h1 ref={title} tabIndex={-1}>{heading}</h1>
+    <div className="venue-head"><div>
+      <h1 ref={title} tabIndex={-1}>{heading}</h1>
+      {session && <p className="venue-sub">{formatDay(session.sessionDate)}</p>}
+    </div></div>
     {state === 'loading' && <><p role="status" className="sr-only">Loading reservations…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /></div></>}
     {state === 'missing' && <p>This session does not exist. <a href="#/restaurants">Return to restaurants</a>.</p>}
-    {state === 'no-access' && <p>You need a restaurant role with reservation access at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
+    {state === 'no-access' && <p>You don’t have access to reservations at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'failed' && <p role="alert">The reservations could not load. Try again later.</p>}
     {state === 'ready' && result && session && <>
-      <p className="page-intro">{formatDay(session.sessionDate)} · Read only. Passengers change their own reservations.</p>
-      <dl className="fact-list"><div><dt>Reserved places</dt><dd>{result.activePlaces}</dd></div>
-        <div><dt>Seats left</dt><dd>{result.seatsLeft} of {session.seats}</dd></div></dl>
-      {result.items.length === 0 ? <p className="empty-state">No reservations for this session.</p>
-        : <div className="table-wrap"><table className="session-table" aria-label="Reservations">
-          <thead><tr><th scope="col">Manager</th><th scope="col">Attendees</th><th scope="col">Seats</th><th scope="col">Created by</th></tr></thead>
-          <tbody>{result.items.map(item => <tr key={item.id}>
-            <th scope="row">{nameOf(item.manager)}</th>
-            <td>{item.attendees.map(person => person.minor ? `${nameOf(person)} (minor)` : nameOf(person)).join(', ')}</td>
-            <td className="cap"><span className="cap-num">{item.seats}</span></td>
-            <td>{nameOf(item.createdBy)}</td>
-          </tr>)}</tbody>
-        </table></div>}
+      <p className="readonly-note"><LockIcon /><span>Read only. </span><span>Passengers change their own reservations. You can’t change them here.</span></p>
+      <ReservationCard result={result} session={session} />
     </>}
+  </section>;
+}
+
+function ReservationCard({ result, session }: { result: Result; session: Session }) {
+  const status = sessionStatus(session);
+  const taken = Math.min(session.seats, Math.max(0, session.seats - result.seatsLeft));
+  const fill = session.seats > 0 ? `${(taken / session.seats) * 100}%` : '0%';
+  return <section className="reservation-card" aria-label="Reservations">
+    <div className="capacity-bar">
+      <div className="capacity-tags"><span className={`status-chip status-${status}`}>{statusLabel[status]}</span>
+        <span className="capacity-admission">{admissionLabel(session.admissionType)}</span></div>
+      <div className="capacity">
+        <p className="capacity-text"><strong>{result.activePlaces}</strong> reserved · <strong>{result.seatsLeft} of {session.seats}</strong> seats left</p>
+        <div className={status === 'ended' ? 'meter is-past' : 'meter'} aria-hidden="true"><span style={{ width: fill }} /></div>
+      </div>
+    </div>
+    {result.items.length === 0 ? <p className="reservation-empty">No reservations for this session.</p>
+      : <div className="table-scroll"><table className="reservation-table">
+        <colgroup><col className="col-attendees" /><col className="col-seats" /><col /></colgroup>
+        <thead><tr><th scope="col">Attendees</th><th scope="col" className="num">Seats</th><th scope="col">Manager</th></tr></thead>
+        <tbody>{result.items.map(item => <tr key={item.id}>
+          <td className="attendees"><ul className="attendee-list">{item.attendees.map((person, index) => <li key={index}>{nameOf(person)}
+            {person.minor && <span className="minor-tag">Minor</span>}</li>)}</ul></td>
+          <td className="cap num"><span className="cap-num">{item.seats}</span><span className="cap-unit"> {item.seats === 1 ? 'seat' : 'seats'}</span></td>
+          <th scope="row" className="manager"><span className="cell-label">Manager </span>{nameOf(item.manager)}
+            {nameOf(item.createdBy) !== nameOf(item.manager) && <span className="row-meta">Created by {nameOf(item.createdBy)}</span>}</th>
+        </tr>)}</tbody>
+      </table></div>}
   </section>;
 }

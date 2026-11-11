@@ -87,6 +87,11 @@ describe('dining list', () => {
     const grill = row('Dinner', '18:30–20:30');
     expect(within(grill).getByText('Full')).toBeInTheDocument();
     expect(within(grill).getByText('0 seats left')).toBeInTheDocument();
+    // The full bar must not reuse the confirmation screen's "done" class (its padding hid the fill).
+    const track = grill.querySelector('.track');
+    expect(track).toHaveClass('is-full');
+    expect(track).not.toHaveClass('done');
+    expect(track?.querySelector('i')).toHaveStyle({ width: '100%' });
   });
 
   it('changes the day, and shows walk-in only and not-yet-open rows without seats', async () => {

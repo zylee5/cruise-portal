@@ -45,6 +45,8 @@ export function CopyDay({ route, listName, navigate, onAuthenticationRequired }:
         if (!foundRestaurant || !foundVoyage || !source) { setState('missing'); return; }
         setRestaurant(foundRestaurant);
         setVoyage(foundVoyage);
+        // R-07.4: staff with reservation access only can read sessions but not change them. The server still checks each write.
+        if (foundRestaurant.sessionsManage === false) { setState('no-access'); return; }
         const sessions: Session[] = (await staffApi(`/dining/restaurants/${foundRestaurant.id}/sessions?voyageId=${foundVoyage.id}`)).items;
         if (!active) return;
         const day = sessions.filter(session => session.sessionDate === source);
@@ -122,7 +124,7 @@ export function CopyDay({ route, listName, navigate, onAuthenticationRequired }:
     <DiningFeedback feedback={feedback} summaryRef={summary} />
     {state === 'loading' && <><p role="status" className="sr-only">Loading sessions…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /></div></>}
     {state === 'missing' && <p>This restaurant, voyage, or date does not exist. <a href="#/restaurants">Return to restaurants</a>.</p>}
-    {state === 'no-access' && <p>You need a restaurant role with session management at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
+    {state === 'no-access' && <p>You can’t copy sessions at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'unavailable' && <p>You cannot copy this date. It has no sessions, or no other voyage date can take a session. <a href={backHash()}>Return to the restaurant</a>.</p>}
     {state === 'ready' && <form className="session-form" noValidate onSubmit={event => { event.preventDefault(); void startReview(); }}>
       <fieldset disabled={pending}><legend>Sessions to copy</legend>
