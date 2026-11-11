@@ -4,6 +4,7 @@
 **Date:** 2026-11-10
 **Sources:** [PRD v1.2 §§7.3, 8.2, 8.4](../PRD_v1.2.md), [TDD v0.17 §§3.2, 4.1, 5](../TDD_v0.17.md), [Phase 1 plan R-04](../IMPLEMENTATION_PLAN_Phase1.md#r-04--create-a-group-dining-reservation), [R-03 contract](R-03-individual-dining-reservation.md), [passenger dining mock](../design/R-02-R-07-dining-mockup/index.html) frames 2.3–2.5.
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
+**Amendment 1 (approved, 11 November 2026):** The developer selected grouped `DINING_LIMIT` lines in chat on 11 November 2026 (R-07.3). §3 records the new wording. It replaces the rule of one line for each person.
 
 ## 1. Scope
 
@@ -55,7 +56,11 @@ R-04 does not change the R-03 locks, limits, capacity rule, retry rule, or data 
 - The actor can clear their own box to reserve for others only.
 - The total and the button show the number of selected people: "Reserve 3 seats". With no selection, the button is disabled.
 - When the actor has an `ownConflict`, the actor's row is unchecked, disabled, and shows the reason (mock 2.4).
-- `DINING_LIMIT` (mock 2.4): "Nothing was reserved." and one line for each person: "<Name> already has a <meal> reservation on <date>. Clear <Name> to reserve for the others." Each failing row shows its reason, for example "Has a dinner reservation at 18:30, Fictional Harbor Grill". The picker stays, so the passenger can clear people and try again with a new `mutationId`.
+- `DINING_LIMIT` (mock 2.4, Amendment 1): "Nothing was reserved.", then one line for each different conflict. The line names all the people who have that conflict: "You, Faye and Gus have a reservation at that time, at 18:00, Fictional Coral Dining." Then one instruction:
+  - When some selected people have no conflict: "Clear <Name> to reserve for the others." for one person ("Clear yourself" for the actor), or "Clear them to reserve for the others." for two or more people.
+  - When every selected person has a conflict: "Choose people who are free at that time."
+  - A sheet that offers only the actor shows no instruction.
+  Each failing row shows its reason, for example "Has a dinner reservation at 18:30, Fictional Harbor Grill". The picker stays, so the passenger can clear people and try again with a new `mutationId`.
 - `ATTENDEE_NOT_ELIGIBLE` (mock 2.6): the sheet drops the picker and offers "Back to dining".
 - The result sheet lists each attendee under Seats and adds a Manager row.
 

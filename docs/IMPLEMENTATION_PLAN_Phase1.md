@@ -301,6 +301,15 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Dependencies:** R-07.
 - **References:** R-01 Decision 5; R-07 Decision 6; F-08 Decision 8.
 
+### R-07.3 — Polish passenger dining
+
+- [x] **Task complete** — Approved on 11 November 2026 by the developer in chat. See [review record](reviews/R-07.3.md).
+- **Result:** After a reservation, "See in My plans" opens the plans tab that holds the reservation. Passenger dining screens get small display fixes that the developer reported.
+- **Acceptance checks:** "See in My plans" opens Itinerary when the viewer attends and Managed when the viewer does not. A closed session does not show "Booking closes". A list-page message shows once and clears on the next navigation. The dining-limit alert groups the people who have the same conflict. A manager who transfers and loses access sees a message that names the reservation.
+- **Developer decision, 11 November 2026:** The developer reported the issues and approved the routing rule in chat. See [R-07 contract Amendment 2](contracts/R-07-dining-itinerary-and-managed-reservations.md) [R-04 contract Amendment 1](contracts/R-04-group-dining-reservation.md), and [R-05 contract Amendment 1](contracts/R-05-transfer-dining-management.md).
+- **Dependencies:** R-07.2.
+- **References:** R-07 Decision 5; R-06 contract §2.
+
 
 
 ### D-01 — Publish structured dining menus

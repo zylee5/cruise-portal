@@ -12,7 +12,8 @@ type Props = {
   /** The signed-in passenger's name, from the voyage summary. */
   me: { givenName: string; surname: string } | null;
   /** R-07 sets it: "See in My plans" in the reservation result. */
-  onPlans?: () => void;
+  /** Opens My plans on the tab that holds the new reservation (R-07 Amendment 2). */
+  onPlans?: (tab: 'itinerary' | 'managed') => void;
   /** A message from the previous page (R-05, R-06). */
   flash?: string;
 };
@@ -43,10 +44,15 @@ function byRestaurant(items: DiningSession[]) {
   return groups;
 }
 
+/** The selected day stays in this browser tab, so a refresh or a return from a reservation keeps it. Storage can fail, so each access is guarded. */
+const dayKey = 'cruise-portal.dining.day';
+const storedDay = () => { try { return window.sessionStorage.getItem(dayKey) ?? ''; } catch { return ''; } };
+const storeDay = (date: string) => { try { window.sessionStorage.setItem(dayKey, date); } catch { /* The day still works for this page. */ } };
+
 export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) {
   const [data, setData] = useState<DiningWindow | null>(null);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(storedDay);
   const [attempt, setAttempt] = useState(0);
   const [reserving, setReserving] = useState<DiningSession | null>(null);
   // R-04: the people the viewer can choose. Loaded when the viewer first opens Reserve. 'failed' falls back to the viewer only.
@@ -93,7 +99,7 @@ export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) 
       {data.dates.map(date => {
         const label = dayButton(date, data.today);
         return <button key={date} type="button" aria-pressed={date === selected}
-          aria-label={date === data.today ? `Today, ${dayName(date)}` : dayName(date)} onClick={() => setSelected(date)}>
+          aria-label={date === data.today ? `Today, ${dayName(date)}` : dayName(date)} onClick={() => { setSelected(date); storeDay(date); }}>
           <span className="wd">{label.top}</span><span className="dn">{label.main}</span></button>;
       })}
     </div>}
@@ -132,7 +138,7 @@ function SessionRow({ session, today, canReserve, onReserve }: { session: Dining
   const mine = session.mine;
   const conflict = mine ? null : conflictLine(session, today);
   const closedLabel = session.admissionType === 'RESERVATION_AND_WALK_IN' ? 'Walk-in only now' : 'Booking closed';
-  const showsClose = state !== 'WALK_IN_ONLY' && state !== 'NOT_YET_OPEN' && session.bookingClosesLocal;
+  const showsClose = (state === 'OPEN' || state === 'FULL') && session.bookingClosesLocal;
   const showsSeats = state === 'OPEN' || state === 'FULL';
   return <div className={`sess${!mine && (state === 'FULL' || state === 'CLOSED') ? ' past' : ''}`}>
     <span className="st"><span className="meal">{mealName(session.mealPeriod)}</span>

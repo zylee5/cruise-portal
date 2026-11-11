@@ -78,7 +78,7 @@ describe('R-05 transfer management', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
   });
 
-  it('returns to Dining when a manager who does not attend hands over', async () => {
+  it('leaves with a message that names the reservation when a manager who does not attend hands over', async () => {
     server({
       'GET /dining/reservations/res-1': [{ status: 200, body: reservation({ attendees: [faye, gus] }) }],
       'POST /dining/reservations/res-1/transfer': [{ status: 200, body: reservation({ manager: faye, attendees: [faye, gus],
@@ -89,7 +89,8 @@ describe('R-05 transfer management', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Faye Fictional/u }));
     expect(screen.getByRole('dialog')).toHaveTextContent('You lose access to this reservation.');
     fireEvent.click(screen.getByRole('button', { name: 'Transfer to Faye' }));
-    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith('Faye Fictional now manages this reservation.'));
+    await vi.waitFor(() => expect(onGone).toHaveBeenCalledWith(
+      'Faye Fictional now manages the dinner on Sun 8 Nov at Fictional Coral Dining. You no longer have access to it.'));
   });
 
   it('shows no transfer to an attendee, after the start, or for a cancelled reservation', async () => {

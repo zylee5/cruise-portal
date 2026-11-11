@@ -5,6 +5,7 @@
 **Sources:** [PRD v1.2 §§7.2–7.4, 8.4](../PRD_v1.2.md), [TDD v0.17 §§2.1, 2.3, 7.3](../TDD_v0.17.md), [Phase 1 plan R-07](../IMPLEMENTATION_PLAN_Phase1.md#r-07--show-dining-reservations-and-the-passenger-itinerary), [R-03 contract](R-03-individual-dining-reservation.md), [F-08 contract](F-08-venue-scoped-access.md), [passenger dining mock](../design/R-02-R-07-dining-mockup/index.html) frames 1.7, 3.1–3.6.
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
 **Amendment 1 (approved, 10 November 2026):** The developer selected the R-07.1 visibility rule in chat on 10 November 2026: keep the two permissions separate, and show a restaurant to staff who hold either one. §2 Decision 6 records it. It replaces the Decision 4 bullet that kept R-01 Decision 5 unchanged.
+**Amendment 2 (approved, 11 November 2026):** The developer approved this change in chat on 11 November 2026 (R-07.3). If the viewer attends the new reservation, "See in My plans" opens Itinerary. If the viewer does not attend, it opens Managed. §2 Decision 5 records it.
 
 ## 1. Scope
 
@@ -71,7 +72,7 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 
 - The top band adds the "My plans / What's on" switch (mock). After sign-in, the passenger lands on My plans, Itinerary.
 - After a cancel (R-06), the page returns to Managed.
-- "See in My plans" in the reservation result (R-03) opens Itinerary.
+- "See in My plans" in the reservation result (R-03) opens Itinerary when the viewer attends the reservation. When the viewer does not attend, it opens Managed, because the itinerary does not hold that reservation (Amendment 2, R-07.3). Only an adult can make a reservation, so the Managed tab is always available in this case.
 - Load failure uses the R-02 pattern: "<Page> could not load", "Check your connection to the ship network.", "Try again".
 - An empty itinerary shows "No plans yet" and "Reserve dining from What's on.". An empty Managed tab shows "You don't manage any reservations.".
 

@@ -5,7 +5,7 @@ import type { Attendee, GroupMember, Person, Reservation } from './passengerApi'
 import type { Update } from './Reservation';
 import { PeopleSheet } from './Reserve';
 import type { Choice } from './Reserve';
-import { localMoment, mealWord, nameList, seatsText } from './diningFormat';
+import { dayName, localMoment, mealWord, nameList, seatsText } from './diningFormat';
 
 const fullName = (person: Person) => `${person.givenName} ${person.surname}`;
 
@@ -55,7 +55,11 @@ export function TransferSheet({ reservation, onClose, onDone }: {
     setProblem(null);
     try {
       const next = await change(`/dining/reservations/${current.id}/transfer`, { expectedRevision: current.revision, newManagerId: chosen.passengerId }) as Reservation;
-      onDone({ reservation: next, notice: `${fullName(chosen)} now manages this reservation.` });
+      // A manager who does not attend loses access, so the list-page message names the reservation (R-05 Amendment 1).
+      const session = current.session;
+      const notice = next && (next.viewer.manager || next.viewer.attendee) ? `${fullName(chosen)} now manages this reservation.`
+        : `${fullName(chosen)} now manages the ${mealWord(session.mealPeriod)} on ${dayName(session.sessionDate)} at ${session.restaurantName}. You no longer have access to it.`;
+      onDone({ reservation: next, notice });
     } catch (error) {
       const body = error instanceof PassengerApiError ? error.body : {};
       const fresh = (body.reservation as Reservation | undefined) ?? null;

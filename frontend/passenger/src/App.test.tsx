@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
@@ -45,7 +45,7 @@ async function fillAndSubmit(pin = testPin, bookingReference = 'fictional-nov-00
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); window.sessionStorage.clear(); });
 
 describe('sign in', () => {
   it('draws no form while the session check runs', () => {
@@ -298,5 +298,37 @@ describe('formatting', () => {
 
   it.each([['Ada', 'Fictional', 'AF'], ['maria', 'de la cruz', 'MC'], ['Ólafur', '', 'Ó']])('makes initials for %s %s', (given, surname, expected) => {
     expect(initials(given, surname)).toBe(expected);
+  });
+});
+
+describe('list page message', () => {
+  const later = new Date(Date.now() + 6 * 3600_000).toISOString();
+  const me = { passengerId: 'p-ada', givenName: 'Ada', surname: 'Fictional', minor: false, canManage: true };
+  const booked = {
+    id: 'res-1', status: 'ACTIVE', revision: 3, createdBy: me, manager: me, attendees: [me],
+    viewer: { passengerId: 'p-ada', manager: true, attendee: true }, addUntilLocal: '2026-11-08T16:00', changeUntilLocal: '2026-11-08T20:00',
+    session: { id: 's-1', restaurantId: 'r', restaurantName: 'Fictional Coral Dining', priceType: 'COMPLIMENTARY', sessionDate: '2026-11-08',
+      mealPeriod: 'DINNER', localStart: '20:00', localEnd: '21:45', timezone: 'Asia/Kuala_Lumpur', startsAt: later, endsAt: later,
+      admissionType: 'RESERVATION_ONLY', seats: 40, seatsLeft: 9, bookingOpensLocal: null, bookingClosesLocal: '2026-11-08T16:00', availability: 'OPEN' },
+  };
+  const signedIn = { 'GET /auth/session': [{ status: 200, body: { givenName: 'Ada' } }] as Reply[] };
+  const go = (hash: string) => { window.location.hash = hash; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+
+  it('shows "Reservation cancelled." once on the page that follows, and clears it on the next navigation', async () => {
+    window.history.replaceState(null, '', '/#/reservations/res-1');
+    server({ ...signedIn, 'GET /me/voyage': [{ status: 200, body: ada }], 'GET /auth/csrf': [csrf],
+      'GET /dining/reservations/res-1': [{ status: 200, body: booked }],
+      'POST /dining/reservations/res-1/cancel': [{ status: 200, body: { reservation: { ...booked, status: 'CANCELLED' } } }] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel reservation' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel reservation' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/plans/managed'));
+    expect(await screen.findByText('Reservation cancelled.')).toBeInTheDocument();
+    go('#/plans');
+    expect(await screen.findByRole('heading', { level: 1, name: 'My itinerary' })).toBeInTheDocument();
+    expect(screen.queryByText('Reservation cancelled.')).not.toBeInTheDocument();
+    go('#/dining');
+    expect(await screen.findByRole('link', { name: 'Dining', current: 'page' })).toBeInTheDocument();
+    expect(screen.queryByText('Reservation cancelled.')).not.toBeInTheDocument();
   });
 });
