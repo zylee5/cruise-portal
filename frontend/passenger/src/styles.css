@@ -270,6 +270,7 @@ button.danger:hover:not(:disabled) { background: var(--distress-deep); border-co
 .dayhead h2 { font-size: 1.25rem; line-height: 1.2; }
 .dayhead span { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
 .pasthead { margin: 18px 0 -6px; padding-top: 14px; border-top: 1px solid var(--tideline); font-family: var(--font-body); font-size: .8125rem; font-weight: 700; letter-spacing: .02em; color: var(--channel-slate); }
+.pasthead.first { margin-top: 4px; padding-top: 0; border-top: 0; }
 .stub { position: relative; display: grid; grid-template-columns: 82px 1fr; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); color: inherit; text-decoration: none; }
 .stub::before, .stub::after { content: ""; position: absolute; left: 73px; width: 18px; height: 18px; border-radius: 50%; background: var(--sea-mist); }
 .stub::before { top: -9px; box-shadow: inset 0 -3px 4px -2px rgb(10 42 74 / .08); }
