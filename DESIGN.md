@@ -355,6 +355,15 @@ A detail page starts with a breadcrumb trail in Label size. Links are Deep Chann
 - **Staff session table:** the status chip comes first, then the session name in 700 weight with its time below in Channel Slate. Links to related pages (for example Reservations) sit under the time in Label size. An ended row fades to 72% opacity, except its status chip.
 - **Passenger session row:** the meal in Outfit, the time below it, and one action on the right (Reserve, My reservation, or a status pill). Lines with a small icon give admission, the booking close, and who has seats. A meter with "N seats left" closes the row.
 
+### Reservations Card (Staff Portal)
+
+One card holds a session's capacity and its reservations.
+
+- **Capacity bar:** at the top of the card. The status chip and the admission label sit on the left. On the right, a line reads "**N** reserved · **X of Y** seats left", with the numbers in Outfit, and a meter below it. The meter fill is Logged Navy for an ended session.
+- **Table:** attendees, seats, and manager. When the creator is not the manager, a "Created by …" line in Label size sits under the manager.
+- **Minor tag:** a small Faded Tint pill with Faded text, after the name. Use it wherever a list names passengers.
+- **Empty:** the card keeps the capacity bar and says "No reservations for this session."
+
 ### Ticket Stub (signature, Passenger Portal)
 
 An itinerary item is a ticket stub. The left part shows the start time in Outfit Deep Channel, with the end time below it. A dashed Tideline perforation, with half-circle notches cut at its top and bottom, separates it from the title and details. A past stub loses its shadow and sits on Hover Mist.
@@ -370,6 +379,8 @@ An itinerary item is a ticket stub. The left part shows the start time in Outfit
 - **Empty:** a card names what is missing in a short heading. It offers the next action when one exists.
 - **Loading:** a skeleton of rounded Hairline Mist bars in the shape of the content, with a hidden "Loading…" status for screen readers.
 - **Notice and error:** a notice uses Hover Mist with a Tideline border. An error uses Distress Tint with a Distress Red border (see The Errors Speak Rule).
+- **Read only:** a page that staff can see but not change starts with a Faded Tint note with a lock icon, for example "Read only. Passengers change their own reservations. You can’t change them here."
+- **No access:** the page shows no advance hint about missing permissions. When staff open a page that they cannot use, it says so in plain words, for example "You can’t add or change sessions at this restaurant.", with a link back.
 
 ### Hints and Helper Text
 
