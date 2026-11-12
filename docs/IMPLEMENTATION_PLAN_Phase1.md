@@ -327,6 +327,15 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Dependencies:** R-07.3.
 - **References:** R-07 Decisions 4 and 6.
 
+### R-07.6 — Update the staff reservations browser test after R-07.4
+
+- [x] **Task complete** — Developer approved on 12 November 2026. See [review record](reviews/F-03.3.md).
+- **Result:** The R-07 browser test checks the capacity line of the R-07.4 reservations card, not the removed "Reserved places" label. Full verification passes again.
+- **Acceptance checks:** Only the test assertion changes. The page and its behavior do not change.
+- **Developer decision, 12 November 2026:** The developer asked to put this fix in the F-03.3 pull request, so that CI runs one time.
+- **Dependencies:** R-07.4-R-07.5.
+- **References:** [review record](reviews/F-03.3.md).
+
 ## M3. REMAINING DINING FUNCTIONS
 
 ### D-01 — Publish structured dining menus
