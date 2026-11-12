@@ -197,6 +197,7 @@ GitHub retains available reports for 14 days. Interrupted runners can prevent re
 ### GitHub workflow
 
 The [workflow](.github/workflows/ci.yml) runs quality, build, and security jobs on pull requests targeting `main` and manual dispatch.
+When a pull request changes only files under `docs/` or `.impeccable/`, or files that end in `.md`, the build job skips full verification and reports success. Manual dispatch always runs full verification.
 CI does not deploy the application or require production credentials.
 
 See [AGENTS.md](AGENTS.md) for verification and merge policy.
