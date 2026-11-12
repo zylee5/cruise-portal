@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-05T00:00:00Z",
+  "generatedAt": "2026-11-12T00:00:00Z",
   "title": "Design System: Cruise Portal",
   "extensions": {
     "colorMeta": {
@@ -128,6 +128,16 @@
         "role": "error",
         "displayName": "Distress Tint",
         "canonical": "#FDECEA"
+      },
+      "hover-mist": {
+        "role": "neutral",
+        "displayName": "Hover Mist",
+        "canonical": "#F2F8FB"
+      },
+      "sched-ink": {
+        "role": "primary",
+        "displayName": "Sched Ink",
+        "canonical": "#0B4A78"
       }
     },
     "typographyMeta": {
@@ -169,11 +179,49 @@
         "purpose": "In-progress/live card emphasis: ring plus resting shadow, never a deeper shadow alone."
       }
     ],
-    "motion": [],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "The one easing curve for all motion."
+      },
+      {
+        "name": "duration-state",
+        "value": "150ms",
+        "purpose": "Hover, background and border changes."
+      },
+      {
+        "name": "duration-reveal",
+        "value": "200ms",
+        "purpose": "Dialog rise and fade; disclosure chevron turn."
+      },
+      {
+        "name": "duration-drawer",
+        "value": "280ms",
+        "purpose": "Staff drawer slide at 900px and below."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0s",
+        "purpose": "All transitions with prefers-reduced-motion: reduce."
+      }
+    ],
     "breakpoints": [
       {
         "name": "staff-collapse",
         "value": "900px"
+      },
+      {
+        "name": "phone-cards",
+        "value": "640px"
+      },
+      {
+        "name": "drawer",
+        "value": "900px"
+      },
+      {
+        "name": "passenger-wide",
+        "value": "901px"
       }
     ]
   },
@@ -249,6 +297,22 @@
       "description": "The one primary action of a form or dialog.",
       "html": "<button class=\"ds-btn-primary\">Sign in</button>",
       "css": ".ds-btn-primary { min-height: 44px; padding: 0 20px; border: 1px solid #0B5A8C; border-radius: 12px; background: #0B5A8C; color: #FFFFFF; font: 600 15px 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; } .ds-btn-primary:hover { background: #0B2A45; border-color: #0B2A45; } .ds-btn-primary:focus-visible { outline: 2px solid #1E7EA8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Mode Switch",
+      "kind": "nav",
+      "refersTo": "mode-switch-active",
+      "description": "Passenger top-band switch between My plans and What's on.",
+      "html": "<nav class=\"ds-modes\"><a aria-current=\"page\" href=\"#\">My plans</a><a href=\"#\">What's on</a></nav>",
+      "css": ".ds-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#0B2A45;width:340px}.ds-modes a{display:grid;place-items:center;min-height:44px;border-radius:12px;color:#CFE3F3;font:600 15px 'Plus Jakarta Sans',system-ui,sans-serif;text-decoration:none}.ds-modes a:hover{background:rgb(255 255 255 / .06);color:#fff}.ds-modes a:focus-visible{outline:2px solid #1E7EA8;outline-offset:2px}.ds-modes a[aria-current=page]{background:#FFE08F;color:#0B2A45;font-weight:700}"
+    },
+    {
+      "name": "Ticket Stub",
+      "kind": "custom",
+      "refersTo": "ticket-stub",
+      "description": "Passenger itinerary item: time stub, perforation, details.",
+      "html": "<a class=\"ds-stub\" href=\"#\"><span class=\"t\">20:00<small>21:45</small></span><span class=\"w\"><b>Dinner, Fictional Coral Dining</b><small>You, Faye and Gus</small></span></a>",
+      "css": ".ds-stub{position:relative;display:grid;grid-template-columns:82px 1fr;width:340px;background:#fff;border-radius:22px;box-shadow:0 1px 2px rgb(10 42 74 / .06),0 10px 30px rgb(10 42 74 / .07);color:#0B2A45;text-decoration:none;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.ds-stub::before,.ds-stub::after{content:'';position:absolute;left:73px;width:18px;height:18px;border-radius:50%;background:#EEF6FA}.ds-stub::before{top:-9px}.ds-stub::after{bottom:-9px}.ds-stub .t{display:flex;flex-direction:column;justify-content:center;padding:16px 0 16px 16px;font:700 24px/1 Outfit,sans-serif;color:#0B5A8C}.ds-stub .t small{margin-top:5px;font:600 12px 'Plus Jakarta Sans',sans-serif;color:#4A6178}.ds-stub .w{display:grid;gap:2px;padding:15px 14px 15px 18px;border-left:2px dashed #CFE0EA}.ds-stub .w small{font-size:13px;color:#4A6178}.ds-stub:focus-visible{outline:2px solid #1E7EA8;outline-offset:2px}"
     }
   ],
   "narrative": {
@@ -287,24 +351,33 @@
         "name": "The Errors Speak Rule",
         "body": "An error always has text that names the problem; color, border, and tint only reinforce it. Distress Red is for errors and destructive actions only, never decoration or emphasis.",
         "section": "colors"
+      },
+      {
+        "name": "The Self-Explaining Rule",
+        "body": "Labels, state, structure, and feedback carry the explanation. Add a hint only when the screen cannot show the information in another way.",
+        "section": "components"
       }
     ],
     "dos": [
-      "Do use the navy/teal/slate family for everything except the two deliberately rare warm accents (Running Light, Beacon Amber) and Distress Red for errors.",
-      "Do carry the flat layered horizon illustration as a recurring signature in chrome/hero areas of the Staff Portal; author new illustration in the same flat, geometric, limited-palette style rather than photographic or glossy imagery.",
-      "Do pair every status pill's color with a text label.",
-      "Do bundle Outfit and Plus Jakarta Sans locally; no external font service.",
-      "Do use a colored ring, not added shadow, for live/attention states.",
-      "Do design the Passenger Portal's navigation and composition fresh in this token language rather than shrinking the Staff Portal sidebar layout."
+      "**Do** use the navy/teal/slate family for everything except the two deliberately rare warm accents (Running Light, Beacon Amber) and Distress Red for errors.",
+      "**Do** carry the flat layered horizon illustration as a recurring signature in chrome/hero areas of the Staff Portal; author new illustration in the same flat, geometric, limited-palette style rather than photographic or glossy imagery.",
+      "**Do** pair every status pill's color with a text label.",
+      "**Do** bundle Outfit and Plus Jakarta Sans locally; no external font service.",
+      "**Do** use a colored ring, not added shadow, for live/attention states.",
+      "**Do** keep the Passenger Portal on its own shell (navy band, My plans / What's on switch, sub-tabs, ticket stubs) in this token language, rather than shrinking the Staff Portal sidebar layout.",
+      "**Do** let labels, state, structure, and feedback explain the screen. Add a hint only when The Self-Explaining Rule permits it.",
+      "**Do** explain a business rule where it applies, for example on a disabled action (\"Release from 18:15\") or in a refusal."
     ],
     "donts": [
-      "Don't treat illustrated ornament as excluded decoration.",
-      "Don't flatten the card radius or shadow back toward \"modest corners.\"",
-      "Don't spend the amber accent family on anything other than \"active now\" / \"live now\" states.",
-      "Don't rely on the Open Water meter fill's color alone for meaning.",
-      "Don't apply the old staff title-case heading convention; both portals use sentence case.",
-      "Don't promote this dashboard's specific grid, hero-banner composition, or sidebar nav inventory into a system-wide template.",
-      "Don't treat this document as evidence of implemented components, tested accessibility, or completed Phase 1 workflows."
+      "**Don't** treat illustrated ornament as excluded decoration — it's a system pillar here, a direct reversal of the previous rule.",
+      "**Don't** flatten the card radius or shadow back toward \"modest corners\" — 22px and a soft dual shadow are the committed shape and elevation, not a starting guess.",
+      "**Don't** spend the amber accent family on anything other than \"active now\" / \"live now\" states.",
+      "**Don't** rely on the Open Water meter fill's color alone for meaning (2.79:1 against its track) — always pair it with a text value.",
+      "**Don't** apply the old staff title-case heading convention; both portals use sentence case, matching the reference throughout, including its own staff-portal nav and headings.",
+      "**Don't** promote this dashboard's specific 4-column grid, hero-banner composition, or sidebar nav inventory into a system-wide template — those are this screen's content and composition, not reusable rules. The palette, type, radius, elevation, and component language are what generalize.",
+      "**Don't** add a hint that repeats a label or heading, describes what the screen shows, or explains how to use a visible control.",
+      "**Don't** move a hint into a tooltip or replace a label with an icon and call the control self-explaining.",
+      "**Don't** treat this document as evidence of implemented components, tested accessibility, or completed Phase 1 workflows — it records an approved visual direction, not a build."
     ]
   }
 }

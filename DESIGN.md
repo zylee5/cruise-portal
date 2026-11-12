@@ -20,6 +20,8 @@ colors:
   logged-navy: "#3B5B78"
   sea-glass: "#0B5A62"
   sea-glass-tint: "#D8F0EE"
+  hover-mist: "#F2F8FB"
+  sched-ink: "#0B4A78"
   faded: "#33506A"
   faded-tint: "#E8EEF3"
   faint-tide: "#9DB2C3"
@@ -132,6 +134,29 @@ components:
     textColor: "{colors.bridge-navy}"
     rounded: "{rounded.md}"
     height: "44px"
+  mode-switch-active:
+    backgroundColor: "{colors.running-light}"
+    textColor: "{colors.bridge-navy}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "44px"
+  day-picker-selected:
+    backgroundColor: "{colors.bridge-navy}"
+    textColor: "{colors.deck-white}"
+    rounded: "{rounded.md}"
+    height: "60px"
+  date-tab-selected:
+    backgroundColor: "{colors.deck-white}"
+    textColor: "{colors.bridge-navy}"
+    rounded: "{rounded.sm}"
+  ticket-stub:
+    backgroundColor: "{colors.deck-white}"
+    textColor: "{colors.bridge-navy}"
+    rounded: "{rounded.xl}"
+  sheet:
+    backgroundColor: "{colors.deck-white}"
+    rounded: "{rounded.xl}"
+    padding: "10px 20px 28px"
 ---
 
 # Design System: Cruise Portal
@@ -142,13 +167,15 @@ components:
 
 Approved by the developer on 5 November 2026, replacing "Clear Wayfinding" in full. The system is extracted from the approved Operations Overview reference ([docs/design/Operations-Overview-html](docs/design/Operations-Overview-html/Main.dc.html)), the sole visual source for this direction. It is a command-deck chrome — a deep navy structural surface standing in for the ship's bridge — lit by one warm amber running-light accent and a teal open-water data color, with a flat layered horizon illustration (moon, ship, dusk-to-dawn sky) carried as a recurring signature rather than excluded as ornament. Cards sit on a cool, pale surface with generous radius and a soft navy-tinted shadow, never flat-bordered boxes.
 
-The Staff Portal is desktop/tablet first, directly evidenced by the reference: a sticky full-height sidebar, dense multi-column stat and session grids, and compact tabular rows. The Passenger Portal is phone first, per existing product requirements; no phone-first screen exists in the reference, so its navigation shell (top bar or bottom navigation in place of the sidebar) and card compositions are new work in this same token language, not transcription. Shared identity does not require identical navigation, composition, or density between the two portals.
+The Staff Portal is desktop/tablet first, directly evidenced by the reference: a sticky full-height sidebar, dense multi-column stat and session grids, and compact tabular rows. The Passenger Portal is phone first, per existing product requirements. The reference has no phone screen, so the passenger shell is new work in the same token language. Since F-09 and R-02 to R-07 it has shipped as a navy top band with a two-way "My plans / What's on" switch, sub-tabs, and single-column cards, with the ticket stub as its signature. Shared identity does not require identical navigation, composition, or density between the two portals.
+
+Revised on 12 November 2026 to record the shipped passenger shell, the staff drawer, motion, and the components added after UI-01. The Self-Explaining Rule (Components) was approved by the developer on the same date.
 
 This replaces every prior visual decision, including the ones it reverses directly: the reference uses illustrated nautical ornament and 22px card radii, both of which the previous system explicitly prohibited. Nothing from "Clear Wayfinding" — palette, type pairing, radius scale, elevation stance, or the staff title-case convention — carries forward.
 
 English remains the initial interface language; layouts must still accommodate future translation. Outfit and Plus Jakarta Sans must be bundled locally: the reference loads them from `fonts.googleapis.com`, which conflicts with the ship-local, no-external-CDN constraint ([TDD_v0.17.md §1.3](docs/TDD_v0.17.md)) the previous system already had to satisfy. Treat this as an implementation task, not a visual decision.
 
-Motion is not evidenced in the static reference; duration and easing remain **[to be resolved during implementation]**, with reduced-motion support preserved as a baseline requirement regardless of visual world.
+Motion is not evidenced in the static reference. The Staff Portal sets it as follows. All motion uses one ease-out curve (`cubic-bezier(.16, 1, .3, 1)`). Hover and border changes take 150ms. A dialog opens with a short rise and fade, and a disclosure chevron turns, in 200ms. The narrow-screen drawer slides in 280ms. With reduced motion, every transition takes 0s. The Passenger Portal has no motion yet. New passenger motion uses the same curve and durations.
 
 **Key Characteristics:**
 
@@ -180,6 +207,7 @@ A cool neutral base (navy chrome, pale mist surfaces) carries one committed teal
 - **Field Edge** (`#7C93A6`): text-field, select, and textarea borders. 3.19:1 against Deck White, meeting the 3:1 non-text contrast need for a field whose border is its only boundary. Place fields on Deck White, not Sea Mist (2.92:1). Added on 5 November 2026 (UI-01); the reference has no text fields.
 - **Nav Mist** (`#CFE3F3`): default (inactive) sidebar nav-item text on Bridge Navy. 11.0:1.
 - **Nav Muted** (`#9DBBD3`): sidebar wordmark subtitle and sign-out text. 7.3:1.
+- **Hover Mist** (`#F2F8FB`): hover fill of rows and secondary controls, the selected radio card, and quiet note boxes.
 
 ### Accent
 
@@ -192,7 +220,7 @@ Each status is a background tint + a darker text color from the same family, alw
 
 - **Logged** (done/completed): `#3B5B78` bg, white text, with a ✓ glyph. 7.11:1.
 - **Live** (in progress): **Amber Tint** `#FFE8C2` bg, **Ember** `#7A4300` text. 6.68:1.
-- **Scheduled** (upcoming): Deck White bg, Signal Teal inset outline, Deep Channel-family (`#0B4A78`) text. 9.27:1.
+- **Scheduled** (upcoming): Deck White bg, Signal Teal inset outline, **Sched Ink** (`#0B4A78`) text. 9.27:1.
 - **Active** (good standing, e.g. an account or role state): **Sea Glass Tint** `#D8F0EE` bg, **Sea Glass** `#0B5A62` text.
 - **Expired**: **Faded Tint** `#E8EEF3` bg, **Faded** `#33506A` text.
 - **Withdrawn/inactive**: Deck White bg, **Faint Tide** `#9DB2C3` outline, Channel Slate text, optionally struck through.
@@ -239,9 +267,15 @@ A 4px-based spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px. The reference'
 
 **Staff Portal** (desktop/tablet-first, directly evidenced): a 248px fixed sidebar, sticky and independently scrollable at ≥901px, that disappears entirely at ≤900px. Main content padding 28/36/40px. Multi-column grids (stat tiles, session cards) run 4-up on wide screens and collapse to 2-up at ≤900px rather than stacking to single column. Dense tabular rows drop a secondary column at narrow widths instead of becoming cards — labels and relationships stay visible, nothing collapses into an unlabeled stack.
 
-**Below 900px, the sidebar's disappearance needs a replacement nav** (drawer or equivalent) that the reference does not show; this is implementation work within the token language, not a transcribed pattern.
+**At 900px and below, a drawer replaces the sidebar.** A Menu button in the top bar opens it. The drawer is the same navy sidebar, sliding in from the left over a navy scrim, with a Close button at its top. At 640px and below, table rows become stacked cards.
 
-**Passenger Portal** (phone-first, per product requirements, not evidenced in the reference): inherits the same tokens — colors, type, radius, elevation, pill/chip/meter language — but needs its own navigation shell (top bar or bottom tab bar in place of a sidebar) and single-column, generously spaced card compositions suited to a hand-held, discovery-oriented context. Treat this as new composition in an established world, not an extension of the staff layout.
+**Passenger Portal** (phone first, not evidenced in the reference): it uses the same tokens, with its own shell.
+
+- **Phone:** one column with 16px side gutters and 14px between cards. The navy band and the sub-tabs span the full width. The sub-tabs stay at the top of the screen as the page scrolls.
+- **From 901px:** the signed-in pages stay one column, 720px wide and centred. The band keeps the switch at 380px, centred. Bottom sheets become centred 480px dialogs.
+- **Sign-in:** from 901px it uses the staff portal's split frame, with the navy brand panel and horizon art on the left.
+
+Treat the passenger shell as new composition in an established world. Do not extend the staff layout to the phone.
 
 All controls: 44px minimum height. Both portals reflow on narrow screens, support text zoom, and keep a clear reading/focus order; forms stay usable with the on-screen keyboard open.
 
@@ -289,7 +323,7 @@ Full-pill radius, 4px/10px padding, 12px/700 text. Background + text color pair 
 
 ### Meter / Progress Bar
 
-10px-tall full-pill track in Hairline Mist, filled with Open Water (or Logged Navy for a completed/past state). Always paired with a text value nearby — never the only indicator of a quantity.
+10px-tall full-pill track in Hairline Mist, filled with Open Water. The fill turns Logged Navy for a completed or past state, and for a full session. Always paired with a text value nearby — never the only indicator of a quantity.
 
 ### Cards / Containers
 
@@ -302,6 +336,76 @@ Full-pill radius, 4px/10px padding, 12px/700 text. Background + text color pair 
 ### Feed / List Rows
 
 Flush rows inside a card, hairline top border between items (none on the last), 12px radius hover highlight, trailing chevron (›) as the universal "view detail" affordance. Two-line content (title + meta) left-aligned, timestamp and chevron right-aligned.
+
+### Navigation (top band, Passenger Portal)
+
+A navy band holds the wordmark and the avatar, which opens the voyage page. When the avatar's page is open, a Running Light ring marks it. Under them, a full-width two-way switch selects "My plans" or "What's on". The selected half fills with Running Light and Bridge Navy text, like the active staff nav item. Under the band, text sub-tabs mark the current tab with a 3px Deep Channel underline. Today the sub-tabs are Itinerary and Managed under My plans, and Dining under What's on. Later tasks add Saved, Activities, and the messages bell (N-01) in the same pattern.
+
+### Breadcrumbs (Staff Portal)
+
+A detail page starts with a breadcrumb trail in Label size. Links are Deep Channel and 600 weight, separated by a Faint Tide "›". The current page is Bridge Navy and is not a link.
+
+### Date Selection
+
+- **Passenger day picker:** three equal day buttons (today and the next two days). The selected day fills with Bridge Navy and white text.
+- **Staff date tabs:** a segmented control on a Sea Mist track at the top of a card. The selected tab is a raised white segment. Past dates use a lighter weight. The strip scrolls sideways when the voyage has more dates than fit, and fades at the cut edge.
+
+### Session Rows and Tables
+
+- **Staff session table:** the status chip comes first, then the session name in 700 weight with its time below in Channel Slate. Links to related pages (for example Reservations) sit under the time in Label size. An ended row fades to 72% opacity, except its status chip.
+- **Passenger session row:** the meal in Outfit, the time below it, and one action on the right (Reserve, My reservation, or a status pill). Lines with a small icon give admission, the booking close, and who has seats. A meter with "N seats left" closes the row.
+
+### Ticket Stub (signature, Passenger Portal)
+
+An itinerary item is a ticket stub. The left part shows the start time in Outfit Deep Channel, with the end time below it. A dashed Tideline perforation, with half-circle notches cut at its top and bottom, separates it from the title and details. A past stub loses its shadow and sits on Hover Mist.
+
+### Sheets and Dialogs
+
+- **Passenger:** on a phone, a task opens as a bottom sheet. It has a 22px top radius, a grip bar, and the Floating shadow over a navy scrim at 50%. A confirmation opens as a centred dialog with 22px corners. From 901px, sheets become centred dialogs.
+- **Staff:** a dialog is centred, with a Floating shadow and a navy backdrop at 50%. It has one primary or danger action, and a secondary Cancel.
+- **Result:** a completed task shows a round Sea Glass check mark, a short title, and the key facts. It does not show an extra success banner.
+
+### Empty, Loading, and Result States
+
+- **Empty:** a card names what is missing in a short heading. It offers the next action when one exists.
+- **Loading:** a skeleton of rounded Hairline Mist bars in the shape of the content, with a hidden "Loading…" status for screen readers.
+- **Notice and error:** a notice uses Hover Mist with a Tideline border. An error uses Distress Tint with a Distress Red border (see The Errors Speak Rule).
+
+### Hints and Helper Text
+
+Approved by the developer on 12 November 2026.
+
+**The Self-Explaining Rule.** Labels, state, structure, and feedback carry the explanation. Add a hint only when the screen cannot show the information in another way.
+
+Before you add a hint, try these in order:
+
+1. **Label.** A control names its action. A disabled control names its condition, for example "Release from 18:15".
+2. **State.** Use a disabled control, a chip, an empty cell, or a muted row.
+3. **Structure.** Use headings, grouping, or a preview of the real content.
+4. **Feedback.** After the action, a confirmation or an error names the result and the next step.
+
+Explain a business rule at the point where it applies, for example in a refusal or on a disabled action. Do not explain it in advance at the top of a page.
+
+A hint is permitted when it states one of these:
+
+- A consequence that the screen cannot show: who else is affected, what is recorded, or what cannot be undone.
+- A constraint that the user must know before acting, for example accepted file types or a size limit.
+- Why a control that users expect is not there, for example a missing permission.
+
+A hint must not:
+
+- Repeat a label, a heading, or another hint.
+- Explain how to use a visible control, for example "Drag to reorder".
+- Describe what the screen already shows.
+- Carry notes for reviewers, phases, or other tasks. These go in mock captions, contracts, or reports.
+
+Empty states, errors, confirmations, and dialog text that states a consequence are not hints. Keep them complete.
+
+Every state that a user relies on must also exist as text, in the visible label or in the accessible name or description. A required field uses `required`. A constraint links to its field with `aria-describedby`. When the reason for a disabled action matters, put the reason in the label, or use `aria-disabled` so that the control can still take focus.
+
+A tooltip does not make a control self-explaining, because touch and keyboard users cannot rely on it. An icon without text is not self-explaining. When a clear label and a short label compete, use the clear label, because translated labels become longer.
+
+Passenger screens serve occasional phone users who can read English as a second language. The bar for "the screen makes this clear" is higher there than on staff screens.
 
 ### Floating Calendar / Overlay
 
@@ -316,7 +420,9 @@ Flush rows inside a card, hairline top border between items (none on the last), 
 - **Do** pair every status pill's color with a text label.
 - **Do** bundle Outfit and Plus Jakarta Sans locally; no external font service.
 - **Do** use a colored ring, not added shadow, for live/attention states.
-- **Do** design the Passenger Portal's navigation and composition fresh in this token language — same colors, type, radius, elevation, component vocabulary — rather than shrinking the Staff Portal sidebar layout.
+- **Do** keep the Passenger Portal on its own shell (navy band, My plans / What's on switch, sub-tabs, ticket stubs) in this token language, rather than shrinking the Staff Portal sidebar layout.
+- **Do** let labels, state, structure, and feedback explain the screen. Add a hint only when The Self-Explaining Rule permits it.
+- **Do** explain a business rule where it applies, for example on a disabled action ("Release from 18:15") or in a refusal.
 
 ### Don't:
 
@@ -326,4 +432,6 @@ Flush rows inside a card, hairline top border between items (none on the last), 
 - **Don't** rely on the Open Water meter fill's color alone for meaning (2.79:1 against its track) — always pair it with a text value.
 - **Don't** apply the old staff title-case heading convention; both portals use sentence case, matching the reference throughout, including its own staff-portal nav and headings.
 - **Don't** promote this dashboard's specific 4-column grid, hero-banner composition, or sidebar nav inventory into a system-wide template — those are this screen's content and composition, not reusable rules. The palette, type, radius, elevation, and component language are what generalize.
+- **Don't** add a hint that repeats a label or heading, describes what the screen shows, or explains how to use a visible control.
+- **Don't** move a hint into a tooltip or replace a label with an icon and call the control self-explaining.
 - **Don't** treat this document as evidence of implemented components, tested accessibility, or completed Phase 1 workflows — it records an approved visual direction, not a build.
