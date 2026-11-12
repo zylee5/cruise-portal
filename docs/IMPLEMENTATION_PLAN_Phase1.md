@@ -319,7 +319,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Dependencies:** R-07.3.
 - **References:** R-07 Decisions 4 and 6.
 
-
+## M3. REMAINING DINING FUNCTIONS
 
 ### D-01 — Publish structured dining menus
 
