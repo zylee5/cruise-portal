@@ -98,6 +98,14 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Acceptance checks:** Remove only the push trigger. Keep all three job definitions, PR checks, manual dispatch, and merge protections.
 - **References:** [CI workflow](../.github/workflows/ci.yml), [merge policy](../AGENTS.md#task-branches-and-automatic-merging).
 
+### F-03.3 — Skip full verification for documentation-only pull requests
+
+- [x] **Task complete** — Developer approved on 12 November 2026. See [review record](reviews/F-03.3.md).
+- **Scope:** Developer requested this change on 12 November 2026.
+- **Result:** A pull request that changes only documentation skips the full verification step. The "Build and verify" check still runs and reports success, so it can be a required check.
+- **Acceptance checks:** A change is documentation-only when every changed file is under `docs/` or `.impeccable/`, or ends in `.md`. Any other changed file runs full verification. Manual dispatch always runs full verification. Code quality and Security run on every pull request.
+- **References:** [CI workflow](../.github/workflows/ci.yml), F-03.2.
+
 ### F-04 — Establish fictional ship, voyage, and passenger data
 
 - [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-04.md).

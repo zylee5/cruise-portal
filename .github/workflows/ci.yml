@@ -39,8 +39,22 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          # A pull request checks out its merge commit. Its first parent is the base.
+          fetch-depth: 2
           persist-credentials: false
+      - name: Detect documentation-only change
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          docs_only=false
+          if [[ "$EVENT" == pull_request ]]; then docs_only=$(bash tests/ci/docs-only.sh HEAD^1 HEAD); fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          if [[ "$docs_only" == true ]]; then
+            echo 'Documentation-only change. Full verification skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Run checks
+        if: steps.scope.outputs.docs_only != 'true'
         run: bash tests/ci/verify.sh
       - name: Save reports
         if: always()
@@ -51,7 +65,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Remove disposable containers
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         run: |
           docker compose --env-file tests/local/test.env -p cruise-portal-ci -f compose.yaml -f tests/local/compose.verify.yaml --profile test down --volumes --remove-orphans
           docker compose -p cruise-portal-ci-proxy -f tests/local/compose.proxy.yaml down --volumes --remove-orphans
