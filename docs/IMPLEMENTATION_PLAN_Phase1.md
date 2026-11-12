@@ -98,6 +98,14 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 - **Acceptance checks:** Remove only the push trigger. Keep all three job definitions, PR checks, manual dispatch, and merge protections.
 - **References:** [CI workflow](../.github/workflows/ci.yml), [merge policy](../AGENTS.md#task-branches-and-automatic-merging).
 
+### F-03.3 — Skip full verification for documentation-only pull requests
+
+- [x] **Task complete** — Developer approved on 12 November 2026. See [review record](reviews/F-03.3.md).
+- **Scope:** Developer requested this change on 12 November 2026.
+- **Result:** A pull request that changes only documentation skips the full verification step. The "Build and verify" check still runs and reports success, so it can be a required check.
+- **Acceptance checks:** A change is documentation-only when every changed file is under `docs/` or `.impeccable/`, or ends in `.md`. Any other changed file runs full verification. Manual dispatch always runs full verification. Code quality and Security run on every pull request.
+- **References:** [CI workflow](../.github/workflows/ci.yml), F-03.2.
+
 ### F-04 — Establish fictional ship, voyage, and passenger data
 
 - [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-04.md).
@@ -318,6 +326,15 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Developer decision, 11 November 2026:** The developer reported the issues, approved the changes in chat, and combined the two tasks into one pull request.
 - **Dependencies:** R-07.3.
 - **References:** R-07 Decisions 4 and 6.
+
+### R-07.6 — Update the staff reservations browser test after R-07.4
+
+- [x] **Task complete** — Developer approved on 12 November 2026. See [review record](reviews/F-03.3.md).
+- **Result:** The R-07 browser test checks the capacity line of the R-07.4 reservations card, not the removed "Reserved places" label. Full verification passes again.
+- **Acceptance checks:** Only the test assertion changes. The page and its behavior do not change.
+- **Developer decision, 12 November 2026:** The developer asked to put this fix in the F-03.3 pull request, so that CI runs one time.
+- **Dependencies:** R-07.4-R-07.5.
+- **References:** [review record](reviews/F-03.3.md).
 
 ## M3. REMAINING DINING FUNCTIONS
 

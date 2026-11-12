@@ -230,7 +230,8 @@ test('R-07: a staff member with reservation access opens the read-only reservati
   await link.click();
   await expect(page.getByRole('heading', { level: 1, name: /^Dinner, /u })).toBeVisible();
   await expect(page.getByText('Read only. Passengers change their own reservations.', { exact: false })).toBeVisible();
-  await expect(page.getByText('Reserved places')).toBeVisible();
+  // R-07.4: one card shows the capacity line and the reservations.
+  await expect(page.getByRole('region', { name: 'Reservations' })).toContainText(/\d+ reserved · \d+ of \d+ seats left/u);
   await expect(page.getByRole('button', { name: /Remove|Cancel|Delete/u })).toHaveCount(0);
   expect(await noHorizontalScroll(page)).toBeTruthy();
 });
