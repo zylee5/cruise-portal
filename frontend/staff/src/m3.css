@@ -288,7 +288,8 @@ h2:has(+ .file-card), h3:has(+ .file-card) { margin-bottom: 12px; }
 .style-line b { color: var(--bridge-navy); }
 .style-line .ico { width: 16px; height: 16px; color: var(--deep-channel); }
 
-table.plan { width: 100%; border-collapse: separate; border-spacing: 0; }
+table.plan { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.plan thead th:first-child { width: 190px; }
 .plan th, .plan td { padding: 10px; text-align: left; vertical-align: top; border-top: 1px solid var(--hairline-mist); }
 .plan thead th { border-top: 0; font-size: .8125rem; font-weight: 600; color: var(--channel-slate); padding: 0 10px 8px; }
 .plan tbody th { width: 170px; padding-left: 20px; }
@@ -570,3 +571,7 @@ button[aria-disabled="true"] { opacity: .4; cursor: default; }
 .list-tools .search .ico { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--channel-slate); pointer-events: none; }
 .list-tools .search input { padding-left: 42px; }
 .list-tools .search input::-webkit-search-cancel-button { cursor: pointer; }
+
+/* The scanner is a real form (Enter submits a scan). Keep the field and the button on one 48px line, as in the mock. */
+.scan-row { align-items: stretch; margin: 0; }
+.scan-row input, .scan-row button, form.scan-row > button:not(.compact) { box-sizing: border-box; height: 48px; min-height: 48px; margin: 0; }

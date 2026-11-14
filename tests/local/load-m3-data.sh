@@ -13,9 +13,9 @@ umask 077
 mkdir -p .local
 # The existing staff loader supplies the database connection and protected identity keys.
 # Only the Java tool writes credentials. Container output never contains generated values.
-docker compose "${env_options[@]}" --project-directory "$PWD" -f "$PWD/compose.yaml" \
+docker compose ${env_options[@]+"${env_options[@]}"} --project-directory "$PWD" -f "$PWD/compose.yaml" \
   -p "${COMPOSE_PROJECT_NAME:-cruise-portal}" build staff-loader >/dev/null 2>&1
-docker compose "${env_options[@]}" --project-directory "$PWD" -f "$PWD/compose.yaml" \
+docker compose ${env_options[@]+"${env_options[@]}"} --project-directory "$PWD" -f "$PWD/compose.yaml" \
   -p "${COMPOSE_PROJECT_NAME:-cruise-portal}" run --rm --no-deps -T \
   -e PASSENGER_PIN_LOOKUP_KEY_FILE=/run/secrets/passenger-pin-lookup.key \
   -v "$PWD/.local:/m3" staff-loader sh -ec \
