@@ -35,6 +35,8 @@ final class PassengerApiDescription {
                 case ITINERARY -> object(Map.of("today", Map.of("type", "string", "format", "date"),
                         "viewer", object(Map.of("passengerId", UUID_SCHEMA, "adult", BOOLEAN)), "items", array(planItem(true))));
                 case MANAGED_RESERVATIONS -> object(Map.of("items", array(planItem(false))));
+                case DINING_MENU -> object(Map.of("session", object(Map.of("id", UUID_SCHEMA, "restaurantName", STRING,
+                        "sessionDate", STRING, "mealPeriod", STRING, "localStart", STRING, "localEnd", STRING)), "menu", nullable(menu())));
                 case DINING_SESSIONS -> diningWindow();
                 case DINING_GROUP -> object(Map.of("items", array(object(Map.of("passengerId", UUID_SCHEMA,
                         "givenName", STRING, "surname", STRING, "minor", BOOLEAN, "onboard", BOOLEAN, "viewer", BOOLEAN)))));
@@ -42,6 +44,11 @@ final class PassengerApiDescription {
                 case DINING_ADD, DINING_REMOVE, DINING_CANCEL -> object(Map.of("reservation", nullable(reservation())));
                 default -> null;
             };
+            if (route == PassengerApi.Route.DINING_FILE) {
+                success.put("content", Map.of("application/pdf", Map.of("schema", Map.of("type", "string", "format", "binary")),
+                        "image/png", Map.of("schema", Map.of("type", "string", "format", "binary")),
+                        "image/jpeg", Map.of("schema", Map.of("type", "string", "format", "binary"))));
+            }
             if (body != null) {
                 success.put("content", json(body));
             }
@@ -59,6 +66,10 @@ final class PassengerApiDescription {
             }
             operation.put("responses", responses);
             var parameters = new ArrayList<Map<String, Object>>();
+            if (route == PassengerApi.Route.DINING_MENU || route == PassengerApi.Route.DINING_FILE) {
+                parameters.add(Map.of("name", route == PassengerApi.Route.DINING_MENU ? "sessionId" : "fileId",
+                        "in", "path", "required", true, "schema", UUID_SCHEMA));
+            }
             if (route.method.equals("POST")) {
                 parameters.add(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true, "schema", STRING));
             }
@@ -99,6 +110,7 @@ final class PassengerApiDescription {
                                 "pin", Map.of("type", "string", "format", "password", "pattern", "^[0-9]{6}$"))))));
             }
             if (route == PassengerApi.Route.SESSION || route == PassengerApi.Route.LOGOUT || route == PassengerApi.Route.VOYAGE
+                    || route == PassengerApi.Route.DINING_MENU || route == PassengerApi.Route.DINING_FILE
                     || route == PassengerApi.Route.DINING_SESSIONS || route == PassengerApi.Route.DINING_RESERVE
                     || route == PassengerApi.Route.DINING_RESERVATION || route == PassengerApi.Route.DINING_GROUP
                     || route == PassengerApi.Route.DINING_TRANSFER || route == PassengerApi.Route.ITINERARY
@@ -113,6 +125,14 @@ final class PassengerApiDescription {
         return Map.of("openapi", "3.1.0", "info", Map.of("title", "Cruise Portal Passenger API", "version", "v1"),
                 "paths", paths, "components", Map.of("securitySchemes", Map.of("passengerSession",
                         Map.of("type", "apiKey", "in", "cookie", "name", "PASSENGER_SESSION"))));
+    }
+
+    private static Map<String, Object> menu() {
+        var section = object(Map.of("name", STRING, "dishes", array(object(Map.of("name", STRING, "description", nullable(STRING))))));
+        return object(Map.of("name", nullable(STRING), "notes", array(STRING), "format", Map.of("enum", List.of("DISHES", "FILE")),
+                "sections", array(section), "everyDay", array(section), "file", nullable(object(Map.of("id", UUID_SCHEMA,
+                        "detectedType", Map.of("enum", List.of("PDF", "PNG", "JPEG")), "sizeBytes", Map.of("type", "integer"),
+                        "pages", Map.of("type", List.of("integer", "null")))))));
     }
 
     private static Map<String, Object> voyageSummary() {
@@ -177,7 +197,9 @@ final class PassengerApiDescription {
         for (String field : List.of("mealPeriod", "localStart", "localEnd", "restaurantName")) {
             fields.put(field, STRING);
         }
-        fields.put("attendees", array(person));
+        var attendee = new LinkedHashMap<String, Object>(Map.of("passengerId", UUID_SCHEMA, "givenName", STRING, "surname", STRING, "minor", BOOLEAN));
+        releasedFields(attendee);
+        fields.put("attendees", array(object(attendee)));
         if (itinerary) {
             for (String field : List.of("startsAt", "endsAt")) {
                 fields.put(field, Map.of("type", "string", "format", "date-time"));
@@ -196,6 +218,7 @@ final class PassengerApiDescription {
         var attendee = new LinkedHashMap<>(person);
         attendee.put("minor", BOOLEAN);
         attendee.put("canManage", BOOLEAN);
+        releasedFields(attendee);
         var fields = new LinkedHashMap<String, Object>();
         fields.put("id", UUID_SCHEMA);
         fields.put("status", Map.of("type", "string", "enum", List.of("ACTIVE", "CANCELLED")));
@@ -210,6 +233,11 @@ final class PassengerApiDescription {
         var required = List.copyOf(fields.keySet());
         fields.put("leavePreview", object(Map.of("successor", nullable(object(person)), "cancels", BOOLEAN, "losing", array(object(person)))));
         return Map.of("type", "object", "required", required, "properties", fields);
+    }
+
+    private static void releasedFields(Map<String, Object> attendee) {
+        attendee.put("status", Map.of("type", "string", "enum", List.of("ACTIVE", "RELEASED")));
+        attendee.put("releasedAt", Map.of("type", List.of("string", "null"), "pattern", "^[0-9]{2}:[0-9]{2}$"));
     }
 
     private static boolean changesReservation(PassengerApi.Route route) {

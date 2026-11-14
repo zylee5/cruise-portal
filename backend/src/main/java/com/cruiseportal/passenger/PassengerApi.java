@@ -41,6 +41,8 @@ class PassengerApi extends OncePerRequestFilter {
         ITINERARY("GET", "/me/itinerary", "Read the passenger itinerary for all voyage dates", "200"),
         MANAGED_RESERVATIONS("GET", "/me/managed-reservations", "Read active dining reservations managed by the passenger", "200"),
         DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200"),
+        DINING_MENU("GET", "/dining/sessions/{sessionId}/menu", "Read the session menu in the passenger window", "200"),
+        DINING_FILE("GET", "/dining/menu-files/{fileId}", "Read an authorized private menu file", "200"),
         DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200"),
         DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201"),
         DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200"),
@@ -65,7 +67,7 @@ class PassengerApi extends OncePerRequestFilter {
         static Route find(HttpServletRequest request) {
             for (Route route : values()) {
                 boolean matches = request.getRequestURI().matches(PREFIX + route.path.replace("{reservationId}", "[^/]+")
-                        .replace("{passengerId}", "[^/]+"));
+                        .replace("{passengerId}", "[^/]+").replace("{sessionId}", "[^/]+").replace("{fileId}", "[^/]+"));
                 if (route.method.equals(request.getMethod()) && matches) {
                     return route;
                 }
@@ -213,7 +215,7 @@ class PassengerApi extends OncePerRequestFilter {
                 yield new Result(200, state.passenger.summary(), null);
             }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER,
+            case DINING_MENU, DINING_FILE, DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER,
                     DINING_ADD, DINING_REMOVE, DINING_CANCEL, ITINERARY, MANAGED_RESERVATIONS -> moduleRoute(state);
         };
     }
@@ -308,7 +310,10 @@ class PassengerApi extends OncePerRequestFilter {
         if (result.retryAfter() != null) {
             response.setHeader("Retry-After", result.retryAfter().toString());
         }
-        if (result.body() != null) {
+        if (result.body() instanceof PassengerRouteHandler.FileBody file) {
+            file.headers().forEach(response::setHeader);
+            response.getOutputStream().write(file.bytes());
+        } else if (result.body() != null) {
             response.setContentType("application/json");
             mapper.writeValue(response.getOutputStream(), result.body());
         }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiningPage } from './Dining';
 import { PlansPage } from './Plans';
 import { ReservationPage } from './Reservation';
+import { SessionMenuPage } from './SessionMenu';
 import { Deadlines, ReservationActions, RowAction } from './ReservationActions';
 import { HorizonArt } from './HorizonArt';
 import { Icon } from './icons';
@@ -10,13 +11,15 @@ import type { VoyageSummary } from './passengerApi';
 import { initials, utcOffset, voyageDate } from './voyageFormat';
 
 type View = 'checking' | 'signed-out' | 'signed-in';
-type Route = 'dining' | 'voyage' | 'reservation' | 'plans' | 'managed';
+type Route = 'dining' | 'voyage' | 'reservation' | 'plans' | 'managed' | 'menu';
 
 /** The signed-in page comes from the URL hash, so the browser Back button works. */
 const routeOf = (hash: string): Route => hash === '#/voyage' ? 'voyage' : hash.startsWith('#/reservations/') ? 'reservation'
+  : /^#\/dining\/sessions\/[^/]+\/menu$/u.test(hash) ? 'menu'
   : hash === '#/plans/managed' ? 'managed' : hash === '#/plans' ? 'plans' : 'dining';
 const listHash: Partial<Record<Route, string>> = { dining: '#/dining', plans: '#/plans', managed: '#/plans/managed' };
 const reservationId = () => decodeURIComponent(window.location.hash.slice('#/reservations/'.length));
+const menuSessionId = () => decodeURIComponent(window.location.hash.split('/')[3] ?? '');
 type Focus = 'sign-in' | 'summary' | 'feedback' | 'errors' | null;
 
 const signInFailed = 'Sign-in failed. Check your booking reference and PIN.';
@@ -231,7 +234,9 @@ export function App() {
         <button type="button" className="secondary" disabled={pending} onClick={() => void signOut()}>
           {pending ? 'Signing out…' : 'Sign out'}</button>
         {message && status}
-      </main> : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
+      </main> : route === 'menu' ? <SessionMenuPage key={menuSessionId()} sessionId={menuSessionId()} heading={summaryHeading}
+        onSignedOut={signedOut} backHref="#/dining" />
+        : route === 'reservation' ? <ReservationPage key={reservationId()} id={reservationId()} heading={summaryHeading}
         onSignedOut={signedOut} backHref={lastList} deadlines={reservation => <Deadlines reservation={reservation} />}
         rowAction={(reservation, person, update) => <RowAction reservation={reservation} person={person} update={update} onGone={leaveReservation} />}
         actions={(reservation, update) => <ReservationActions reservation={reservation} update={update} onGone={leaveReservation} />} />

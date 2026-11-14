@@ -45,6 +45,27 @@ final class StaffApiRoutes {
             new Route("PUT", "/dining/sessions/{sessionId}", "Change a dining session", Activity.RENEWS),
             new Route("GET", "/dining/sessions/{sessionId}/reservations", "Read active reservations with dining.reservations.access at the restaurant", Activity.RENEWS),
             new Route("POST", "/dining/sessions/{sessionId}/delete", "Delete a dining session", Activity.RENEWS),
+            new Route("GET", "/dining/restaurants/{restaurantId}/menus", "GET dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/menus", "POST dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/menus/{menuId}", "GET dining menu resource", Activity.RENEWS),
+            new Route("PUT", "/dining/menus/{menuId}", "PUT dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/menus/{menuId}/delete", "POST dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/menus/{menuId}/file", "POST dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/menu-files/{fileId}", "GET dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/menu-files/{fileId}/cancel", "POST dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/restaurants/{restaurantId}/permanent-menu", "GET dining menu resource", Activity.RENEWS),
+            new Route("PUT", "/dining/restaurants/{restaurantId}/permanent-menu", "PUT dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/restaurants/{restaurantId}/menu-plan", "GET dining menu resource", Activity.RENEWS),
+            new Route("PUT", "/dining/restaurants/{restaurantId}/menu-plan/cells", "PUT dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/menu-plan/cells/remove", "POST dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/menu-plan/rotation-preview", "POST dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/menu-plan/rotation", "POST dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/sessions/{sessionId}/menu", "GET dining menu resource", Activity.RENEWS),
+            new Route("PUT", "/dining/sessions/{sessionId}/menu", "PUT dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/sessions/{sessionId}/entry", "Read dining entry and history", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/scan", "Scan a cruise card", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/admit", "Confirm dining admission", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/release", "Release one attendee place", Activity.RENEWS),
             new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
             new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),
             new Route("GET", "/openapi", "Read the staff API description", Activity.NONE));
@@ -57,7 +78,7 @@ final class StaffApiRoutes {
         return ROUTES.stream().filter(route -> route.method().equals(method)
                 && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")
                         .replace("{roleId}", UUID_PATTERN).replace("{venueId}", UUID_PATTERN)
-                        .replace("{restaurantId}", UUID_PATTERN).replace("{sessionId}", UUID_PATTERN)
+                        .replace("{menuId}", UUID_PATTERN).replace("{fileId}", UUID_PATTERN).replace("{restaurantId}", UUID_PATTERN).replace("{sessionId}", UUID_PATTERN)
                         .replace("{venueType}", "\\E[A-Za-z0-9_-]+\\Q")))
                 .findFirst().orElse(null);
     }
@@ -71,13 +92,18 @@ final class StaffApiRoutes {
             operation.put("summary", route.summary());
             String success = switch (route.method() + " " + route.path()) {
                 case "POST /auth/logout", "POST /auth/password", "POST /roles/{roleId}/delete",
-                        "POST /dining/sessions/{sessionId}/delete" -> "204";
+                        "POST /dining/sessions/{sessionId}/delete", "POST /dining/menus/{menuId}/delete" -> "204";
                 case "POST /accounts", "POST /roles", "POST /dining/restaurants",
-                        "POST /dining/restaurants/{restaurantId}/sessions" -> "201";
+                        "POST /dining/restaurants/{restaurantId}/sessions", "POST /dining/restaurants/{restaurantId}/menus" -> "201";
+                case "POST /dining/menus/{menuId}/file" -> "202";
                 default -> "200";
             };
-            operation.put("responses", Map.of(success, Map.of("description", "Success"),
-                    "default", Map.of("description", "JSON error: code, message, requestId")));
+            operation.put("responses", Map.of(success, route.path().equals("/dining/menu-files/{fileId}")
+                    ? Map.of("description", "Private menu file with safe response headers", "content", Map.of(
+                            "application/pdf", Map.of("schema", Map.of("type", "string", "format", "binary")),
+                            "image/png", Map.of("schema", Map.of("type", "string", "format", "binary")),
+                            "image/jpeg", Map.of("schema", Map.of("type", "string", "format", "binary"))))
+                    : Map.of("description", "Success"), "default", Map.of("description", "JSON error: code, message, requestId")));
             var parameters = new java.util.ArrayList<Map<String, Object>>();
             Map.of("staffId", Map.of("type", "string"), "roleId", UUID_SCHEMA, "venueId", UUID_SCHEMA,
                     "venueType", VENUE_TYPE_SCHEMA, "restaurantId", UUID_SCHEMA, "sessionId", UUID_SCHEMA).forEach((name, schema) -> {
@@ -85,6 +111,15 @@ final class StaffApiRoutes {
                     parameters.add(Map.of("name", name, "in", "path", "required", true, "schema", schema));
                 }
             });
+            for (String name : List.of("menuId", "fileId")) {
+                if (route.path().contains("{" + name + "}")) {
+                    parameters.add(Map.of("name", name, "in", "path", "required", true, "schema", UUID_SCHEMA));
+                }
+            }
+            if (route.method().equals("GET") && isMenuRoute(route) && (route.path().endsWith("/menus")
+                    || route.path().endsWith("/{menuId}") || route.path().endsWith("/menu-plan"))) {
+                parameters.add(Map.of("name", "voyageId", "in", "query", "required", route.path().endsWith("/menu-plan"), "schema", UUID_SCHEMA));
+            }
             if (route.method().equals("POST") || route.method().equals("PUT")) {
                 parameters.add(Map.of("name", "X-CSRF-TOKEN", "in", "header", "required", true,
                         "schema", Map.of("type", "string")));
@@ -92,6 +127,11 @@ final class StaffApiRoutes {
                     operation.put("requestBody", Map.of("required", true, "content", Map.of("application/json",
                             Map.of("schema", requestSchema(route)))));
                 }
+            }
+            if (route.path().equals("/dining/menus/{menuId}/file")) {
+                operation.put("requestBody", Map.of("required", true, "content", Map.of("multipart/form-data", Map.of("schema",
+                        Map.of("type", "object", "required", List.of("file", "mutationId"), "properties", Map.of(
+                                "file", Map.of("type", "string", "format", "binary"), "mutationId", UUID_SCHEMA))))));
             }
             if (route.path().equals("/auth/login")) {
                 operation.put("requestBody", Map.of("required", true, "content", Map.of("application/json", Map.of("schema",
@@ -216,6 +256,21 @@ final class StaffApiRoutes {
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
     }
     private static Map<String, Object> diningRequestSchema(Route route) {
+        if (route.path().contains("/entry/")) {
+            if (route.path().endsWith("/scan")) {
+                return Map.of("type", "object", "required", List.of("credential"), "properties",
+                        Map.of("credential", Map.of("type", "string", "format", "password")));
+            }
+            if (route.path().endsWith("/admit")) {
+                return Map.of("type", "object", "required", List.of("scanId"), "properties", Map.of("scanId", UUID_SCHEMA,
+                        "reason", Map.of("type", List.of("string", "null"), "maxLength", 200)));
+            }
+            return Map.of("type", "object", "required", List.of("mutationId", "attendeeId"), "properties",
+                    Map.of("mutationId", UUID_SCHEMA, "attendeeId", UUID_SCHEMA));
+        }
+        if (isMenuRoute(route)) {
+            return StaffMenuSchemas.request(route);
+        }
         var properties = new LinkedHashMap<String, Object>();
         if (isDiningBatch(route)) {
             if (route.path().endsWith("/batch")) {
@@ -247,6 +302,11 @@ final class StaffApiRoutes {
             return diningSessionSchema(properties);
         }
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
+    }
+
+    static boolean isMenuRoute(Route route) {
+        return route.path().contains("/menus") || route.path().contains("/menu-plan")
+                || route.path().contains("/menu-files/") || route.path().contains("/permanent-menu") || route.path().endsWith("/menu");
     }
 
     static boolean isDiningBatch(Route route) {

@@ -5,6 +5,8 @@ import java.util.UUID;
 
 /** Handles module routes after staff authentication and CSRF checks. */
 public interface StaffRouteHandler {
+    record FileBody(byte[] bytes, Map<String, String> headers) {}
+
     record Response(int status, Object body) {}
 
     String prefix();

@@ -10,6 +10,8 @@ import { DiningFeedback, LockIcon, errorMessage, isCode, isDenied, readDiningRou
 import type { DiningRoute, Feedback, Navigate, Notice } from './diningShared';
 import { SessionForm } from './SessionForm';
 import { CopyDay, copyTargets } from './CopyDay';
+import { Entry } from './Entry';
+import { MenuEditor, Menus, RestaurantTabs, Rotation, SessionMenuPage } from './Menus';
 
 type Common = { navigate: Navigate; onAuthenticationRequired: () => void };
 const authCheck = (error: unknown, onAuthenticationRequired: () => void) => {
@@ -44,6 +46,11 @@ export function Restaurants({ permissions, onAuthenticationRequired }: { permiss
     : route.view === 'restaurant' ? <RestaurantPage key={key} {...common} listName={listName} route={route} canEdit={canManageRestaurants} notice={notice} />
     : route.view === 'copy' ? <CopyDay key={key} {...common} listName={listName} route={route} />
     : route.view === 'reservations' ? <SessionReservations key={key} listName={listName} route={route} onAuthenticationRequired={onAuthenticationRequired} />
+    : route.view === 'entry' ? <Entry key={key} listName={listName} route={route} onAuthenticationRequired={onAuthenticationRequired} />
+    : route.view === 'menus' ? <Menus key={key} {...common} listName={listName} route={route} notice={notice} />
+    : route.view === 'menu-new' || route.view === 'menu-edit' ? <MenuEditor key={key} {...common} listName={listName} route={route} />
+    : route.view === 'rotation' ? <Rotation key={key} {...common} listName={listName} route={route} />
+    : route.view === 'session-menu' ? <SessionMenuPage key={key} {...common} listName={listName} route={route} />
     : <SessionForm key={key} {...common} listName={listName} route={route} />;
 }
 
@@ -370,11 +377,12 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
         {canEdit && <button type="button" className="secondary compact" onClick={() => navigate(`#/restaurants/${restaurantId}/edit`)}>Edit restaurant</button>}
       </div>}
     </div>
+    {restaurant && <RestaurantTabs restaurant={restaurant} active="sessions" voyageId={voyage?.id} />}
     <DiningFeedback feedback={feedback} />
     {state === 'loading' && <><p role="status" className="sr-only">Loading sessions…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
     {state === 'missing' && <p>This restaurant does not exist, or you cannot see it. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'no-access' && restaurant && <div className="empty-card"><h2>Sessions are managed by restaurant staff</h2>
-      <p>{canEdit ? 'You can change this restaurant’s details. ' : ''}To see its sessions, you need a role at {restaurant.name} with Session management or Reservation access.</p></div>}
+      <p>{canEdit ? 'You can change this restaurant’s details. ' : ''}To see its sessions, you need a role at {restaurant.name} with Session management, Reservation access, Attendance scans, or Menu management.</p></div>}
     {state === 'ready' && restaurant && !voyage && <div className="empty-card"><h2>No voyages</h2><p>Sessions belong to a voyage. No voyage exists yet.</p></div>}
     {state === 'ready' && restaurant && voyage && <>
       <div className="voyage-bar">
@@ -394,17 +402,21 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
           : `${restaurant.name} had no sessions on the ${voyage.name}.`}</p></div>
         : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate}
           reservationsAccess={Boolean(restaurant?.reservationsAccess)} manages={manages}
+          attendanceScan={Boolean(restaurant?.attendanceScan)} menusManage={Boolean(restaurant?.menusManage)}
           added={notice?.added ?? []} onCopy={() => navigate(`#/restaurants/${restaurantId}/copy?${new URLSearchParams({ voyage: voyage.id, date })}`)} />}
     </>}
   </section>;
 }
 
-function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy, reservationsAccess = false, manages = true }: {
+function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect, added, onCopy, reservationsAccess = false, manages = true,
+  attendanceScan = false, menusManage = false }: {
   voyage: Voyage; date: string; today: string; sessions: Session[]; restaurantId: string; busy: boolean; onSelect: (date: string) => void;
   /** R-07: show the read-only Reservations link on each row. */
   reservationsAccess?: boolean;
   /** R-07.1: false for staff who hold reservation access only. Hides copy, edit links, and the add hint. */
   manages?: boolean;
+  /** D-03: the Entry or Entry history link. D-01: the session Menu link. Visibility is not authorization. */
+  attendanceScan?: boolean; menusManage?: boolean;
   added: string[]; onCopy: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
@@ -480,8 +492,14 @@ function DayPanel({ voyage, date, today, sessions, restaurantId, busy, onSelect,
                   aria-label={`${mealLabel(session.mealPeriod)}, ${time}`}>{mealLabel(session.mealPeriod)}</a> : mealLabel(session.mealPeriod)}
                   {isNew && <span className="new-label">New</span>}</span>
                 <span className="session-time">{time}</span>
-                {reservationsAccess && status !== 'ended' && <a className="row-sub-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}/reservations?voyage=${voyage.id}`}
-                  aria-label={`Reservations, ${mealLabel(session.mealPeriod)}, ${time}`}>Reservations</a>}
+                {((reservationsAccess && status !== 'ended') || attendanceScan || (menusManage && status !== 'ended')) && <span className="row-subs">
+                  {reservationsAccess && status !== 'ended' && <a className="row-sub-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}/reservations?voyage=${voyage.id}`}
+                    aria-label={`Reservations, ${mealLabel(session.mealPeriod)}, ${time}`}>Reservations</a>}
+                  {attendanceScan && <a className="row-sub-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}/entry?voyage=${voyage.id}`}
+                    aria-label={`${status === 'ended' ? 'Entry history' : 'Entry'}, ${mealLabel(session.mealPeriod)}, ${time}`}>{status === 'ended' ? 'Entry history' : 'Entry'}</a>}
+                  {menusManage && status !== 'ended' && <a className="row-sub-link" href={`#/restaurants/${restaurantId}/sessions/${session.id}/menu?voyage=${voyage.id}`}
+                    aria-label={`Menu, ${mealLabel(session.mealPeriod)}, ${time}`}>Menu</a>}
+                </span>}
               </th>
               <td className="cap"><span className="cap-num">{session.seats}</span><span className="cap-unit"> seats</span></td>
               <td className="access">{admissionLabel(session.admissionType)}

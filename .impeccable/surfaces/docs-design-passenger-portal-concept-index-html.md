@@ -11,7 +11,7 @@ Scope: concept mockup of the essential passenger portal shell and how the F-09 s
 
 Audience and job: a fictional passenger on board checks what they have planned, then finds and reserves dining and activities in the 3-day window. Eligible adults manage group reservations; minors only view.
 
-Constraints: PRD 7, 8, 9, 10.1, 13, 14.1. Fictional F-04 fixture data. Show no cancellation or attendee-change cutoff (open decision). No online payment.
+Constraints: PRD 7, 8, 9, 10.1, 13, 14.1. Fictional F-04 fixture data. Show the approved complimentary-dining change deadlines (PRD 8.3). Show no paid-dining or activity cutoff (open decisions, PRD 23.1). No online payment.
 
 ## Direction contract
 
@@ -25,4 +25,4 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 ## Unresolved
 
 - Whether saved-only open-access items appear in My Itinerary (PRD 7.4 / A-07). Concept keeps them in Saved only.
-- Cancellation and attendee-change cutoffs (PRD open decision).
+- Cancellation and attendee-change cutoffs for paid dining and for ordinary reservable activities (PRD 23.1). The complimentary-dining cutoffs are approved in PRD 8.3.

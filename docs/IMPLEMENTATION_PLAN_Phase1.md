@@ -338,38 +338,40 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ## M3. REMAINING DINING FUNCTIONS
 
+**Combined task D-01-D-05, 14 November 2026:** The developer allowed Claude to combine the M3 tasks and to approve the M3 documents for the developer. D-01 to D-05 are one task with one branch, one [review record](reviews/D-01-D-05.md), and one pull request. The [D-01-D-02 contract](contracts/D-01-D-02-dining-menus.md) and the [D-03-D-05 contract](contracts/D-03-D-05-dining-entry.md) are approved. The [M3 mock](design/M3-dining-mockup/index.html) is the approved visual reference. PRD §§8.5, 9.3, and 9.5 record the product decisions.
+
 ### D-01 — Publish structured dining menus
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 14 November 2026 under the developer's instruction to complete M3. See [review record](reviews/D-01-D-05.md).
 - **Result:** Authorized staff can manage structured restaurant menus. Passengers can view the applicable published menu.
 - **Acceptance checks:** The system supports permanent, daily breakfast, daily lunch, daily dinner, and session-specific menus. Published daily menus follow the current-day-plus-two-days window. Session-specific changes apply only to the intended session.
 - **References:** PRD 9.5-9.6; TDD 3.2, 5.
 
 ### D-02 — Publish dining menu files and addenda
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 14 November 2026 under the developer's instruction to complete M3. See [review record](reviews/D-01-D-05.md).
 - **Result:** Authorized staff can publish or replace menu PDF/image files and add visible addenda. Passengers can view the published result.
 - **Acceptance checks:** Uploads use private S3-compatible storage. The backend checks file access, file types, content, sizes, and malware risk. It uses safe file names and response headers. A failed replacement keeps the earlier file available. Temporary and unused files follow the approved cleanup rules. The system does not expose private files through a public bucket.
-- **Decision gate:** Approve file metadata, upload, and retrieval contracts before coding.
+- **Decision gate:** Approve file metadata, upload, and retrieval contracts before coding. Approved on 14 November 2026 in the [D-01-D-02 contract](contracts/D-01-D-02-dining-menus.md).
 - **References:** PRD 9.5-9.6, 21.2; TDD 6.3, 7.2.
 
 ### D-03 — Record reserved dining attendance
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 14 November 2026 under the developer's instruction to complete M3. See [review record](reviews/D-01-D-05.md).
 - **Result:** Authorized restaurant staff can scan a fictional cruise-card credential and record a passenger's dining entry.
 - **Acceptance checks:** The scan uses the common frontend scanner abstraction and backend validation. Permission and restaurant assignment checks work. Duplicate scans do not create duplicate attendance. A confirmed reservation does not by itself count as attendance. The system does not report entry totals as exact live occupancy.
 - **References:** PRD 9.3, 16.3, 22.1; TDD 3.2, 7.4.
 
 ### D-04 — Admit permitted dining walk-ins
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 14 November 2026 under the developer's instruction to complete M3. See [review record](reviews/D-01-D-05.md).
 - **Result:** Restaurant staff can admit a permitted walk-in and use the same session capacity as reservations.
 - **Acceptance checks:** The system distinguishes reservable, permitted-walk-in, and walk-in-only service. Reserved attendees are not counted a second time as walk-ins. Concurrent admissions and reservations cannot exceed capacity. A staff member cannot admit a walk-in at an unauthorized restaurant. A complimentary walk-in counts toward the meal-period limit in PRD 8.2. A paid walk-in does not.
 - **References:** PRD 9.2-9.4; TDD 3.2, 4.1.
 
 ### D-05 — Apply dining no-show and late-admission rules
 
-- [ ] **Task complete**
+- [x] **Task complete** — Approved on 14 November 2026 under the developer's instruction to complete M3. See [review record](reviews/D-01-D-05.md).
 - **Result:** Authorized staff can release an unused individual place after the dining grace period and admit a late passenger when the rules permit it.
 - **Acceptance checks:** The 15-minute no-show grace period and 30-minute normal late-admission cutoff work as separate rules. The system does not release a place automatically at the cutoff. Late admission requires available capacity. Authorized exceptions and applicable state changes create the required audit and history records.
 - **References:** PRD 8.5, 9.4; TDD 3.2-3.3, 4.1.

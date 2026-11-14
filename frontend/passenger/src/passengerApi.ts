@@ -30,7 +30,9 @@ export type DiningWindow = { timezone: string; today: string; dates: string[]; i
 
 export type Person = { passengerId: string; givenName: string; surname: string; minor?: boolean };
 
-export type Attendee = Person & { minor: boolean; canManage?: boolean };
+export type Attendee = Person & { minor: boolean; canManage?: boolean;
+  /** D-05: staff released this place after the grace period. releasedAt is ship-local HH:mm. */
+  status?: 'ACTIVE' | 'RELEASED'; releasedAt?: string | null };
 
 export type Reservation = {
   id: string; status: 'ACTIVE' | 'CANCELLED'; revision: number; session: DiningSession;

@@ -115,6 +115,32 @@ class PassengerAuthenticationTests {
     }
 
     @Test
+    void cardLookupUsesDomainSeparatedHashVoyageRevocationAndParticipation() {
+        var tx = new TransactionTemplate(manager);
+        tx.executeWithoutResult(status -> {
+            UUID ada = passengerId("Ada");
+            UUID cy = passengerId("Cy");
+            UUID voyage = jdbc.queryForObject("SELECT voyage_id FROM passenger_booking_group WHERE booking_reference=?", UUID.class, NOVEMBER);
+            UUID otherVoyage = jdbc.queryForObject("SELECT voyage_id FROM passenger_booking_group WHERE booking_reference=?", UUID.class, DECEMBER);
+            String card = "CC-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(java.util.Locale.ROOT);
+            jdbc.update("INSERT INTO passenger_cruise_card(passenger_id,credential_hash) VALUES (?,?)", ada, lookup.cardHash(card));
+            assertThat(authentication.findByCard(card, voyage).orElseThrow().givenName()).isEqualTo("Ada");
+            assertThat(authentication.findByCard(card, otherVoyage)).isEmpty();
+            for (String malformed : List.of("", "x".repeat(129), "line\nfeed", "\u007f", "é")) {
+                assertThat(authentication.findByCard(malformed, voyage)).isEmpty();
+            }
+            assertThat(authentication.findByCard(null, voyage)).isEmpty();
+            assertThat(authentication.findByCard("unknown", voyage)).isEmpty();
+            assertThat(lookup.cardHash(card)).hasSize(32).isNotEqualTo(java.util.HexFormat.of().parseHex(lookup.lookup(card)));
+            jdbc.update("INSERT INTO passenger_cruise_card(passenger_id,credential_hash) VALUES (?,?)", cy, lookup.cardHash("CC-INACTIVE"));
+            assertThat(authentication.findByCard("CC-INACTIVE", voyage).orElseThrow().participationActive()).isFalse();
+            jdbc.update("UPDATE passenger_cruise_card SET revoked_at=clock_timestamp() WHERE passenger_id=?", ada);
+            assertThat(authentication.findByCard(card, voyage)).isEmpty();
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
     void rotatesSessionAndReturnsOnlyTheSignedInPassengersVoyage() throws Exception {
         var anonymous = csrf(null);
         var ada = login(anonymous, "  fictional-nov-001  ", " " + ADA_PIN + " ");
@@ -276,6 +302,7 @@ class PassengerAuthenticationTests {
         assertThat(paths.propertyNames()).containsExactlyInAnyOrder(PREFIX + "/auth/csrf", PREFIX + "/auth/login",
                 PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/me/itinerary",
                 PREFIX + "/me/managed-reservations", PREFIX + "/dining/sessions",
+                PREFIX + "/dining/sessions/{sessionId}/menu", PREFIX + "/dining/menu-files/{fileId}",
                 PREFIX + "/dining/group", PREFIX + "/dining/reservations", PREFIX + "/dining/reservations/{reservationId}",
                 PREFIX + "/dining/reservations/{reservationId}/transfer", PREFIX + "/dining/reservations/{reservationId}/attendees",
                 PREFIX + "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", PREFIX + "/dining/reservations/{reservationId}/cancel");
@@ -297,7 +324,7 @@ class PassengerAuthenticationTests {
             var schema = operation.path("responses").path("200").path("content").path("application/json").path("schema");
             assertThat(schema.path("properties").path("items").path("items").path("properties").path("attendees")
                     .path("items").path("required")).extracting(JsonNode::asString)
-                    .containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor");
+                    .containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "status", "releasedAt");
             if (path.equals("/me/itinerary")) {
                 assertThat(schema.path("required")).extracting(JsonNode::asString).containsExactlyInAnyOrder("today", "viewer", "items");
                 assertThat(schema.path("properties").path("viewer").path("required"))
@@ -339,7 +366,7 @@ class PassengerAuthenticationTests {
         assertThat(transfer.path("responses").path("409").path("content").path("application/json")
                 .path("schema").path("properties").has("reservation")).isTrue();
         assertThat(result.path("properties").path("attendees").path("items").path("required"))
-                .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage");
+                .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage", "status", "releasedAt");
         assertThat(result.path("properties").path("leavePreview").path("required")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("successor", "cancels", "losing");
         for (String suffix : List.of("/attendees", "/attendees/{passengerId}/remove", "/cancel")) {
@@ -620,9 +647,10 @@ class PassengerAuthenticationTests {
             assertThat(saved.path("createdBy")).isEqualTo(mapper.valueToTree(Map.of("passengerId", ada,
                     "givenName", "Ada", "surname", "Fictional")));
             assertThat(saved.path("manager")).isEqualTo(saved.path("createdBy"));
-            // R-05 Decision 2 adds canManage to each attendee.
-            assertThat(saved.path("attendees")).isEqualTo(mapper.valueToTree(List.of(Map.of("passengerId", ada,
-                    "givenName", "Ada", "surname", "Fictional", "minor", false, "canManage", true))));
+            var expectedAttendee = new java.util.LinkedHashMap<String, Object>(Map.of("passengerId", ada,
+                    "givenName", "Ada", "surname", "Fictional", "minor", false, "canManage", true, "status", "ACTIVE"));
+            expectedAttendee.put("releasedAt", null);
+            assertThat(saved.path("attendees")).isEqualTo(mapper.valueToTree(List.of(expectedAttendee)));
             assertThat(saved.path("viewer")).isEqualTo(mapper.valueToTree(Map.of("passengerId", ada, "manager", true, "attendee", true)));
             assertThat(saved.path("session").path("seatsLeft").asInt()).isEqualTo(41);
             assertThat(saved.path("addUntilLocal").asString()).isEqualTo(now.toLocalDate().plusDays(1) + "T17:30");
@@ -1797,6 +1825,10 @@ class PassengerAuthenticationTests {
                     "localEnd", "startsAt", "endsAt", "restaurantName", "ended", "attendees", "manager", "viewerManages");
             assertThat(item.path("manager").path("givenName").asString()).isEqualTo("Faye");
             assertThat(item.path("manager").propertyNames()).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor");
+            assertThat(item.path("attendees")).allSatisfy(person -> {
+                assertThat(person.path("status").asString()).isEqualTo("ACTIVE");
+                assertThat(person.path("releasedAt").isNull()).isTrue();
+            });
             assertThat(item.path("viewerManages").asBoolean()).isFalse();
             assertThat(item.path("ended").asBoolean()).isFalse();
             var list = body(call("GET", "/me/managed-reservations", ada, null, null)).path("items");

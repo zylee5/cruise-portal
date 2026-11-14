@@ -156,6 +156,8 @@ function SessionRow({ session, today, canReserve, onReserve }: { session: Dining
       {showsClose && <span className="ln"><Icon name="clock" />Booking closes <b>{localMoment(session.bookingClosesLocal!, session.sessionDate)}</b></span>}
       {conflict && <span className="ln own"><Icon name="info" />{conflict}</span>}
       {mine && <span className="ln mine">{mineLine(mine)}</span>}
+      <a className="ln menu-ln" href={`#/dining/sessions/${encodeURIComponent(session.id)}/menu`}
+        aria-label={`${mealName(session.mealPeriod)} menu, ${session.restaurantName}, ${session.localStart}`}><Icon name="menu" />{mealName(session.mealPeriod)} menu</a>
     </span>
     {showsSeats && <div className="meter">
       <span className={`track${session.seatsLeft === 0 ? ' is-full' : ''}`} aria-hidden="true"><i style={{ width: `${usedShare(session)}%` }} /></span>
