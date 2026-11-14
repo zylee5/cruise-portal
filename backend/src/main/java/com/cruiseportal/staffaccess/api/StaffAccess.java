@@ -7,6 +7,9 @@ public interface StaffAccess {
     enum VenueType { RESTAURANT, ACTIVITY_VENUE }
     record VenueRef(VenueType type, UUID venueId) {}
 
+    /** Returns the display name. Identity decryption stays in Staff & Access. */
+    String displayName(UUID accountId);
+
     StaffActor currentActor();
     boolean hasAdministrativePermission(String permission);
     List<UUID> venuesWithPermission(VenueType type, String permission);

@@ -57,6 +57,11 @@ class StaffAccessService implements StaffAccess {
         this.protection = protection;
         this.mapper = mapper;
     }
+    @Override
+    public String displayName(UUID accountId) {
+        return accountId == null ? null : accounts.fullName(accountId);
+    }
+
     static String token() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
@@ -88,6 +93,7 @@ class StaffAccessService implements StaffAccess {
             case "ACCESS_DENIED" -> "You do not have access to this operation.";
             case "CSRF_INVALID" -> "Refresh this page and try again.";
             case "ALREADY_AUTHENTICATED" -> "You are already signed in.";
+            case "FILE_TOO_LARGE" -> "Use a file of 5 MB or less.";
             case "REQUEST_TOO_LARGE" -> "The request is too large.";
             case "LOGIN_RESTRICTED" -> "Sign-in is temporarily restricted. Try again later.";
             case "ROLE_NOT_FOUND" -> "The role no longer exists.";

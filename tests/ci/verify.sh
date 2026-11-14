@@ -50,7 +50,7 @@ if [[ "$mode" == full ]]; then
 fi
 "${compose[@]}" config --quiet
 "${compose[@]}" build "${services[@]}"
-"${compose[@]}" up -d --wait postgres-test
+"${compose[@]}" up -d --wait postgres-test menu-storage clamav
 run_service backend backend-test /workspace/target/surefire-reports
 run_service passenger passenger-test /app/test-results npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
 run_service staff staff-test /app/test-results npm test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml
@@ -88,6 +88,14 @@ if [[ "$mode" == full ]]; then
   printf '%s\n' 482913 571046 639205 704318 815527 926684 317592 | "${compose[@]}" run --rm -T passenger-verification-fixture
   "${compose[@]}" exec -T postgres psql -X -U test -d cruise_portal -v ON_ERROR_STOP=1 --single-transaction -q -f - \
     < backend/src/test/resources/fixtures/R01__fictional_dining.sql
+  MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/local/load-menu-data.sh
+  if MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/local/load-menu-data.sh >reports/build/menu-reload.log 2>&1; then
+    echo 'ERROR: Menu loader accepted a nonempty dataset' >&2
+    exit 1
+  fi
+  grep -q 'Menus already exist' reports/build/menu-reload.log
+  echo 'PASS: Menu fixture loader creates the demo menus and rejects a nonempty dataset'
+  bash tests/local/make-menu-samples.sh >reports/build/menu-samples.log 2>&1
   run_service browser browser-test /tests/test-results
   "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
 

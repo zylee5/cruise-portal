@@ -335,7 +335,15 @@ class StaffAuthenticationTests {
                 "GET /dining/voyages", "GET /dining/restaurants/{restaurantId}/sessions",
                 "POST /dining/restaurants/{restaurantId}/sessions", "PUT /dining/sessions/{sessionId}",
                 "POST /dining/restaurants/{restaurantId}/sessions/batch-preview", "POST /dining/restaurants/{restaurantId}/sessions/batch",
-                "POST /dining/sessions/{sessionId}/delete", "GET /dining/sessions/{sessionId}/reservations", "GET /activity/venues");
+                "POST /dining/sessions/{sessionId}/delete", "GET /dining/sessions/{sessionId}/reservations", "GET /activity/venues",
+                "GET /dining/restaurants/{restaurantId}/menus", "POST /dining/restaurants/{restaurantId}/menus",
+                "GET /dining/menus/{menuId}", "PUT /dining/menus/{menuId}", "POST /dining/menus/{menuId}/delete",
+                "POST /dining/menus/{menuId}/file", "GET /dining/menu-files/{fileId}", "POST /dining/menu-files/{fileId}/cancel",
+                "GET /dining/restaurants/{restaurantId}/permanent-menu", "PUT /dining/restaurants/{restaurantId}/permanent-menu",
+                "GET /dining/restaurants/{restaurantId}/menu-plan", "PUT /dining/restaurants/{restaurantId}/menu-plan/cells",
+                "POST /dining/restaurants/{restaurantId}/menu-plan/cells/remove",
+                "POST /dining/restaurants/{restaurantId}/menu-plan/rotation-preview", "POST /dining/restaurants/{restaurantId}/menu-plan/rotation",
+                "GET /dining/sessions/{sessionId}/menu", "PUT /dining/sessions/{sessionId}/menu");
         var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
         for (var route : StaffApiRoutes.ROUTES) {
             String name = route.method() + " " + route.path();

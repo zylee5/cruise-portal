@@ -187,7 +187,7 @@ export function Entry({ route, listName, onAuthenticationRequired }: {
           <div className="scan-head"><h2 id="scan-h">Scan a cruise card</h2><ScannerBadge adapter={simulatedScanner} /></div>
           {page.state === 'NOT_OPEN' && <p className="hint">Scanning opens at {timeIn(page.scanOpensAt, session.timezone)}.</p>}
           <simulatedScanner.Field onScan={credential => void scan(credential)} disabled={busy} />
-          <div aria-live="polite">{result && <ScanResultBox result={result} session={session} lateCutoffAt={page.lateCutoffAt} busy={busy}
+          <div aria-live="polite">{result && <ScanResultBox result={result} session={session} lateCutoffAt={page.lateCutoffAt} serverTime={serverTime} busy={busy}
             onAdmit={scanId => void admit(scanId)} onException={value => setExceptionFor(value)} onDismiss={() => setResult(null)} />}</div>
         </section>}
         <Tally page={page} serverTime={serverTime} />
@@ -260,8 +260,8 @@ function partyMeta(party: Party) {
 
 type BoxTone = 'ok' | 'dup' | 'ask' | 'stop';
 type Line = { icon: IconName; text: ReactNode };
-function ScanResultBox({ result, session, lateCutoffAt, busy, onAdmit, onException, onDismiss }: {
-  result: ScanResult; session: EntrySession; lateCutoffAt: string; busy: boolean;
+function ScanResultBox({ result, session, lateCutoffAt, serverTime, busy, onAdmit, onException, onDismiss }: {
+  result: ScanResult; session: EntrySession; lateCutoffAt: string; serverTime: number; busy: boolean;
   onAdmit: (scanId: string) => void; onException: (value: Extract<ScanResult, { result: 'CAN_ADMIT_EXCEPTION' }>) => void; onDismiss: () => void;
 }) {
   const tz = session.timezone;
@@ -310,7 +310,7 @@ function ScanResultBox({ result, session, lateCutoffAt, busy, onAdmit, onExcepti
       lines = [
         ...(session.admissionType !== 'WALK_IN_ONLY' ? [{ icon: 'info' as const, text: 'No reservation for this session' }] : []),
         ...(result.mealLimitApplies ? [{ icon: 'check' as const, text: `No other ${meal} today` }] : []),
-        ...(session.admissionType !== 'WALK_IN_ONLY' && Date.now() > new Date(lateCutoffAt).getTime() ? [{ icon: 'clock' as const, text: `Walk-ins allowed until ${session.localEnd}` }] : []),
+        ...(session.admissionType !== 'WALK_IN_ONLY' && serverTime > new Date(lateCutoffAt).getTime() ? [{ icon: 'clock' as const, text: `Walk-ins allowed until ${session.localEnd}` }] : []),
         seats(result.seatsLeft)];
       actions = <><button type="button" disabled={busy} onClick={() => onAdmit(result.scanId)}>Admit as walk-in</button>{dismiss}</>;
       break;

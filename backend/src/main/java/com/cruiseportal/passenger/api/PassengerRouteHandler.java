@@ -4,6 +4,8 @@ import java.util.UUID;
 
 /** Handles module routes after passenger authentication, eligibility, and CSRF checks. */
 public interface PassengerRouteHandler {
+    record FileBody(byte[] bytes, java.util.Map<String, String> headers) {}
+
     record Response(int status, Object body) {}
 
     String prefix();

@@ -70,7 +70,7 @@ class DiningManagementTests extends StaffManagementTestSupport {
         assertThat(visible.size()).isEqualTo(1);
         assertThat(visible.get(0).path("id").asString()).isEqualTo(restaurant);
         assertThat(visible.get(0).propertyNames()).containsExactlyInAnyOrder("id", "name", "priceType", "defaultAdmissionType",
-                "defaultSeats", "revision", "sessionsManage", "reservationsAccess");
+                "defaultSeats", "revision", "sessionsManage", "reservationsAccess", "menusManage", "attendanceScan");
         assertThat(visible.get(0).path("sessionsManage").asBoolean()).isTrue();
         assertThat(visible.get(0).path("reservationsAccess").asBoolean()).isFalse();
 

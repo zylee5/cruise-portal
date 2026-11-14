@@ -21,6 +21,8 @@ class PassengerDiningApi implements PassengerRouteHandler {
     record Window(String timezone, String today, List<String> dates, List<DiningSession.PassengerView> items, Viewer viewer) {}
     record GroupMember(UUID passengerId, String givenName, String surname, boolean minor, boolean onboard, boolean viewer) {}
 
+    private final DiningMenus menus;
+    private final MenuFiles files;
     private final PassengerAccess passengers;
     private final VoyageDirectory voyages;
     private final DiningStore store;
@@ -29,8 +31,10 @@ class PassengerDiningApi implements PassengerRouteHandler {
     private final TransactionTemplate writes;
 
     PassengerDiningApi(PassengerAccess passengers, VoyageDirectory voyages, DiningStore store, JdbcTemplate jdbc,
-            DiningReservations reservations, PlatformTransactionManager manager) {
+            DiningReservations reservations, DiningMenus menus, MenuFiles files, PlatformTransactionManager manager) {
         this.passengers = passengers;
+        this.menus = menus;
+        this.files = files;
         this.voyages = voyages;
         this.store = store;
         this.jdbc = jdbc;
@@ -47,6 +51,24 @@ class PassengerDiningApi implements PassengerRouteHandler {
     @Override
     public Response handle(String method, String path, String body, UUID requestId) {
         try {
+            if ("GET".equals(method) && path.startsWith("/dining/menu-files/")) {
+                UUID fileId = DiningRequest.uuid(path.split("/")[3], "fileId");
+                boolean visible = menuSessions().stream().anyMatch(session -> {
+                    var menu = menus.passengerMenu(session);
+                    return menu != null && menu.get("file") instanceof Map<?, ?> file && fileId.equals(file.get("id"));
+                });
+                if (!visible) {
+                    throw new DiningProblem(404, "FILE_NOT_FOUND", "The file does not exist.");
+                }
+                var file = files.download(fileId);
+                return new Response(200, new PassengerRouteHandler.FileBody(file.bytes(), file.headers()));
+            }
+            if ("GET".equals(method) && path.endsWith("/menu")) {
+                UUID sessionId = DiningRequest.uuid(path.split("/")[3], "sessionId");
+                var session = menuSessions().stream().filter(s -> s.id().equals(sessionId)).findFirst()
+                        .orElseThrow(() -> new DiningProblem(404, "SESSION_NOT_FOUND", "The session does not exist."));
+                return new Response(200, MenuContent.map("session", menus.sessionInfo(session, true), "menu", menus.passengerMenu(session)));
+            }
             if ("POST".equals(method) && "/dining/reservations".equals(path)) {
                 return writes.execute(status -> reservations.create(body));
             }
@@ -84,6 +106,16 @@ class PassengerDiningApi implements PassengerRouteHandler {
             var error = problem.response(requestId);
             return new Response(error.status(), error.body());
         }
+    }
+
+    private List<DiningSession> menuSessions() {
+        var voyage = voyages.find(passengers.currentVoyageId().orElseThrow()).orElseThrow();
+        var now = jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+        var today = now.atZone(ZoneId.of(voyage.shipTimezone())).toLocalDate();
+        var first = today.isBefore(voyage.startDate()) ? voyage.startDate() : today;
+        var last = today.plusDays(2).isAfter(voyage.endDate()) ? voyage.endDate() : today.plusDays(2);
+        return jdbc.query("SELECT * FROM dining_session WHERE voyage_id=? AND session_date BETWEEN ? AND ? AND ends_at>?",
+                DiningSession::read, voyage.id(), first, last, Timestamp.from(now));
     }
 
     private Response group() {

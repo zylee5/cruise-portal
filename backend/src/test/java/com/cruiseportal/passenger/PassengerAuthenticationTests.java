@@ -276,6 +276,7 @@ class PassengerAuthenticationTests {
         assertThat(paths.propertyNames()).containsExactlyInAnyOrder(PREFIX + "/auth/csrf", PREFIX + "/auth/login",
                 PREFIX + "/auth/session", PREFIX + "/auth/logout", PREFIX + "/me/voyage", PREFIX + "/me/itinerary",
                 PREFIX + "/me/managed-reservations", PREFIX + "/dining/sessions",
+                PREFIX + "/dining/sessions/{sessionId}/menu", PREFIX + "/dining/menu-files/{fileId}",
                 PREFIX + "/dining/group", PREFIX + "/dining/reservations", PREFIX + "/dining/reservations/{reservationId}",
                 PREFIX + "/dining/reservations/{reservationId}/transfer", PREFIX + "/dining/reservations/{reservationId}/attendees",
                 PREFIX + "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", PREFIX + "/dining/reservations/{reservationId}/cancel");

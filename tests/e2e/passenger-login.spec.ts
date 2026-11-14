@@ -130,12 +130,13 @@ test('local Swagger UI signs a passenger in, reads the voyage, and signs out wit
   expect(external).toEqual([]);
   const raw = await (await page.request.get(`${origin}/api/v1/passenger/openapi`)).json();
   expect(Object.keys(raw.paths).sort()).toEqual(['/api/v1/passenger/auth/csrf', '/api/v1/passenger/auth/login',
-    '/api/v1/passenger/auth/logout', '/api/v1/passenger/auth/session', '/api/v1/passenger/dining/group', '/api/v1/passenger/dining/reservations',
+    '/api/v1/passenger/auth/logout', '/api/v1/passenger/auth/session', '/api/v1/passenger/dining/group', '/api/v1/passenger/dining/menu-files/{fileId}', '/api/v1/passenger/dining/reservations',
     '/api/v1/passenger/dining/reservations/{reservationId}',
     '/api/v1/passenger/dining/reservations/{reservationId}/attendees',
     '/api/v1/passenger/dining/reservations/{reservationId}/attendees/{passengerId}/remove',
     '/api/v1/passenger/dining/reservations/{reservationId}/cancel',
     '/api/v1/passenger/dining/reservations/{reservationId}/transfer', '/api/v1/passenger/dining/sessions',
+    '/api/v1/passenger/dining/sessions/{sessionId}/menu',
     '/api/v1/passenger/me/itinerary', '/api/v1/passenger/me/managed-reservations', '/api/v1/passenger/me/voyage']);
   await page.screenshot({ path: `test-results/passenger-docs-${test.info().project.name}.png`, fullPage: true });
 });

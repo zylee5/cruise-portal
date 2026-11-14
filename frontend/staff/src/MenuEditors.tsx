@@ -23,7 +23,7 @@ export function SectionsEditor({ sections, onChange, permanent = false, errors, 
       if (!open.has(s) && !hasError) {
         return <div className="msec collapsed" key={s}><span className="cname">{section.name || 'Untitled section'}</span>
           <span className="ccount">{dishCountLabel(section.dishes.length)}</span>
-          <button type="button" className="text-button" onClick={() => setOpen(previous => new Set([...previous, s]))}>Show<span className="sr-only"> {section.name}</span></button></div>;
+          <button type="button" className="text-button" onClick={() => setOpen(previous => new Set([...previous, s]))}>Show{' '}<span className="sr-only">{section.name}</span></button></div>;
       }
       return <div className="msec" key={s}>
         <div className="msec-head">
@@ -32,7 +32,7 @@ export function SectionsEditor({ sections, onChange, permanent = false, errors, 
               aria-describedby={errors[`sec-${s}`] ? `sec-${s}-error` : undefined}
               onChange={event => update(s, { ...section, name: event.target.value })} />
             {errors[`sec-${s}`] && <p className="field-error" id={`sec-${s}-error`}>{errors[`sec-${s}`]}</p>}</div>
-          <button type="button" className="text-button" disabled={disabled} onClick={() => onChange(sections.filter((_, i) => i !== s))}>Remove section<span className="sr-only"> {section.name}</span></button>
+          <button type="button" className="text-button" disabled={disabled} onClick={() => onChange(sections.filter((_, i) => i !== s))}>Remove section{' '}<span className="sr-only">{section.name}</span></button>
         </div>
         {permanent && <fieldset className="shown-at" aria-describedby={errors[`sec-${s}-meals`] ? `sec-${s}-meals-error` : undefined}>
           <legend className="shown-label">Shown at</legend>
@@ -51,7 +51,7 @@ export function SectionsEditor({ sections, onChange, permanent = false, errors, 
             onChange={event => update(s, { ...section, dishes: section.dishes.map((item, i) => i === d ? { ...item, description: event.target.value } : item) })} />
             {errors[`desc-${s}-${d}`] && <p className="field-error">{errors[`desc-${s}-${d}`]}</p>}</div>
           <button type="button" className="text-button" disabled={disabled} onClick={() => update(s, { ...section, dishes: section.dishes.filter((_, i) => i !== d) })}>
-            Remove<span className="sr-only"> {dish.name || 'dish'}</span></button>
+            Remove{' '}<span className="sr-only">{dish.name || 'dish'}</span></button>
         </div>)}
         {errors[`sec-${s}-dishes`] && <p className="field-error">{errors[`sec-${s}-dishes`]}</p>}
         <div className="add-line"><button type="button" className="text-button" disabled={disabled} onClick={() => {

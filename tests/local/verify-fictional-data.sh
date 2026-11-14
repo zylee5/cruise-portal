@@ -3,7 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 # Fictional credentials apply only to this disposable verification project.
-export POSTGRES_USER=test POSTGRES_PASSWORD=disposable-test-only
+set -a
+source tests/local/test.env
+set +a
 export COMPOSE_PROJECT_NAME=cruise-portal-f04-verification
 compose=(docker compose --env-file tests/local/test.env -p "$COMPOSE_PROJECT_NAME"
   -f compose.yaml -f tests/local/compose.verify.yaml --profile test)

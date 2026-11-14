@@ -65,26 +65,42 @@ class StaffApiFilter extends OncePerRequestFilter {
                 request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
                 if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
-                    // The batch and venue assignment routes can each accept up to 200 items.
-                    int limit = StaffApiRoutes.isDiningBatch(route) ? 65536
-                            : route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
-                    byte[] body = request.getInputStream().readNBytes(limit + 1);
-                    if (body.length > limit) {
-                        write(response, service.error(413, "REQUEST_TOO_LARGE", id));
-                        return;
-                    }
-                    if (body.length > 0) {
-                        var tree = mapper.readTree(body);
-                        if (!tree.isObject()) {
-                            throw new IllegalArgumentException("Invalid request");
+                    if (route.path().equals("/dining/menus/{menuId}/file")) {
+                        byte[] multipart = request.getInputStream().readNBytes(StaffMultipart.BODY_LIMIT + 1);
+                        if (multipart.length > StaffMultipart.BODY_LIMIT) {
+                            write(response, service.error(413, "FILE_TOO_LARGE", id));
+                            return;
                         }
-                        input.put("_body", mapper.writeValueAsString(tree));
-                        for (String key : java.util.List.of("staffId", "password")) {
-                            if (tree.has(key)) {
-                                if (!tree.get(key).isString()) {
-                                    throw new IllegalArgumentException("Invalid request");
+                        var fields = StaffMultipart.parse(request.getContentType(), multipart);
+                        if (java.util.Base64.getDecoder().decode(fields.get("file")).length > StaffMultipart.FILE_LIMIT) {
+                            write(response, service.error(413, "FILE_TOO_LARGE", id));
+                            return;
+                        }
+                        input.put("_file", fields.get("file"));
+                        input.put("_filename", fields.get("filename"));
+                        input.put("_body", mapper.writeValueAsString(Map.of("mutationId", fields.get("mutationId"))));
+                    } else {
+                        // The batch and venue assignment routes can each accept up to 200 items.
+                        int limit = StaffApiRoutes.isMenuRoute(route) ? 1048576 : StaffApiRoutes.isDiningBatch(route) ? 65536
+                                : route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
+                        byte[] body = request.getInputStream().readNBytes(limit + 1);
+                        if (body.length > limit) {
+                            write(response, service.error(413, "REQUEST_TOO_LARGE", id));
+                            return;
+                        }
+                        if (body.length > 0) {
+                            var tree = mapper.readTree(body);
+                            if (!tree.isObject()) {
+                                throw new IllegalArgumentException("Invalid request");
+                            }
+                            input.put("_body", mapper.writeValueAsString(tree));
+                            for (String key : java.util.List.of("staffId", "password")) {
+                                if (tree.has(key)) {
+                                    if (!tree.get(key).isString()) {
+                                        throw new IllegalArgumentException("Invalid request");
+                                    }
+                                    input.put(key, tree.get(key).asString());
                                 }
-                                input.put(key, tree.get(key).asString());
                             }
                         }
                     }
@@ -180,7 +196,10 @@ class StaffApiFilter extends OncePerRequestFilter {
         if (result.retry() != null) {
             response.setHeader("Retry-After", result.retry().toString());
         }
-        if (result.body() != null) {
+        if (result.body() instanceof StaffRouteHandler.FileBody file) {
+            file.headers().forEach(response::setHeader);
+            response.getOutputStream().write(file.bytes());
+        } else if (result.body() != null) {
             response.setContentType("application/json");
             mapper.writeValue(response.getOutputStream(), result.body());
         }

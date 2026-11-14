@@ -31,7 +31,7 @@ Java, Maven, and Node run in containers. You do not need to install them on the 
    cp -n .env.example .env
    ```
 
-2. Set your own `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. Do not use production credentials.
+2. Set your own `POSTGRES_USER`, `POSTGRES_PASSWORD`, `MENU_STORAGE_ACCESS_KEY`, and `MENU_STORAGE_SECRET_KEY` in `.env`. Do not use production credentials.
 3. Set `LOCAL_UID` and `LOCAL_GID` in `.env` to the results of `id -u` and `id -g`.
 4. Set `STAFF_IDENTITY_ZONE` to the ship's IANA timezone. This local demonstration uses `Asia/Kuala_Lumpur`.
 5. Create the two local identity keys and the passenger PIN lookup key:
@@ -159,6 +159,12 @@ The loader adds breakfast, lunch, and dinner at Fictional Coral Dining for each 
 It adds dinner at Fictional Harbor Grill, and past sessions at Fictional Coral Dining on the completed voyage.
 The loader stops if dining sessions already exist.
 
+#### Dining menus
+
+After loading the fictional dining sessions, run `bash tests/local/load-menu-data.sh` to add menus, plans, and session changes.
+The loader refuses when menus exist. Run `bash tests/local/make-menu-samples.sh` to create upload samples in `.local/menu-samples/`.
+The samples include invalid files and the harmless EICAR antivirus test string. Keep this ignored directory local.
+
 ### Everyday commands
 
 | Action | Command |
@@ -171,6 +177,7 @@ The loader stops if dining sessions already exist.
 For `<service>`, use `backend`, `passenger`, or `staff`. Runtime containers do not reload source changes automatically.
 Stopping the application preserves the database volume. `docker compose down -v` deletes that volume.
 Changing `.env` credentials does not update an existing PostgreSQL account. Existing databases require a separate account update.
+
 
 ## Run checks locally
 

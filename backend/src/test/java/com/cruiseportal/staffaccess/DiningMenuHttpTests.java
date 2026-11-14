@@ -1,0 +1,136 @@
+package com.cruiseportal.staffaccess;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class DiningMenuHttpTests extends StaffManagementTestSupport {
+    @Test
+    void menuAndScanOnlyRolesDiscoverRestaurantsVoyagesAndSessionsWithoutWritePermission() {
+        String admin = venueAdmin();
+        for (String permission : List.of("dining.menus.manage", "dining.attendance.scan")) {
+            String staff = permanent(false);
+            String cookie = login(staff, PASSWORD);
+            String restaurant = restaurant();
+            assertThat(assign(admin, staff, restaurant, role(admin, permission).path("id").asString(), 0).status()).isEqualTo(200);
+            var visible = read("/dining/restaurants", cookie).body().path("items");
+            assertThat(visible.size()).isEqualTo(1);
+            assertThat(visible.get(0).path("menusManage").asBoolean()).isEqualTo(permission.equals("dining.menus.manage"));
+            assertThat(visible.get(0).path("attendanceScan").asBoolean()).isEqualTo(permission.equals("dining.attendance.scan"));
+            assertThat(read("/dining/voyages", cookie).status()).isEqualTo(200);
+            var voyage = voyage();
+            assertThat(request("GET", "/dining/restaurants/" + restaurant + "/sessions", cookie, null, Map.of("voyageId", voyage)).status()).isEqualTo(200);
+            assertThat(write("POST", "/dining/restaurants/" + restaurant + "/sessions", cookie, Map.of("mutationId", UUID.randomUUID())).status()).isEqualTo(403);
+            int menuStatus = read("/dining/restaurants/" + restaurant + "/menus", cookie).status();
+            assertThat(menuStatus).isEqualTo(permission.equals("dining.menus.manage") ? 200 : 403);
+        }
+    }
+
+    @Test
+    void everyMenuRouteChecksRestaurantPermissionAndRenewalCatalog() throws Exception {
+        String cookie = login(permanent(false), PASSWORD);
+        UUID restaurant = UUID.fromString(restaurant());
+        UUID menu = jdbc.queryForObject("INSERT INTO dining_menu(restaurant_id,name,meal_period,format,content) VALUES (?,'File','LUNCH','FILE','{}') RETURNING id", UUID.class, restaurant);
+        UUID voyage = voyage();
+        UUID session = jdbc.queryForObject("""
+                INSERT INTO dining_session(restaurant_id,voyage_id,session_date,meal_period,local_start,local_end,timezone,seats,admission_type)
+                SELECT ?,id,start_date,'LUNCH','12:00','14:00',ship_timezone,100,'RESERVATION_ONLY' FROM voyage_voyage WHERE id=? RETURNING id
+                """, UUID.class, restaurant, voyage);
+        UUID file = jdbc.queryForObject("""
+                INSERT INTO dining_menu_file(restaurant_id,menu_id,object_key,status,original_name,size_bytes,sha256,actor_staff_id)
+                VALUES (?,?,uuidv7(),'CHECKING','file.pdf',1,sha256('test'::bytea),'STAFF-000001') RETURNING id
+                """, UUID.class, restaurant, menu);
+        for (var route : StaffApiRoutes.ROUTES.stream().filter(StaffApiRoutes::isMenuRoute).toList()) {
+            assertThat(route.activity()).isEqualTo(StaffApiRoutes.Activity.RENEWS);
+            String path = route.path().replace("{restaurantId}", restaurant.toString()).replace("{menuId}", menu.toString())
+                    .replace("{sessionId}", session.toString()).replace("{fileId}", file.toString());
+            if (path.endsWith("/file")) {
+                var csrf = read("/auth/csrf", cookie).body().path("token").asString();
+                assertThat(upload(path, cookie, csrf).getStatus()).isEqualTo(403);
+                assertThat(upload(path, cookie, null).getContentAsString()).contains("CSRF_INVALID");
+            } else {
+                var result = route.method().equals("GET") ? request("GET", path, cookie, null, Map.of("voyageId", voyage))
+                        : write(route.method(), path, cookie, Map.of("mutationId", UUID.randomUUID()));
+                assertThat(result.status()).as(route.path()).isEqualTo(403);
+                assertThat(result.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+            }
+        }
+    }
+
+    @Test
+    void multipartParserKeepsBytesAndBoundsDuplicateOrInvalidParts() {
+        byte[] body = multipart(new byte[] {0, (byte) 255, 13, 10, 1});
+        var parsed = StaffMultipart.parse("multipart/form-data; boundary=menu-boundary", body);
+        assertThat(java.util.Base64.getDecoder().decode(parsed.get("file"))).containsExactly(0, 255, 13, 10, 1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> StaffMultipart.parse("application/json", body)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "MENU_STORAGE_ENDPOINT", matches = ".+")
+    void authorizedMultipartUploadUsesProtectedStorageAndReturnsTheCreatorName() throws Exception {
+        String admin = venueAdmin();
+        String staff = permanent(false);
+        String cookie = login(staff, PASSWORD);
+        String restaurant = restaurant();
+        assertThat(assign(admin, staff, restaurant, role(admin, "dining.menus.manage").path("id").asString(), 0).status()).isEqualTo(200);
+        var created = write("POST", "/dining/restaurants/" + restaurant + "/menus", cookie,
+                Map.of("mutationId", UUID.randomUUID(), "name", "File menu", "format", "FILE", "mealPeriod", "LUNCH"));
+        assertThat(created.status()).isEqualTo(201);
+        String path = "/dining/menus/" + created.body().path("id").asString() + "/file";
+        String csrf = read("/auth/csrf", cookie).body().path("token").asString();
+        var uploaded = upload(path, cookie, csrf);
+        assertThat(uploaded.getStatus()).as(uploaded.getContentAsString()).isEqualTo(202);
+        var metadata = mapper.readTree(uploaded.getContentAsByteArray());
+        assertThat(metadata.path("status").asString()).isEqualTo("CHECKING");
+        assertThat(metadata.path("createdByName").asString()).startsWith("Fictional ");
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path);
+        request.setSecure(true);
+        request.setContentType("multipart/form-data; boundary=menu-boundary");
+        request.setContent(new byte[StaffMultipart.BODY_LIMIT + 1]);
+        var tooLarge = new org.springframework.mock.web.MockHttpServletResponse();
+        chain.doFilter(request, tooLarge, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
+        assertThat(tooLarge.getStatus()).isEqualTo(413);
+        assertThat(tooLarge.getContentAsString()).contains("FILE_TOO_LARGE");
+    }
+
+    private UUID voyage() {
+        jdbc.update("INSERT INTO voyage_ship(name) VALUES ('Menu HTTP ship') ON CONFLICT(singleton) DO NOTHING");
+        return jdbc.queryForObject("""
+                INSERT INTO voyage_voyage(ship_id,name,start_date,end_date,status,ship_timezone)
+                SELECT id,'Menu HTTP voyage',current_date+1,current_date+3,'PLANNED','UTC' FROM voyage_ship RETURNING id
+                """, UUID.class);
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse upload(String path, String cookie, String csrf) throws Exception {
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path);
+        request.setSecure(true);
+        request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+        if (csrf != null) {
+            request.addHeader("X-CSRF-TOKEN", csrf);
+        }
+        request.setContentType("multipart/form-data; boundary=menu-boundary");
+        request.setContent(multipart(new byte[] {1, 2, 3}));
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        chain.doFilter(request, response, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
+        return response;
+    }
+
+    private byte[] multipart(byte[] file) {
+        var header = ("--menu-boundary\r\nContent-Disposition: form-data; name=\"mutationId\"\r\n\r\n" + UUID.randomUUID()
+                + "\r\n--menu-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"menu.png\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1);
+        var body = new java.io.ByteArrayOutputStream();
+        body.writeBytes(header);
+        body.writeBytes(file);
+        body.writeBytes("\r\n--menu-boundary--\r\n".getBytes(StandardCharsets.US_ASCII));
+        return body.toByteArray();
+    }
+}

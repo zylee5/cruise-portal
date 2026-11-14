@@ -5,6 +5,14 @@ services:
     volumes: !reset []
     tmpfs:
       - /var/lib/postgresql
+  menu-storage:
+    volumes: !reset []
+    tmpfs:
+      - /data
+  clamav:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/clamav
   backend:
     ports: !reset []
   passenger:

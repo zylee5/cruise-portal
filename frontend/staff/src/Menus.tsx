@@ -114,7 +114,7 @@ export function Menus({ route, notice, ...common }: Common & { route: Extract<Di
         <a href={tabLink('library')} aria-current={tab === 'library' ? 'page' : undefined}>Menu library{libraryCount !== null && <span className="n">{libraryCount}</span>}</a>
         <a href={tabLink('permanent')} aria-current={tab === 'permanent' ? 'page' : undefined}>Permanent menu</a>
       </nav>
-      {tab === 'plan' && (voyage ? <MenuPlan {...common} restaurant={restaurant} voyage={voyage} voyages={voyages} notice={notice}
+      {tab === 'plan' && (voyage ? <MenuPlan key={voyage.id} {...common} restaurant={restaurant} voyage={voyage} voyages={voyages} notice={notice}
         onVoyage={id => { setVoyageId(id); window.history.replaceState(null, '', menusHash(restaurant.id, 'plan', id)); }} />
         : <div className="empty-card"><h2>No voyages</h2><p>The menu plan belongs to a voyage. No voyage exists yet.</p></div>)}
       {tab === 'library' && <Library {...common} restaurant={restaurant} voyage={voyage} notice={notice} />}
@@ -142,19 +142,23 @@ function MenuPlan({ restaurant, voyage, voyages, notice, onVoyage, navigate, onA
   const [done, setDone] = useState<Notice | null>(notice);
   const [fresh, setFresh] = useState<string[]>(notice?.added ?? []);
   const [picking, setPicking] = useState<{ date: string; meal: MealPeriod; cell: Cell } | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const [planBody, libraryBody, permanentBody] = await Promise.all([
-        staffApi(`/dining/restaurants/${restaurant.id}/menu-plan?voyageId=${voyage.id}`),
-        staffApi(`/dining/restaurants/${restaurant.id}/menus?voyageId=${voyage.id}`),
-        staffApi(`/dining/restaurants/${restaurant.id}/permanent-menu`)]);
+  const [reloads, setReloads] = useState(0);
+  const load = () => setReloads(value => value + 1);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      staffApi(`/dining/restaurants/${restaurant.id}/menu-plan?voyageId=${voyage.id}`),
+      staffApi(`/dining/restaurants/${restaurant.id}/menus?voyageId=${voyage.id}`),
+      staffApi(`/dining/restaurants/${restaurant.id}/permanent-menu`)]).then(([planBody, libraryBody, permanentBody]) => {
+      if (!active) return;
       setPlan(planBody); setLibrary(libraryBody.items); setPermanent(permanentBody);
-    } catch (error) {
+    }, error => {
+      if (!active) return;
       authCheck(error, onAuthenticationRequired);
       setFeedback({ tone: 'error', message: errorMessage(error) });
-    }
-  }, [restaurant.id, voyage.id, onAuthenticationRequired]);
-  useEffect(() => { setPlan(null); void load(); }, [load]);
+    });
+    return () => { active = false; };
+  }, [restaurant.id, voyage.id, onAuthenticationRequired, reloads]);
 
   const planned = plan?.rows.some(row => mealPeriods.some(period => row.meals[period]?.menu)) ?? false;
   const changedSessions = plan?.rows.flatMap(row => mealPeriods.flatMap(period => (row.meals[period]?.sessionsWithChanges ?? [])
@@ -337,7 +341,14 @@ function PermanentMenu({ restaurant, notice, onAuthenticationRequired }: Common 
     const body: Permanent = await staffApi(`/dining/restaurants/${restaurant.id}/permanent-menu`);
     setMenu(body); setSections(body.sections); setVersion(value => value + 1);
   }, [restaurant.id]);
-  useEffect(() => { load().catch(error => { authCheck(error, onAuthenticationRequired); setFeedback({ tone: 'error', message: errorMessage(error) }); }); }, [load, onAuthenticationRequired]);
+  useEffect(() => {
+    let active = true;
+    staffApi(`/dining/restaurants/${restaurant.id}/permanent-menu`).then((body: Permanent) => {
+      if (!active) return;
+      setMenu(body); setSections(body.sections); setVersion(value => value + 1);
+    }, error => { if (!active) return; authCheck(error, onAuthenticationRequired); setFeedback({ tone: 'error', message: errorMessage(error) }); });
+    return () => { active = false; };
+  }, [restaurant.id, onAuthenticationRequired]);
   async function publish() {
     if (!menu || pending) return;
     const found = sectionErrors(sections, true);
@@ -415,42 +426,47 @@ export function MenuEditor({ route, navigate, onAuthenticationRequired, listName
   const menuId = route.view === 'menu-edit' ? route.menuId : null;
   const libraryHash = menusHash(route.restaurantId, 'library', voyage?.id);
 
-  const load = useCallback(async () => {
-    if (!menuId) return null;
-    const body: Menu = await staffApi(`/dining/menus/${menuId}${voyage ? `?voyageId=${voyage.id}` : ''}`);
+  const voyageId = voyage?.id;
+  const menuPath = menuId ? `/dining/menus/${menuId}${voyageId ? `?voyageId=${voyageId}` : ''}` : null;
+  async function load() {
+    if (!menuPath) return null;
+    const body: Menu = await staffApi(menuPath);
     setMenu(body);
     return body;
-  }, [menuId, voyage]);
+  }
   useEffect(() => {
     if (state !== 'ready') return;
     let active = true;
     staffApi(`/dining/restaurants/${route.restaurantId}/permanent-menu`).then(body => { if (active) setPermanent(body); }).catch(() => undefined);
-    if (menuId) {
-      load().then(body => {
-        if (!active || !body) return;
+    if (menuPath) {
+      staffApi(menuPath).then((body: Menu) => {
+        if (!active) return;
+        setMenu(body);
         setName(body.name); setMeal(body.mealPeriod); setFormat(body.format); setSections(body.sections); setNote(body.note ?? ''); setVersion(value => value + 1);
       }).catch(error => { if (!active) return; authCheck(error, onAuthenticationRequired); if (error instanceof StaffApiError && error.status === 404) setMissing(true); else setFeedback({ tone: 'error', message: errorMessage(error) }); })
         .finally(() => { if (active) title.current?.focus(); });
     } else window.setTimeout(() => title.current?.focus(), 0);
     return () => { active = false; };
-  }, [state, menuId, route.restaurantId, load, onAuthenticationRequired]);
+  }, [state, menuPath, route.restaurantId, onAuthenticationRequired]);
   // While a file check runs, read the status every 2 seconds.
   const checking = menu?.pendingFile?.status === 'CHECKING';
+  const pendingId = menu?.pendingFile?.id;
   useEffect(() => {
-    if (!checking) return;
+    if (!checking || !menuPath) return;
     const timer = window.setInterval(() => {
-      load().then(body => {
-        if (body && body.pendingFile?.status !== 'CHECKING') {
-          if (body.lastFailedFile && body.lastFailedFile.id === menu?.pendingFile?.id) {
+      staffApi(menuPath).then((body: Menu) => {
+        setMenu(body);
+        if (body.pendingFile?.status !== 'CHECKING') {
+          if (body.lastFailedFile && body.lastFailedFile.id === pendingId) {
             setFeedback({ tone: 'error', message: 'The new file was not published.', details: [`${failureText[body.lastFailedFile.failureReason ?? ''] ?? 'The file did not pass the checks.'}${body.file ? ` Passengers still see the earlier file, ${body.file.originalName}.` : ''}`] });
-          } else if (body.file?.id === menu?.pendingFile?.id) {
+          } else if (body.file?.id === pendingId) {
             setFeedback({ tone: 'success', message: `New file published. Every date that uses ${body.name} shows it.` });
           }
         }
       }).catch(() => undefined);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [checking, load, menu?.pendingFile?.id]);
+  }, [checking, menuPath, pendingId]);
 
   const inUse = (menu?.usage.length ?? 0) > 0;
   const thisVoyage = menu?.usage.filter(item => item.voyageId === voyage?.id) ?? [];
@@ -664,7 +680,7 @@ function FilePanel({ menu, file, onChoose, error, pending, onReplace, onCancelCh
       <div className="swap-slot"><p className="slot-label">What passengers see</p>
         {published ? <FileCard file={published} label={<><span className="fm">{[published.detectedType, fileSize(published.sizeBytes), published.pages ? `${published.pages} ${published.pages === 1 ? 'page' : 'pages'}` : ''].filter(Boolean).join(', ')}</span>
           <span className="fm">Published {formatDay(published.createdAt.slice(0, 10)).split(' ').slice(1).join(' ')} by {published.createdByName}</span></>}>
-          <a className="secondary compact button-link" href={`/api/v1/staff/dining/menu-files/${published.id}`} target="_blank" rel="noopener noreferrer">Open<span className="sr-only"> {published.originalName} (opens in a new tab)</span></a>
+          <a className="secondary compact button-link" href={`/api/v1/staff/dining/menu-files/${published.id}`} target="_blank" rel="noopener noreferrer">Open{' '}<span className="sr-only">{published.originalName} (opens in a new tab)</span></a>
         </FileCard> : <p className="hint">No file is published yet. Passengers see nothing for this menu until a file passes the checks.</p>}
       </div>
       <div className="swap-slot"><p className="slot-label">{published ? 'Replacement' : 'New file'}</p>
@@ -694,15 +710,15 @@ export function Rotation({ route, navigate, onAuthenticationRequired, listName }
   useEffect(() => {
     if (state !== 'ready' || !voyage) return;
     let active = true;
-    setStart(current => current || voyage.startDate);
     staffApi(`/dining/restaurants/${route.restaurantId}/menus?voyageId=${voyage.id}`).then(body => { if (active) setLibrary(body.items); }).catch(error => authCheck(error, onAuthenticationRequired));
     window.setTimeout(() => title.current?.focus(), 0);
     return () => { active = false; };
   }, [state, voyage, route.restaurantId, onAuthenticationRequired]);
+  const startDate = start || voyage?.startDate || '';
   const options = library.filter(menu => menu.mealPeriod === meal && (menu.format === 'DISHES' || menu.file?.status === 'PASSED'));
   const nameOf = (id: string) => library.find(menu => menu.id === id)?.name ?? 'Menu';
   const dates = voyage ? datesBetween(voyage.startDate, voyage.endDate) : [];
-  const body = () => ({ voyageId: voyage!.id, mealPeriod: meal, startDate: start, menuIds: order });
+  const body = () => ({ voyageId: voyage!.id, mealPeriod: meal, startDate, menuIds: order });
   const stale = () => setReview(null);
   async function preview() {
     if (!voyage || order.length === 0) { setFeedback({ tone: 'error', message: 'Add at least one menu.' }); return; }
@@ -738,7 +754,7 @@ export function Rotation({ route, navigate, onAuthenticationRequired, listName }
         <section className="panel"><div className="field-grid rotation-grid">
           <div><label htmlFor="rot-meal">Meal</label><select id="rot-meal" value={meal} disabled={pending} onChange={event => { setMeal(event.target.value as MealPeriod); setOrder([]); stale(); }}>
             {mealPeriods.map(period => <option key={period} value={period}>{mealLabel(period)}</option>)}</select></div>
-          <div><label htmlFor="rot-start">Start on</label><select id="rot-start" value={start} disabled={pending} onChange={event => { setStart(event.target.value); stale(); }}>
+          <div><label htmlFor="rot-start">Start on</label><select id="rot-start" value={startDate} disabled={pending} onChange={event => { setStart(event.target.value); stale(); }}>
             {dates.map((date, index) => <option key={date} value={date}>{formatDay(date)} (day {index + 1})</option>)}</select></div>
         </div></section>
         <section className="panel"><div className="panel-head"><div><h2>Menus in order</h2><p>The order repeats when the voyage is longer than the list.</p></div></div>
@@ -747,7 +763,7 @@ export function Rotation({ route, navigate, onAuthenticationRequired, listName }
               <span className="rot-move"><button type="button" className="text-button" disabled={pending || index === 0} aria-label={`Move ${nameOf(id)} up`}
                 onClick={() => { const next = [...order]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setOrder(next); stale(); }}>↑</button></span>
               <span className="k">Day {index + 1}</span><span>{nameOf(id)}</span>
-              <button type="button" className="text-button" disabled={pending} onClick={() => { setOrder(order.filter((_, i) => i !== index)); stale(); }}>Remove<span className="sr-only"> {nameOf(id)}</span></button>
+              <button type="button" className="text-button" disabled={pending} onClick={() => { setOrder(order.filter((_, i) => i !== index)); stale(); }}>Remove{' '}<span className="sr-only">{nameOf(id)}</span></button>
             </li>)}</ol>}
           {order.length < LIMITS.rotation && <div className="add-line rot-add" style={{ border: 0 }}>
             <label htmlFor="rot-add" className="sr-only">{mealLabel(meal)} menu to add</label>
@@ -876,17 +892,17 @@ export function SessionMenuPage({ route, navigate, onAuthenticationRequired, lis
           const expanded = open.has(section.id!);
           return <section className="panel" key={section.id}>
             <div className="panel-head"><div><h2>{section.name}{count > 0 && <span className="status-chip status-late" style={{ marginLeft: 8, verticalAlign: 3 }}>{count} {count === 1 ? 'change' : 'changes'}</span>}</h2></div>
-              {!expanded && <button type="button" className="text-button" onClick={() => setOpen(new Set([...open, section.id!]))}>Show<span className="sr-only"> {section.name}</span></button>}</div>
+              {!expanded && <button type="button" className="text-button" onClick={() => setOpen(new Set([...open, section.id!]))}>Show{' '}<span className="sr-only">{section.name}</span></button>}</div>
             {expanded && <>
               <ul className="ov-list">{section.dishes.map(dish => {
                 const replaced = replaceOf(dish.id!);
                 if (removed(dish.id!)) return <li className="removed" key={dish.id}><span className="nm">{dish.name} <span className="status-chip status-released chg" style={{ textDecoration: 'none' }}>Removed</span></span>
-                  <span className="ds">Not served at this session.</span><span className="acts"><button type="button" className="text-button" disabled={!data.editable} onClick={() => undo(dish.id!)}>Undo<span className="sr-only"> {dish.name}</span></button></span></li>;
+                  <span className="ds">Not served at this session.</span><span className="acts"><button type="button" className="text-button" disabled={!data.editable} onClick={() => undo(dish.id!)}>Undo{' '}<span className="sr-only">{dish.name}</span></button></span></li>;
                 if (replaced) return <li className={editing === dish.id ? 'edit' : undefined} key={dish.id}>
                   <span className="nm"><span className="was">{dish.name}</span> → {replaced.name || 'New dish'} <span className="status-chip status-late chg">Replaced</span></span>
                   {editing !== dish.id && replaced.description && <span className="ds">{replaced.description}</span>}
                   <span className="acts">{editing !== dish.id && <button type="button" className="text-button" disabled={!data.editable} onClick={() => setEditing(dish.id!)}>Edit</button>}
-                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => { undo(dish.id!); setEditing(null); }}>Undo<span className="sr-only"> {dish.name}</span></button></span>
+                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => { undo(dish.id!); setEditing(null); }}>Undo{' '}<span className="sr-only">{dish.name}</span></button></span>
                   {editing === dish.id && <div className="fields">
                     <div><label htmlFor={`rep-${dish.id}`}>Dish</label><input id={`rep-${dish.id}`} value={replaced.name}
                       onChange={event => setChanges(changes.map(change => change === replaced ? { ...replaced, name: event.target.value } : change))} /></div>
@@ -896,13 +912,13 @@ export function SessionMenuPage({ route, navigate, onAuthenticationRequired, lis
                 </li>;
                 return <li key={dish.id}><span className="nm">{dish.name}</span>{dish.description && <span className="ds">{dish.description}</span>}
                   <span className="acts">
-                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => { setChanges([...changes, { type: 'REPLACE', dishId: dish.id!, name: dish.name, description: dish.description }]); setEditing(dish.id!); }}>Replace<span className="sr-only"> {dish.name}</span></button>
-                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => setChanges([...changes, { type: 'REMOVE', dishId: dish.id! }])}>Remove<span className="sr-only"> {dish.name}</span></button>
+                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => { setChanges([...changes, { type: 'REPLACE', dishId: dish.id!, name: dish.name, description: dish.description }]); setEditing(dish.id!); }}>Replace{' '}<span className="sr-only">{dish.name}</span></button>
+                    <button type="button" className="text-button" disabled={!data.editable} onClick={() => setChanges([...changes, { type: 'REMOVE', dishId: dish.id! }])}>Remove{' '}<span className="sr-only">{dish.name}</span></button>
                   </span></li>;
               })}
                 {changes.filter((change): change is Extract<Change, { type: 'ADD' }> => change.type === 'ADD' && change.sectionId === section.id).map((change, index) =>
                   <li key={`add-${index}`}><span className="nm">{change.name} <span className="status-chip status-walkin chg">Added</span></span>{change.description && <span className="ds">{change.description}</span>}
-                    <span className="acts"><button type="button" className="text-button" disabled={!data.editable} onClick={() => setChanges(changes.filter(item => item !== change))}>Undo<span className="sr-only"> {change.name}</span></button></span></li>)}
+                    <span className="acts"><button type="button" className="text-button" disabled={!data.editable} onClick={() => setChanges(changes.filter(item => item !== change))}>Undo{' '}<span className="sr-only">{change.name}</span></button></span></li>)}
                 {adding && adding.sectionId === section.id && <li className="edit"><span className="nm">New dish</span><span className="acts" />
                   <div className="fields">
                     <div><label htmlFor={`add-${section.id}`}>Dish</label><input id={`add-${section.id}`} value={adding.name} onChange={event => { const value = event.target.value; setAdding(current => current && { ...current, name: value }); }} /></div>
