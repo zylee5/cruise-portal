@@ -338,6 +338,8 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 
 ## M3. REMAINING DINING FUNCTIONS
 
+**Combined task D-01-D-05, 14 November 2026:** The developer allowed Claude to combine the M3 tasks and to approve the M3 documents for the developer. D-01 to D-05 are one task with one branch, one [review record](reviews/D-01-D-05.md), and one pull request. The [D-01-D-02 contract](contracts/D-01-D-02-dining-menus.md) and the [D-03-D-05 contract](contracts/D-03-D-05-dining-entry.md) are approved. The [M3 mock](design/M3-dining-mockup/index.html) is the approved visual reference. PRD §§8.5, 9.3, and 9.5 record the product decisions.
+
 ### D-01 — Publish structured dining menus
 
 - [ ] **Task complete**
@@ -350,7 +352,7 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - [ ] **Task complete**
 - **Result:** Authorized staff can publish or replace menu PDF/image files and add visible addenda. Passengers can view the published result.
 - **Acceptance checks:** Uploads use private S3-compatible storage. The backend checks file access, file types, content, sizes, and malware risk. It uses safe file names and response headers. A failed replacement keeps the earlier file available. Temporary and unused files follow the approved cleanup rules. The system does not expose private files through a public bucket.
-- **Decision gate:** Approve file metadata, upload, and retrieval contracts before coding.
+- **Decision gate:** Approve file metadata, upload, and retrieval contracts before coding. Approved on 14 November 2026 in the [D-01-D-02 contract](contracts/D-01-D-02-dining-menus.md).
 - **References:** PRD 9.5-9.6, 21.2; TDD 6.3, 7.2.
 
 ### D-03 — Record reserved dining attendance

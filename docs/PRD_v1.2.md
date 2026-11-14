@@ -534,6 +534,13 @@ Late admission must also satisfy the applicable admission cutoff.
 
 The system must audit authorized staff exceptions.
 
+**No-show and late-admission decision approved on 12 and 13 November 2026:**
+
+- Staff release the place of one attendee at a time, with a confirmation and no reason. The other attendees keep their places. No message is sent.
+- After a release, the reservation shows "Place released" with the time on the line of that person, to the person and to the manager.
+- A late attendee whose place is still held enters without a free seat. A released attendee needs a free seat.
+- After the late-admission cutoff, only an authorized exception admits a reserved attendee. The reason is optional. The exception always creates an audit record. A released place needs a free seat. A held place does not.
+
 ---
 
 # 9. DINING MANAGEMENT
@@ -590,6 +597,15 @@ For this reason, the system cannot calculate exact live restaurant occupancy fro
 
 The dashboard must not show entry-scan totals as exact live occupancy.
 
+**Dining entry decision approved on 12, 13, and 14 November 2026:**
+
+- The attendance scan permission covers entry, walk-ins, place release, normal late admission, and admission after the cutoff.
+- Scanning opens 10 minutes before the session start and closes at the session end.
+- A card that the system does not find on the voyage of the session gives one result: "Card not recognised". Phase 1 has no admission by name.
+- Walk-ins always need a staff action. Walk-ins are allowed until the session end while seats are free. The late-admission cutoff applies to reserved attendees only.
+- A walk-in is refused when the passenger has another active reserved place for the same meal period and date at a complimentary restaurant.
+- A reserved attendee who enters after the grace period shows the minutes late. This tag changes no rule.
+
 ## 9.4 Capacity and Late Admission
 
 The system must manage capacity for each dining session.
@@ -615,6 +631,18 @@ A menu can contain structured dish information.
 A menu can also contain PDF or image files.
 
 Published daily menus must use the current-day-plus-two-days window.
+
+**Menu library, menu plan, and rotation decision approved on 12 and 14 November 2026:**
+
+- One rule applies to every restaurant. For a session, passengers see the menu planned for that date and meal period, if one exists, plus the permanent menu. A restaurant that plans no dates serves its permanent menu.
+- Staff build menus once in a menu library for each restaurant. The library keeps menus across voyages. Staff select one library menu for each date and meal period in a menu plan. A rotation fills many dates in one step after a review.
+- A date with no planned menu shows the permanent menu, with no message. "No menu yet" shows only when the permanent menu has nothing for that meal period.
+- A meal keeps its menu as served after its last session on that date ends. A menu change applies to every meal still to come, also to a meal that is in service.
+- Staff can remove the menu of a date. Staff can delete a library menu only when no current or future date uses it.
+- A session change applies on top of the planned menu, or on top of the permanent menu when no menu is planned. A later library change keeps the session change.
+- The interface calls an addendum a "menu note". Menu changes publish at once, with no draft state. Dishes have a name and an optional description.
+- Menu files are PDF, PNG, or JPEG, up to 5 MB. A PDF has up to 10 pages. An image has up to 4000 px on its long side. The system checks the type from the content and scans each file for malware.
+- Significant menu changes (Section 9.7) come with the notification features. The system keeps a record of each menu change.
 
 ## 9.6 Session Menu Changes
 
