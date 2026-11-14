@@ -31,8 +31,8 @@ test-results/
 reports/
 .impeccable/review/
 .impeccable/live/
-.impeccable/config.local.json
-.impeccable/hook.cache.json
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
 
 # Runtime logs
 *.log

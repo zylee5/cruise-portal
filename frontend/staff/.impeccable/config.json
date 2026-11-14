@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-11-09T09:52:38.104Z",
+        "reason": "Claude: L469 is the pre-existing .timeline rail in account history (a 2px connector line for timeline dots), not a card side-tab accent"
+      }
+    ]
+  }
+}
