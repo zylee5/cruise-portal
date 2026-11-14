@@ -325,6 +325,8 @@ Full-pill radius, 4px/10px padding, 12px/700 text. Background + text color pair 
 
 10px-tall full-pill track in Hairline Mist, filled with Open Water. The fill turns Logged Navy for a completed or past state, and for a full session. Always paired with a text value nearby — never the only indicator of a quantity.
 
+**Room bar (Entry page).** A 12px segmented meter shows how the seats are used. Open Water segments show entries with a reservation. Deep Channel segments show walk-in entries. A 30% Open Water tint shows places that reservations still hold. The empty track shows free seats. Segments have a 2px gap. A key under the bar groups the parts by who they are. "Reservations" lists "123 arrived" and "89 expected". "Walk-ins" lists "4 admitted". Each part shows a swatch, a number, and a short label. The "N of N seats left" line above the bar gives the free seats.
+
 ### Cards / Containers
 
 - **Corner Style:** 22px.
@@ -390,7 +392,7 @@ Approved by the developer on 12 November 2026.
 
 Before you add a hint, try these in order:
 
-1. **Label.** A control names its action. A disabled control names its condition, for example "Release from 18:15".
+1. **Label.** A control names its action, for example "Release place". A disabled control names its condition.
 2. **State.** Use a disabled control, a chip, an empty cell, or a muted row.
 3. **Structure.** Use headings, grouping, or a preview of the real content.
 4. **Feedback.** After the action, a confirmation or an error names the result and the next step.
@@ -401,7 +403,7 @@ A hint is permitted when it states one of these:
 
 - A consequence that the screen cannot show: who else is affected, what is recorded, or what cannot be undone.
 - A constraint that the user must know before acting, for example accepted file types or a size limit.
-- Why a control that users expect is not there, for example a missing permission.
+- Why a control that users expect is not there, for example a missing permission. Another example is "Release opens at 18:15" above a list that has no Release buttons before the grace period ends.
 
 A hint must not:
 
@@ -418,6 +420,20 @@ A tooltip does not make a control self-explaining, because touch and keyboard us
 
 Passenger screens serve occasional phone users who can read English as a second language. The bar for "the screen makes this clear" is higher there than on staff screens.
 
+### Status and Result Text
+
+Approved by the developer on 13 November 2026.
+
+**The One-Fact Line Rule.** A status label, a result heading, or a line in a result card states one fact as one phrase.
+
+- Do not join two facts with " · ", for example "Admitted · Reserved". Write one phrase, for example "Admitted with reservation", or put each fact on its own line.
+- Do not put two sentences on one line. Do not end a label or a line with a full stop.
+- Put a number inside the phrase, for example "**33** seats left" or "1 of 3 arrived".
+- Give each part of a total its own label, for example the key under the Entry page room bar. Do not use a slash. Set the parts one step smaller than the total.
+- In a dialog, write each consequence as its own line with an icon, for example "Iris and Kai keep their places".
+
+The rule applies to new screens and to new items on existing screens, from M3. Shipped screens that join items with " · " keep that pattern until a task changes them. Examples are the R-07 passenger reservation header and attendee tags. When a new item goes into one of these lists, show the new item on its own line.
+
 ### Floating Calendar / Overlay
 
 18px-radius popover, Floating shadow, selected day solid Bridge Navy fill, today marked with a Beacon Amber inset ring, out-of-range days muted and disabled. This is the reference pattern for any date-scoped staff control, not a one-off.
@@ -433,7 +449,7 @@ Passenger screens serve occasional phone users who can read English as a second 
 - **Do** use a colored ring, not added shadow, for live/attention states.
 - **Do** keep the Passenger Portal on its own shell (navy band, My plans / What's on switch, sub-tabs, ticket stubs) in this token language, rather than shrinking the Staff Portal sidebar layout.
 - **Do** let labels, state, structure, and feedback explain the screen. Add a hint only when The Self-Explaining Rule permits it.
-- **Do** explain a business rule where it applies, for example on a disabled action ("Release from 18:15") or in a refusal.
+- **Do** explain a business rule where it applies, for example in a refusal, or in one line where an expected action is missing ("Release opens at 18:15").
 
 ### Don't:
 
@@ -442,6 +458,7 @@ Passenger screens serve occasional phone users who can read English as a second 
 - **Don't** spend the amber accent family on anything other than "active now" / "live now" states.
 - **Don't** rely on the Open Water meter fill's color alone for meaning (2.79:1 against its track) — always pair it with a text value.
 - **Don't** apply the old staff title-case heading convention; both portals use sentence case, matching the reference throughout, including its own staff-portal nav and headings.
+- **Don't** join two facts with " · " or write two sentences on one status line in new UI. Follow The One-Fact Line Rule.
 - **Don't** promote this dashboard's specific 4-column grid, hero-banner composition, or sidebar nav inventory into a system-wide template — those are this screen's content and composition, not reusable rules. The palette, type, radius, elevation, and component language are what generalize.
 - **Don't** add a hint that repeats a label or heading, describes what the screen shows, or explains how to use a visible control.
 - **Don't** move a hint into a tooltip or replace a label with an icon and call the control self-explaining.
