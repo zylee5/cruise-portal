@@ -43,6 +43,10 @@ class PassengerPinLookup {
         }
     }
 
+    byte[] cardHash(String credential) {
+        return HexFormat.of().parseHex(lookup("cruise-card:" + credential));
+    }
+
     String lookup(String pin) {
         requireKey();
         try {

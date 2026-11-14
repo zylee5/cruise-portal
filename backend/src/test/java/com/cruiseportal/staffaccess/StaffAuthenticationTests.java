@@ -343,7 +343,9 @@ class StaffAuthenticationTests {
                 "GET /dining/restaurants/{restaurantId}/menu-plan", "PUT /dining/restaurants/{restaurantId}/menu-plan/cells",
                 "POST /dining/restaurants/{restaurantId}/menu-plan/cells/remove",
                 "POST /dining/restaurants/{restaurantId}/menu-plan/rotation-preview", "POST /dining/restaurants/{restaurantId}/menu-plan/rotation",
-                "GET /dining/sessions/{sessionId}/menu", "PUT /dining/sessions/{sessionId}/menu");
+                "GET /dining/sessions/{sessionId}/menu", "PUT /dining/sessions/{sessionId}/menu",
+                "GET /dining/sessions/{sessionId}/entry", "POST /dining/sessions/{sessionId}/entry/scan",
+                "POST /dining/sessions/{sessionId}/entry/admit", "POST /dining/sessions/{sessionId}/entry/release");
         var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
         for (var route : StaffApiRoutes.ROUTES) {
             String name = route.method() + " " + route.path();

@@ -14,6 +14,9 @@ import tools.jackson.databind.ObjectMapper;
 public final class StaffFixtureSupport {
     private StaffFixtureSupport() {}
     public static void complete(Connection connection, UUID accountId, String staffId, String label, boolean grantAdmin) {
+        completeNamed(connection, accountId, staffId, "Fictional " + label, grantAdmin);
+    }
+    public static void completeNamed(Connection connection, UUID accountId, String staffId, String name, boolean grantAdmin) {
         var mapper = new ObjectMapper();
         var protection = new StaffIdentityProtection(mapper, System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
                 System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE"));
@@ -21,7 +24,7 @@ public final class StaffFixtureSupport {
         var accounts = new StaffAccountManagement(jdbc, null, protection, new Argon2PasswordEncoder(16, 32, 1, 65536, 3), mapper);
         var account = jdbc.queryForMap("SELECT * FROM staff_account WHERE id=? FOR UPDATE", accountId);
         if (account.get("current_identity_id") == null) {
-            var identity = mapper.valueToTree(Map.of("fullName", "Fictional " + label, "dateOfBirth", "1990-01-01", "documentType", "PASSPORT",
+            var identity = mapper.valueToTree(Map.of("fullName", name, "dateOfBirth", "1990-01-01", "documentType", "PASSPORT",
                     "issuingCountry", "MY", "documentNumber", "FICTIONAL-" + accountId, "expirationDate", "2030-12-31"));
             accounts.appendIdentity(account, protection.identity(identity), new StaffActor(accountId, staffId), mapper.createObjectNode());
             jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);

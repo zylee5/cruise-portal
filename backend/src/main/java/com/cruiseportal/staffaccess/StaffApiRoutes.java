@@ -62,6 +62,10 @@ final class StaffApiRoutes {
             new Route("POST", "/dining/restaurants/{restaurantId}/menu-plan/rotation", "POST dining menu resource", Activity.RENEWS),
             new Route("GET", "/dining/sessions/{sessionId}/menu", "GET dining menu resource", Activity.RENEWS),
             new Route("PUT", "/dining/sessions/{sessionId}/menu", "PUT dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/sessions/{sessionId}/entry", "Read dining entry and history", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/scan", "Scan a cruise card", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/admit", "Confirm dining admission", Activity.RENEWS),
+            new Route("POST", "/dining/sessions/{sessionId}/entry/release", "Release one attendee place", Activity.RENEWS),
             new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
             new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),
             new Route("GET", "/openapi", "Read the staff API description", Activity.NONE));
@@ -252,6 +256,18 @@ final class StaffApiRoutes {
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
     }
     private static Map<String, Object> diningRequestSchema(Route route) {
+        if (route.path().contains("/entry/")) {
+            if (route.path().endsWith("/scan")) {
+                return Map.of("type", "object", "required", List.of("credential"), "properties",
+                        Map.of("credential", Map.of("type", "string", "format", "password")));
+            }
+            if (route.path().endsWith("/admit")) {
+                return Map.of("type", "object", "required", List.of("scanId"), "properties", Map.of("scanId", UUID_SCHEMA,
+                        "reason", Map.of("type", List.of("string", "null"), "maxLength", 200)));
+            }
+            return Map.of("type", "object", "required", List.of("mutationId", "attendeeId"), "properties",
+                    Map.of("mutationId", UUID_SCHEMA, "attendeeId", UUID_SCHEMA));
+        }
         if (isMenuRoute(route)) {
             return StaffMenuSchemas.request(route);
         }

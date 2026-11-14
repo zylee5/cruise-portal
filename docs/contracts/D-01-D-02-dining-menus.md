@@ -224,7 +224,7 @@ New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MEN
 ### Fixtures and sample files
 
 - `tests/local/load-menu-data.sh`: loads the mock library for Fictional Coral Dining (dish menus only), a plan for the active voyage with one lunch gap two days from today, the permanent menus of both restaurants, and one session change at Fictional Harbor Grill. It refuses to run when menus exist.
-- `tests/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 5000 px image, a text file named `.pdf`, an encrypted PDF, and the EICAR test string named `.pdf`. The EICAR string is created at run time and is never committed.
+- `tests/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 5000 px image, a text file named `.pdf`, an encrypted PDF, the EICAR test string named `.pdf` (it fails the type check), and a valid one-page PDF with the EICAR test string attached (it fails only the malware scan). The EICAR string is created at run time and is never committed.
 
 ## 4. Failure and Consistency Rules
 

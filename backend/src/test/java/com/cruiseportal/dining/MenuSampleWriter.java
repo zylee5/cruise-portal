@@ -36,7 +36,8 @@ public final class MenuSampleWriter {
         Files.writeString(directory.resolve("menu-text.pdf"), "This is plain text, not a PDF.");
         String eicar = "X5O!P%@AP[4" + "\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
         Files.write(directory.resolve("menu-eicar.pdf"), eicar.getBytes(StandardCharsets.US_ASCII));
-        System.out.println("Created 9 disposable menu samples.");
+        malwarePdf(directory.resolve("menu-malware.pdf"), eicar.getBytes(StandardCharsets.US_ASCII));
+        System.out.println("Created 10 disposable menu samples.");
     }
 
     private static void pdf(Path path, int pages, boolean encrypted) throws Exception {
@@ -56,6 +57,25 @@ public final class MenuSampleWriter {
                 // These fictional passwords protect disposable samples only.
                 doc.protect(new StandardProtectionPolicy("sample-owner", "sample-reader", new AccessPermission()));
             }
+            doc.save(path.toFile());
+        }
+    }
+
+    /** A valid one-page PDF that carries the EICAR test string as an attachment. Only the malware scan rejects it. */
+    private static void malwarePdf(Path path, byte[] eicar) throws Exception {
+        try (var doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            var file = new org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile(doc, new java.io.ByteArrayInputStream(eicar));
+            file.setSubtype("text/plain");
+            file.setSize(eicar.length);
+            var spec = new org.apache.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecification();
+            spec.setFile("eicar.txt");
+            spec.setEmbeddedFile(file);
+            var tree = new org.apache.pdfbox.pdmodel.PDEmbeddedFilesNameTreeNode();
+            tree.setNames(java.util.Map.of("eicar.txt", spec));
+            var names = new org.apache.pdfbox.pdmodel.PDDocumentNameDictionary(doc.getDocumentCatalog());
+            names.setEmbeddedFiles(tree);
+            doc.getDocumentCatalog().setNames(names);
             doc.save(path.toFile());
         }
     }

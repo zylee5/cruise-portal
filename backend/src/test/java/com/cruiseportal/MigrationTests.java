@@ -60,7 +60,7 @@ class MigrationTests {
     @Test
     void migratesPostgres18OnceWithEmptyFoundationTables() throws Exception {
         var first = flyway("classpath:db/migration").migrate();
-        assertThat(first.migrationsExecuted).isEqualTo(11);
+        assertThat(first.migrationsExecuted).isEqualTo(12);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var version = statement.executeQuery("SHOW server_version_num");
             version.next();
@@ -82,7 +82,7 @@ class MigrationTests {
                     "dining_restaurant_version", "dining_mutation_receipt", "dining_reservation", "dining_reservation_attendee",
                     "dining_reservation_history", "dining_passenger_receipt", "dining_menu", "dining_menu_version",
                     "dining_permanent_menu", "dining_permanent_menu_version", "dining_menu_plan", "dining_menu_plan_history",
-                    "dining_session_menu", "dining_session_menu_version", "dining_menu_file", "dining_menu_file_deletion");
+                    "dining_session_menu", "dining_session_menu_version", "dining_menu_file", "dining_menu_file_deletion", "passenger_cruise_card", "dining_entry", "dining_entry_scan");
             for (String table : names) {
                 if (!table.equals("flyway_schema_history")) {
                     var count = statement.executeQuery("SELECT count(*) FROM " + table);
@@ -93,7 +93,7 @@ class MigrationTests {
         }
         var restarted = flyway("classpath:db/migration");
         assertThat(restarted.migrate().migrationsExecuted).isZero();
-        assertThat(restarted.info().applied()).hasSize(11);
+        assertThat(restarted.info().applied()).hasSize(12);
     }
 
     @Test
@@ -105,7 +105,7 @@ class MigrationTests {
             row.next();
             id = row.getObject(1, UUID.class);
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(4);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var row = statement.executeQuery("""
                     SELECT r.id,r.name,r.price_type,r.default_admission_type,r.default_seats,r.revision,v.snapshot
@@ -126,13 +126,13 @@ class MigrationTests {
     @Test
     void invalidSqlRollsBackAndDoesNotRecordCompletion() throws Exception {
         flyway("classpath:db/migration").migrate();
-        Files.writeString(migrations.resolve("V12__invalid.sql"),
+        Files.writeString(migrations.resolve("V13__invalid.sql"),
                 "CREATE TABLE must_rollback (id integer); SELECT missing_column FROM must_rollback;");
         var invalid = flyway("classpath:db/migration", "filesystem:" + migrations);
         assertThatThrownBy(invalid::migrate).isInstanceOf(FlywayException.class);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var result = statement.executeQuery("SELECT to_regclass('public.must_rollback'), "
-                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '12')");
+                    + "(SELECT count(*) FROM flyway_schema_history WHERE version = '13')");
             result.next();
             assertThat(result.getString(1)).isNull();
             assertThat(result.getInt(2)).isZero();
@@ -202,7 +202,7 @@ class MigrationTests {
             statement.execute("INSERT INTO staff_credential(staff_account_id,password_hash) SELECT id,'disposable-unusable-hash' FROM staff_account");
             statement.execute("INSERT INTO staff_admin_permission(staff_account_id,permission) SELECT id,'audit.read' FROM staff_account");
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(8);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(9);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var migrated = statement.executeQuery("SELECT a.staff_id,a.current_identity_id,a.activated_at=a.created_at,c.password_hash,c.kind,p.permission "
                     + "FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id JOIN staff_admin_permission p ON p.staff_account_id=a.id");

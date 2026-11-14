@@ -45,5 +45,11 @@ class MenuStorageIntegrationTests {
         assertThat(result).isNull();
         String eicar = "X5O!P%@AP[4" + "\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
         assertThat(scanner.scan(eicar.getBytes(StandardCharsets.US_ASCII))).isEqualTo("MALWARE_FOUND");
+        // The manual sample: a valid PDF that passes the structure checks and fails only the malware scan.
+        var samples = java.nio.file.Files.createTempDirectory("menu-samples");
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] attachment = java.nio.file.Files.readAllBytes(samples.resolve("menu-malware.pdf"));
+        assertThat(MenuFileChecks.check(attachment, bytes -> null).failure()).isNull();
+        assertThat(MenuFileChecks.check(attachment, scanner).failure()).isEqualTo("MALWARE_FOUND");
     }
 }

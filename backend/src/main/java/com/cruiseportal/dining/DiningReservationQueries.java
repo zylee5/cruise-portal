@@ -27,7 +27,7 @@ class DiningReservationQueries implements DiningPlans {
     record StaffReservation(UUID id, Name createdBy, Name manager, List<StaffAttendee> attendees, int seats) {}
     record SessionReservations(DiningSession.View session, int activePlaces, int seatsLeft, List<StaffReservation> items) {}
     private record Snapshot(DiningSession session, String restaurantName, UUID id, UUID creator, UUID manager,
-            List<UUID> attendees, boolean hadReservations) {}
+            List<UUID> attendees, List<String> statuses, List<String> releasedAt, int allocated, boolean hadReservations) {}
 
     private final JdbcTemplate jdbc;
     private final PassengerAccess passengers;
@@ -48,7 +48,7 @@ class DiningReservationQueries implements DiningPlans {
         Instant now = now();
         String today = now.atZone(ZoneId.of(voyage.shipTimezone())).toLocalDate().toString();
         var rows = snapshots("s.voyage_id=? AND EXISTS (SELECT 1 FROM dining_reservation_attendee a "
-                + "WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status='ACTIVE')", viewer.voyageId(), passengerId);
+                + "WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status IN ('ACTIVE','RELEASED'))", viewer.voyageId(), passengerId);
         var people = people(rows);
         var items = rows.stream().map(row -> {
             var session = row.session();
@@ -87,10 +87,10 @@ class DiningReservationQueries implements DiningPlans {
         staff.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, session.restaurantId()), RESERVATIONS_PERMISSION);
         var people = people(rows);
         var items = rows.stream().filter(row -> row.id() != null).map(row -> new StaffReservation(row.id(),
-                name(people.get(row.creator())), name(people.get(row.manager())), row.attendees().stream().map(people::get)
+                name(people.get(row.creator())), name(people.get(row.manager())), row.attendees().stream().filter(id -> "ACTIVE".equals(row.statuses().get(row.attendees().indexOf(id)))).map(people::get)
                         .map(person -> new StaffAttendee(person.givenName(), person.surname(), !person.adult())).toList(),
-                row.attendees().size())).toList();
-        int activePlaces = items.stream().mapToInt(StaffReservation::seats).sum();
+                java.util.Collections.frequency(row.statuses(), "ACTIVE"))).toList();
+        int activePlaces = rows.getFirst().allocated();
         var voyage = voyages.find(session.voyageId()).orElseThrow();
         return new SessionReservations(session.view(voyage, now(), activePlaces, rows.getFirst().hadReservations()), activePlaces,
                 Math.max(0, session.settings().seats() - activePlaces), items);
@@ -101,7 +101,14 @@ class DiningReservationQueries implements DiningPlans {
         return jdbc.query("""
                 SELECT s.*,t.name AS restaurant_name,r.id AS reservation_id,r.created_by,r.manager_id,
                     ARRAY(SELECT a.passenger_id FROM dining_reservation_attendee a
-                        WHERE a.reservation_id=r.id AND a.status='ACTIVE' ORDER BY a.added_order,a.id) AS attendee_ids,
+                        WHERE a.reservation_id=r.id AND a.status IN ('ACTIVE','RELEASED') ORDER BY a.added_order,a.id) AS attendee_ids,
+                    ARRAY(SELECT a.status FROM dining_reservation_attendee a WHERE a.reservation_id=r.id
+                        AND a.status IN ('ACTIVE','RELEASED') ORDER BY a.added_order,a.id) AS attendee_statuses,
+                    ARRAY(SELECT to_char(a.released_at AT TIME ZONE s.timezone,'HH24:MI') FROM dining_reservation_attendee a
+                        WHERE a.reservation_id=r.id AND a.status IN ('ACTIVE','RELEASED') ORDER BY a.added_order,a.id) AS release_times,
+                    (SELECT count(*) FROM dining_reservation_attendee a JOIN dining_reservation h ON h.id=a.reservation_id
+                        WHERE a.session_id=s.id AND a.status='ACTIVE' AND h.status='ACTIVE')
+                        + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND e.attendee_id IS NULL) AS allocated,
                     EXISTS(SELECT 1 FROM dining_reservation h WHERE h.session_id=s.id) AS had_reservations
                 FROM dining_session s JOIN restaurant t ON t.id=s.restaurant_id
                 LEFT JOIN dining_reservation r ON r.session_id=s.id AND r.status='ACTIVE'
@@ -109,7 +116,8 @@ class DiningReservationQueries implements DiningPlans {
                 """ + where + " ORDER BY s.starts_at,s.id,r.created_at,r.id", (rs, index) -> new Snapshot(
                         DiningSession.read(rs, index), rs.getString("restaurant_name"), rs.getObject("reservation_id", UUID.class),
                         rs.getObject("created_by", UUID.class), rs.getObject("manager_id", UUID.class),
-                        List.of((UUID[]) rs.getArray("attendee_ids").getArray()), rs.getBoolean("had_reservations")), parameters);
+                        List.of((UUID[]) rs.getArray("attendee_ids").getArray()), List.of((String[]) rs.getArray("attendee_statuses").getArray()),
+                        java.util.Arrays.asList((String[]) rs.getArray("release_times").getArray()), rs.getInt("allocated"), rs.getBoolean("had_reservations")), parameters);
     }
 
     private Map<UUID, Eligibility> people(List<Snapshot> rows) {
@@ -124,8 +132,12 @@ class DiningReservationQueries implements DiningPlans {
         return passengers.eligibility(ids).stream().collect(Collectors.toMap(Eligibility::passengerId, person -> person));
     }
 
-    private static List<Person> attendees(Snapshot row, Map<UUID, Eligibility> people) {
-        return row.attendees().stream().map(people::get).map(DiningReservationQueries::person).toList();
+    private static List<Attendee> attendees(Snapshot row, Map<UUID, Eligibility> people) {
+        return row.attendees().stream().map(id -> {
+            var value = people.get(id);
+            int index = row.attendees().indexOf(id);
+            return new Attendee(id, value.givenName(), value.surname(), !value.adult(), row.statuses().get(index), row.releasedAt().get(index));
+        }).toList();
     }
 
     private static Person person(Eligibility person) {
