@@ -159,7 +159,9 @@ it('reviews a rotation before applying it and returns to the plan', async () => 
     { date: today, menuId: italianId, menuName: 'Italian night', result: 'SET', reason: null }];
   const spy = serve(path => path.includes('/rotation') ? { items } : undefined);
   show(`#/restaurants/${rid}/menus/rotation?voyage=${voyage.id}`);
-  fireEvent.change(await screen.findByLabelText('Dinner menu to add'), { target: { value: italianId } });
+  // Wait for the library to load: the option exists only after the menus request answers.
+  await screen.findByRole('option', { name: 'Italian night' }, { timeout: 4000 });
+  fireEvent.change(screen.getByLabelText('Dinner menu to add'), { target: { value: italianId } });
   fireEvent.click(screen.getByRole('button', { name: 'Add a dinner menu from the library' }));
   fireEvent.click(screen.getByRole('button', { name: 'Review' }));
   expect(await screen.findByText('1 date is skipped. See the reasons in the list.', {}, { timeout: 4000 })).toBeInTheDocument();

@@ -48,6 +48,7 @@ class DiningApi implements StaffRouteHandler {
     private record RestaurantView(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats,
             long revision, boolean sessionsManage, boolean reservationsAccess, boolean menusManage, boolean attendanceScan) {}
 
+    private final DiningEntry entry;
     private final DiningMenus menus;
     private final StaffAccess access;
     private final VoyageDirectory voyages;
@@ -60,8 +61,9 @@ class DiningApi implements StaffRouteHandler {
     private final TransactionTemplate writeTransaction;
 
     DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch,
-            DiningReservationQueries queries, DiningMenus menus, JdbcTemplate jdbc,
+            DiningReservationQueries queries, DiningMenus menus, DiningEntry entry, JdbcTemplate jdbc,
             ObjectMapper mapper, PlatformTransactionManager manager) {
+        this.entry = entry;
         this.access = access;
         this.menus = menus;
         this.voyages = voyages;
@@ -84,6 +86,9 @@ class DiningApi implements StaffRouteHandler {
     @Override
     public Response handle(String method, String path, Map<String, String> input, UUID requestId) {
         try {
+            if (path.matches("/dining/sessions/[^/]+/entry(?:/[^/]+)?")) {
+                return entry.handle(method, path, input, requestId);
+            }
             if (menus.supports(path)) {
                 return menus.handle(method, path, input, requestId);
             }

@@ -165,6 +165,16 @@ After loading the fictional dining sessions, run `bash tests/local/load-menu-dat
 The loader refuses when menus exist. Run `bash tests/local/make-menu-samples.sh` to create upload samples in `.local/menu-samples/`.
 The samples include invalid files and the harmless EICAR antivirus test string. Keep this ignored directory local.
 
+#### Dining entry scenarios (M3)
+
+After the foundation, staff, passenger PIN, and dining loaders, run `bash tests/local/load-m3-data.sh`.
+The loader creates fictional passengers, cards, staff accounts, reservations, and sessions relative to load time.
+It writes credentials and the scenario table to `.local/m3-demo-credentials.md` with mode `600`. It prints only that path.
+Use Sam Lee for entry and menu checks. The file includes the menu-loader commands and sample-file results.
+Run the checks promptly because session phases change with the server clock.
+The loader refuses sessions that cross midnight or a reload before the previous scenarios end. It prints the next permitted time.
+A later run replaces active fixture cards. The loader never runs at startup or through a migration.
+
 ### Everyday commands
 
 | Action | Command |

@@ -197,7 +197,9 @@ final class PassengerApiDescription {
         for (String field : List.of("mealPeriod", "localStart", "localEnd", "restaurantName")) {
             fields.put(field, STRING);
         }
-        fields.put("attendees", array(person));
+        var attendee = new LinkedHashMap<String, Object>(Map.of("passengerId", UUID_SCHEMA, "givenName", STRING, "surname", STRING, "minor", BOOLEAN));
+        releasedFields(attendee);
+        fields.put("attendees", array(object(attendee)));
         if (itinerary) {
             for (String field : List.of("startsAt", "endsAt")) {
                 fields.put(field, Map.of("type", "string", "format", "date-time"));
@@ -216,6 +218,7 @@ final class PassengerApiDescription {
         var attendee = new LinkedHashMap<>(person);
         attendee.put("minor", BOOLEAN);
         attendee.put("canManage", BOOLEAN);
+        releasedFields(attendee);
         var fields = new LinkedHashMap<String, Object>();
         fields.put("id", UUID_SCHEMA);
         fields.put("status", Map.of("type", "string", "enum", List.of("ACTIVE", "CANCELLED")));
@@ -230,6 +233,11 @@ final class PassengerApiDescription {
         var required = List.copyOf(fields.keySet());
         fields.put("leavePreview", object(Map.of("successor", nullable(object(person)), "cancels", BOOLEAN, "losing", array(object(person)))));
         return Map.of("type", "object", "required", required, "properties", fields);
+    }
+
+    private static void releasedFields(Map<String, Object> attendee) {
+        attendee.put("status", Map.of("type", "string", "enum", List.of("ACTIVE", "RELEASED")));
+        attendee.put("releasedAt", Map.of("type", List.of("string", "null"), "pattern", "^[0-9]{2}:[0-9]{2}$"));
     }
 
     private static boolean changesReservation(PassengerApi.Route route) {

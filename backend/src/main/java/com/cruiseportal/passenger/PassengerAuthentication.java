@@ -74,6 +74,35 @@ class PassengerAuthentication implements PassengerAccess {
     }
 
     @Override
+    public Optional<CardHolder> findByCard(String credential, UUID voyageId) {
+        if (credential == null || credential.isEmpty() || credential.length() > 128
+                || credential.chars().anyMatch(value -> value < 32 || value > 126)) {
+            return Optional.empty();
+        }
+        return jdbc.query("""
+                SELECT p.*,g.voyage_id FROM passenger_cruise_card c
+                JOIN passenger_passenger p ON p.id=c.passenger_id
+                JOIN passenger_booking_group g ON g.id=p.booking_group_id
+                WHERE c.credential_hash=? AND c.revoked_at IS NULL AND g.voyage_id=?
+                """, (rs, row) -> {
+                    var person = eligibility(rs);
+                    return new CardHolder(person.passengerId(), person.givenName(), person.surname(), !person.adult(),
+                            rs.getBoolean("participation_active"));
+                }, pins.cardHash(credential), voyageId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<CardHolder> cardHolder(UUID passengerId, UUID voyageId) {
+        return jdbc.query("""
+                SELECT p.*,g.voyage_id FROM passenger_passenger p JOIN passenger_booking_group g ON g.id=p.booking_group_id
+                WHERE p.id=? AND g.voyage_id=?
+                """, (rs, n) -> {
+                    var person = eligibility(rs);
+                    return new CardHolder(person.passengerId(), person.givenName(), person.surname(), !person.adult(), rs.getBoolean("participation_active"));
+                }, passengerId, voyageId).stream().findFirst();
+    }
+
+    @Override
     public List<Eligibility> eligibility(List<UUID> passengerIds) {
         return passengerIds.stream().distinct().flatMap(id -> jdbc.query("""
                 SELECT p.*,g.voyage_id FROM passenger_passenger p

@@ -74,10 +74,11 @@ class DiningStore {
 
     int activePlaces(UUID session) {
         return jdbc.queryForObject("""
-                SELECT count(*) FROM dining_reservation_attendee a
+                SELECT (SELECT count(*) FROM dining_reservation_attendee a
                 JOIN dining_reservation r ON r.id=a.reservation_id
-                WHERE a.session_id=? AND a.status='ACTIVE' AND r.status='ACTIVE'
-                """, Integer.class, session);
+                WHERE a.session_id=? AND a.status='ACTIVE' AND r.status='ACTIVE')
+                    + (SELECT count(*) FROM dining_entry WHERE session_id=? AND attendee_id IS NULL)
+                """, Integer.class, session, session);
     }
 
     boolean hadReservations(UUID session) {

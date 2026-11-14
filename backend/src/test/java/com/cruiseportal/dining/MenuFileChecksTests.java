@@ -21,10 +21,10 @@ class MenuFileChecksTests {
             calls.incrementAndGet();
             return null;
         };
-        for (String file : new String[] {"menu-two-pages.pdf", "menu.png", "menu.jpg"}) {
+        for (String file : new String[] {"menu-two-pages.pdf", "menu.png", "menu.jpg", "menu-malware.pdf"}) {
             assertThat(MenuFileChecks.check(Files.readAllBytes(directory.resolve(file)), clean).failure()).as(file).isNull();
         }
-        assertThat(calls).hasValue(3);
+        assertThat(calls).hasValue(4);
         var expected = java.util.Map.of("menu-eleven-pages.pdf", "TOO_MANY_PAGES", "menu-5000px.png", "IMAGE_TOO_LARGE",
                 "menu-over-5mb.pdf", "TOO_LARGE", "menu-text.pdf", "UNSUPPORTED_TYPE", "menu-encrypted.pdf", "UNREADABLE",
                 "menu-eicar.pdf", "UNSUPPORTED_TYPE");
@@ -35,7 +35,7 @@ class MenuFileChecksTests {
                 throw new AssertionError(failure);
             }
         });
-        assertThat(calls).hasValue(3);
+        assertThat(calls).hasValue(4);
         assertThat(MenuFileChecks.check(new byte[0], clean).failure()).isEqualTo("UNREADABLE");
         assertThat(MenuFileChecks.check("%PDF-corrupt".getBytes(java.nio.charset.StandardCharsets.US_ASCII), clean).failure()).isEqualTo("UNREADABLE");
         assertThat(MenuFileChecks.check(new byte[] {(byte) 255, (byte) 216, 0}, clean).failure()).isEqualTo("UNREADABLE");

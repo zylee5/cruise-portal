@@ -28,7 +28,7 @@ class DiningReservations {
             return new Person(person.passengerId(), person.givenName(), person.surname());
         }
     }
-    record Attendee(UUID passengerId, String givenName, String surname, boolean minor, boolean canManage) {}
+    record Attendee(UUID passengerId, String givenName, String surname, boolean minor, boolean canManage, String status, String releasedAt) {}
     record Viewer(UUID passengerId, boolean manager, boolean attendee) {}
     record LeavePreview(Person successor, boolean cancels, List<Person> losing) {}
     record Reservation(UUID id, String status, long revision, DiningSession.PassengerView session,
@@ -368,7 +368,7 @@ class DiningReservations {
         return jdbc.query("""
                 SELECT r.* FROM dining_reservation r WHERE r.id=? AND (r.manager_id=? OR EXISTS (
                     SELECT 1 FROM dining_reservation_attendee a WHERE a.reservation_id=r.id AND a.passenger_id=?
-                    AND (a.status='ACTIVE' OR (r.status='CANCELLED' AND a.status='CANCELLED'))))
+                    AND (a.status IN ('ACTIVE','RELEASED') OR (r.status='CANCELLED' AND a.status='CANCELLED'))))
                 """ + (lock ? " FOR UPDATE" : ""), (rs, n) -> new Header(rs.getObject("id", UUID.class), rs.getObject("session_id", UUID.class),
                         rs.getObject("created_by", UUID.class), rs.getObject("manager_id", UUID.class),
                         rs.getString("status"), rs.getLong("revision")), id, viewer, viewer)
@@ -386,7 +386,7 @@ class DiningReservations {
     private boolean readable(Header header, UUID viewer) {
         return viewer.equals(header.manager()) || jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM dining_reservation_attendee WHERE reservation_id=? AND passenger_id=?
-                    AND (status='ACTIVE' OR (?='CANCELLED' AND status='CANCELLED')))
+                    AND (status IN ('ACTIVE','RELEASED') OR (?='CANCELLED' AND status='CANCELLED')))
                 """, Boolean.class, header.id(), viewer, header.status());
     }
 
@@ -398,13 +398,22 @@ class DiningReservations {
         ids.add(header.manager());
         var people = people(ids);
         var attendees = active.stream().map(people::get).map(person -> new Attendee(person.passengerId(),
-                person.givenName(), person.surname(), !person.adult(), person.adult() && person.eligible())).toList();
+                person.givenName(), person.surname(), !person.adult(), person.adult() && person.eligible(),
+                attendeeState(id, person.passengerId(), "status"), attendeeState(id, person.passengerId(), "released_at"))).toList();
         var session = jdbc.queryForObject("SELECT * FROM dining_session WHERE id=?", DiningSession::read, header.session());
         var view = sessionView(session, now, viewer);
         return new Reservation(id, header.status(), header.revision(), view, Person.from(people.get(header.creator())),
                 Person.from(people.get(header.manager())), attendees, new Viewer(viewer, viewer.equals(header.manager()), active.contains(viewer)),
                 view.bookingClosesLocal(), session.settings().date().atTime(session.settings().start()).toString(),
                 active.contains(viewer) ? leavePreview(header, viewer, active, people) : null);
+    }
+
+    private String attendeeState(UUID reservation, UUID passenger, String field) {
+        return jdbc.queryForObject("""
+                SELECT CASE WHEN ?='status' THEN a.status ELSE to_char(a.released_at AT TIME ZONE s.timezone,'HH24:MI') END
+                FROM dining_reservation_attendee a JOIN dining_session s ON s.id=a.session_id
+                WHERE a.reservation_id=? AND a.passenger_id=? AND a.status IN ('ACTIVE','RELEASED')
+                """, String.class, field, reservation, passenger);
     }
 
     private LeavePreview leavePreview(Header header, UUID viewer, List<UUID> active, Map<UUID, Eligibility> people) {
@@ -438,9 +447,9 @@ class DiningReservations {
     private Mine mine(UUID viewer, UUID session) {
         var headers = jdbc.query("""
                 SELECT r.id,r.manager_id,EXISTS(SELECT 1 FROM dining_reservation_attendee a
-                    WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status='ACTIVE') AS attending
+                    WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status IN ('ACTIVE','RELEASED')) AS attending
                 FROM dining_reservation r WHERE r.session_id=? AND r.status='ACTIVE' AND (r.manager_id=? OR EXISTS (
-                    SELECT 1 FROM dining_reservation_attendee a WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status='ACTIVE'))
+                    SELECT 1 FROM dining_reservation_attendee a WHERE a.reservation_id=r.id AND a.passenger_id=? AND a.status IN ('ACTIVE','RELEASED')))
                 ORDER BY attending DESC,r.created_at,r.id LIMIT 1
                 """, (rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getObject("manager_id", UUID.class)),
                 viewer, session, viewer, viewer);
@@ -459,7 +468,7 @@ class DiningReservations {
 
     private List<UUID> attendeeIds(UUID reservation) {
         return jdbc.queryForList("""
-                SELECT passenger_id FROM dining_reservation_attendee WHERE reservation_id=? AND status='ACTIVE' ORDER BY added_order
+                SELECT passenger_id FROM dining_reservation_attendee WHERE reservation_id=? AND status IN ('ACTIVE','RELEASED') ORDER BY added_order
                 """, UUID.class, reservation);
     }
 
@@ -493,6 +502,20 @@ class DiningReservations {
                     return new Limit(passenger, reason, new Conflict(place.restaurantName(), other.settings().mealPeriod(),
                             other.settings().start().toString(), other.settings().date().toString()));
                 }
+            }
+        }
+        if (complimentary) {
+            var entries = jdbc.query("""
+                    SELECT s.*,r.name AS restaurant_name,r.price_type FROM dining_entry e
+                    JOIN dining_session s ON s.id=e.session_id JOIN restaurant r ON r.id=s.restaurant_id
+                    WHERE e.passenger_id=? AND e.counts_for_meal_limit AND s.voyage_id=? AND s.session_date=? AND s.meal_period=?
+                    ORDER BY s.starts_at,s.id LIMIT 1
+                    """, (rs, n) -> new Place(DiningSession.read(rs, n), rs.getString("restaurant_name"), rs.getString("price_type")),
+                    passenger, target.voyageId(), target.settings().date(), target.settings().mealPeriod());
+            if (!entries.isEmpty()) {
+                var entry = entries.getFirst();
+                return new Limit(passenger, "MEAL_LIMIT", new Conflict(entry.restaurantName(), entry.session().settings().mealPeriod(),
+                        entry.session().settings().start().toString(), entry.session().settings().date().toString()));
             }
         }
         return null;

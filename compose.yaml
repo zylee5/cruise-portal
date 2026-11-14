@@ -22,12 +22,19 @@ services:
         storage_key=$$(printf '%s' "$$MENU_STORAGE_ACCESS_KEY" | sed 's/\\/\\\\/g;s/"/\\"/g')
         storage_secret=$$(printf '%s' "$$MENU_STORAGE_SECRET_KEY" | sed 's/\\/\\\\/g;s/"/\\"/g')
         printf '%s' '{"identities":[{"name":"menu-backend","credentials":[{"accessKey":"'"$$storage_key"'","secretKey":"'"$$storage_secret"'"}],"actions":["Admin:cruise-menu-files","Read:cruise-menu-files","Write:cruise-menu-files","List:cruise-menu-files","Tagging:cruise-menu-files"]}]}' > /tmp/s3.json
-        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -volume.max=5
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -volume.max=16 -master.volumeSizeLimitMB=128
     environment:
       MENU_STORAGE_ACCESS_KEY: ${MENU_STORAGE_ACCESS_KEY:?Set MENU_STORAGE_ACCESS_KEY}
       MENU_STORAGE_SECRET_KEY: ${MENU_STORAGE_SECRET_KEY:?Set MENU_STORAGE_SECRET_KEY}
     volumes:
       - menu-storage-data:/data
+    # The S3 gateway answers /healthz once the filer and volume server serve requests.
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8333/healthz']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 5s
     # Only the authenticated S3 gateway is reachable from the backend network.
     # Master, filer, and volume HTTP services bind to loopback.
   clamav:
@@ -58,7 +65,7 @@ services:
       postgres:
         condition: service_healthy
       menu-storage:
-        condition: service_started
+        condition: service_healthy
       clamav:
         condition: service_started
   passenger:
