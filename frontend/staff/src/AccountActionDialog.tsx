@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-export function AccountActionDialog({ title, pending, onDismiss, wide = false, children }: {
-  title: string; pending: boolean; onDismiss: () => void; wide?: boolean; children: ReactNode;
+export function AccountActionDialog({ title, pending, onDismiss, wide = false, className, children }: {
+  title: string; pending: boolean; onDismiss: () => void; wide?: boolean; className?: string; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -19,7 +19,7 @@ export function AccountActionDialog({ title, pending, onDismiss, wide = false, c
       if (trigger?.isConnected) trigger.focus();
     };
   }, []);
-  return <dialog ref={dialog} className={wide ? 'account-action-dialog wide-dialog' : 'account-action-dialog'} aria-modal="true" aria-labelledby="account-action-title"
+  return <dialog ref={dialog} className={['account-action-dialog', wide ? 'wide-dialog' : '', className ?? ''].filter(Boolean).join(' ')} aria-modal="true" aria-labelledby="account-action-title"
     aria-describedby="account-action-description" tabIndex={-1} onKeyDown={event => {
       if (event.key !== 'Tab') return;
       const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(

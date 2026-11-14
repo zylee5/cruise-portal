@@ -10,7 +10,14 @@ export type DiningRoute =
   | { view: 'session-create'; restaurantId: string; voyageId?: string; date?: string }
   | { view: 'session-edit'; restaurantId: string; sessionId: string; voyageId?: string }
   | { view: 'copy'; restaurantId: string; voyageId?: string; date?: string }
-  | { view: 'reservations'; restaurantId: string; sessionId: string; voyageId?: string };
+  | { view: 'reservations'; restaurantId: string; sessionId: string; voyageId?: string }
+  | { view: 'entry'; restaurantId: string; sessionId: string; voyageId?: string }
+  | { view: 'session-menu'; restaurantId: string; sessionId: string; voyageId?: string }
+  | { view: 'menus'; restaurantId: string; tab: MenusTab; voyageId?: string }
+  | { view: 'menu-new'; restaurantId: string; meal?: 'BREAKFAST' | 'LUNCH' | 'DINNER'; voyageId?: string }
+  | { view: 'menu-edit'; restaurantId: string; menuId: string; voyageId?: string }
+  | { view: 'rotation'; restaurantId: string; voyageId?: string };
+export type MenusTab = 'plan' | 'library' | 'permanent';
 
 const uuid = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 export function readDiningRoute(hash = window.location.hash): DiningRoute {
@@ -29,9 +36,28 @@ export function readDiningRoute(hash = window.location.hash): DiningRoute {
   if (match) return { view: 'session-create', restaurantId: match[1].toLowerCase(), voyageId, date };
   match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/${uuid}/reservations$`, 'i'));
   if (match) return { view: 'reservations', restaurantId: match[1].toLowerCase(), sessionId: match[2].toLowerCase(), voyageId };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/${uuid}/entry$`, 'i'));
+  if (match) return { view: 'entry', restaurantId: match[1].toLowerCase(), sessionId: match[2].toLowerCase(), voyageId };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/${uuid}/menu$`, 'i'));
+  if (match) return { view: 'session-menu', restaurantId: match[1].toLowerCase(), sessionId: match[2].toLowerCase(), voyageId };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/menus(?:/(plan|library|permanent))?$`, 'i'));
+  if (match) return { view: 'menus', restaurantId: match[1].toLowerCase(), tab: (match[2]?.toLowerCase() ?? 'plan') as MenusTab, voyageId };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/menus/new$`, 'i'));
+  if (match) {
+    const meal = query.get('meal');
+    return { view: 'menu-new', restaurantId: match[1].toLowerCase(), voyageId,
+      meal: meal === 'BREAKFAST' || meal === 'LUNCH' || meal === 'DINNER' ? meal : undefined };
+  }
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/menus/rotation$`, 'i'));
+  if (match) return { view: 'rotation', restaurantId: match[1].toLowerCase(), voyageId };
+  match = path.match(new RegExp(`^#/restaurants/${uuid}/menus/${uuid}$`, 'i'));
+  if (match) return { view: 'menu-edit', restaurantId: match[1].toLowerCase(), menuId: match[2].toLowerCase(), voyageId };
   match = path.match(new RegExp(`^#/restaurants/${uuid}/sessions/${uuid}$`, 'i'));
   if (match) return { view: 'session-edit', restaurantId: match[1].toLowerCase(), sessionId: match[2].toLowerCase(), voyageId };
   return { view: 'list' };
+}
+export function menusHash(restaurantId: string, tab: MenusTab, voyageId?: string) {
+  return `#/restaurants/${restaurantId}/menus/${tab}${voyageId ? `?voyage=${voyageId}` : ''}`;
 }
 export function restaurantHash(restaurantId: string, voyageId?: string, date?: string) {
   const query = new URLSearchParams();

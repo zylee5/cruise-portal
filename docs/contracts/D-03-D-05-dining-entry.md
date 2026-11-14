@@ -96,7 +96,25 @@ The scan route evaluates in this order:
    - After the cutoff, seat free: `CAN_ADMIT_EXCEPTION { scanId, placeHeld: false, releasedAt, seatsLeft }`. No seat: `CANNOT_ADMIT { reason: NO_SEATS, releasedAt }`.
 7. Walk-in checks, in order: `RESERVATION_ONLY`, `MEAL_LIMIT { conflict }`, `OVERLAP { conflict }` (an active reserved place in an overlapping session at any restaurant, PRD §8.2 item 1), `NO_SEATS`. A failed check gives `CANNOT_ADMIT_WALK_IN { reason, conflict }`. Otherwise `CAN_ADMIT_WALK_IN { scanId, seatsLeft, mealLimitApplies }`.
 
-`conflict = { restaurantName, sessionDate, localStart, localEnd, kind: RESERVATION or ENTRY }`. `reservation = { managerName, size, people: [{ name, minor, state: ARRIVED, NOT_ARRIVED, or RELEASED }] }`.
+Each result is one JSON object with `result` (the code above) and, when a passenger is known, `person: { givenName, surname, minor }`. The other fields:
+
+| `result` | Fields |
+|---|---|
+| `ADMITTED` | `admission`, `lateMinutes`, `placeWasReleased`, `mealLimitApplies`, `reservation` (null for a walk-in), `seatsLeft`, `recordedAt` |
+| `ALREADY_RECORDED` | `recordedAt`, `recordedByName` |
+| `CAN_ADMIT_WALK_IN` | `scanId`, `seatsLeft`, `mealLimitApplies` |
+| `CANNOT_ADMIT_WALK_IN` | `reason`, `conflict` (null unless `MEAL_LIMIT` or `OVERLAP`) |
+| `CAN_ADMIT_LATE` | `scanId`, `releasedAt`, `seatsLeft`, `reservation` |
+| `CANNOT_ADMIT_LATE` | `releasedAt`, `reservation` |
+| `CAN_ADMIT_EXCEPTION` | `scanId`, `placeHeld`, `releasedAt` (null when held), `seatsLeft`, `reservation` |
+| `CANNOT_ADMIT` | `reason: NO_SEATS`, `releasedAt`, `reservation` |
+| `SCAN_NOT_OPEN` | `opensAt` |
+| `CARD_NOT_VALID`, `CARD_NOT_RECOGNISED`, `SCAN_CLOSED` | none |
+
+- `conflict = { restaurantName, sessionDate, localStart, localEnd, kind: RESERVATION or ENTRY }`.
+- `reservation = { manager: { givenName, surname }, size, arrivedCount, people: [{ givenName, surname, minor, state: ARRIVED, NOT_ARRIVED, or RELEASED }] }`. `size` counts active and released attendees.
+- `mealLimitApplies` is true when the walk-in counts toward the meal-period limit (a complimentary restaurant).
+- All time fields (`recordedAt`, `releasedAt`, `opensAt`) are ISO-8601 instants. The client shows them in the session time zone.
 
 ### Decision 6 — Times
 
@@ -125,10 +143,10 @@ All paths use `/api/v1/staff`. Every route needs `dining.attendance.scan` at the
 |---|---|
 | `GET /dining/sessions/{sid}/entry` | `EntryPage` below. |
 | `POST /dining/sessions/{sid}/entry/scan` | `{ credential }` in the JSON body. `200` with a Decision 5 result. |
-| `POST /dining/sessions/{sid}/entry/admit` | `{ scanId, reason }`. `reason` only for an exception. `200` with `ADMITTED { name, admission, lateMinutes, seatsLeft, recordedAt }` or a new Decision 5 result. |
+| `POST /dining/sessions/{sid}/entry/admit` | `{ scanId, reason }`. `reason` only for an exception. `200` with an `ADMITTED` result or a new Decision 5 result. |
 | `POST /dining/sessions/{sid}/entry/release` | `{ mutationId, attendeeId }`. `200 { name, releasedAt }`. Receipt pattern of R-01. |
 
-`EntryPage = { session: { id, restaurantId, restaurantName, priceType, sessionDate, mealPeriod, localStart, localEnd, admissionType, seats }, serverNow, scanOpensAt, graceEndsAt, lateCutoffAt, state: NOT_OPEN, OPEN, or CLOSED, counts: { entries, reservationEntries, walkInEntries, expected, released, seatsLeft }, notArrived: [{ attendeeId, name, minor, reservation: { managerName, size, arrivedCount } }], arrived: [{ name, minor, recordedAt, admission, lateMinutes, reason }], released: [{ attendeeId, name, minor, reservation, releasedAt, releasedByName }] }`.
+`EntryPage = { session: { id, restaurantId, restaurantName, priceType, sessionDate, mealPeriod, localStart, localEnd, timezone, startsAt, endsAt, admissionType, seats }, serverNow, scanOpensAt, graceEndsAt, lateCutoffAt, state: NOT_OPEN, OPEN, or CLOSED, counts: { entries, reservationEntries, walkInEntries, expected, released, seatsLeft }, notArrived: [{ attendeeId, person, reservation }], arrived: [{ person, recordedAt, admission, lateMinutes, reason }], released: [{ attendeeId, person, reservation, releasedAt, releasedByName }] }`. `person` and `reservation` use the Decision 5 shapes. Times are ISO-8601 instants. `reservationEntries` counts entries with an attendee. `walkInEntries` counts entries with no attendee.
 
 - `expected` is the number of active places with no entry.
 - Lists are sorted: not arrived by manager name, then name. Arrived by newest entry. Released by newest release.
@@ -137,7 +155,7 @@ New errors: `404 SESSION_NOT_FOUND`, `404 ATTENDEE_NOT_FOUND`, `409 SCAN_EXPIRED
 
 ### HTTP interfaces — passenger
 
-R-03, R-04, R-06, and R-07 attendee items add `status` (`ACTIVE` or `RELEASED`) and `releasedAt` (ship-local `HH:mm`, or null). No route is new.
+R-03, R-04, R-06, and R-07 attendee items add `status` (`ACTIVE` or `RELEASED`) and `releasedAt` (ship-local `HH:mm`, or null). A released attendee stays in the `attendees` list of the reservation. No route is new.
 
 ### Audit
 

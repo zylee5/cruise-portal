@@ -9,6 +9,8 @@ const paths: Record<string, React.ReactNode> = {
   check: <path d="m5.5 12.5 4 4 9-9" />,
   swap: <path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5" />,
   plus: <path d="M12 5.5v13M5.5 12h13" />,
+  menu: <><path d="M6 3.5h12a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
+  ext: <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />,
   door: <><path d="M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2" /><path d="M3 12h13l-3-3M13 15l3-3" /></>,
 };
 

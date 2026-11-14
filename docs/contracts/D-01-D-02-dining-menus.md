@@ -135,6 +135,7 @@ A library menu has one meal period. Staff can change it only when no plan cell a
 
 - `GET /dining/restaurants` also shows a restaurant to staff with `dining.menus.manage` or `dining.attendance.scan` there. The response adds `menusManage` and `attendanceScan` flags.
 - The session list of a restaurant is readable with any of `dining.sessions.manage`, `dining.reservations.access`, `dining.menus.manage`, or `dining.attendance.scan` there. Writes keep their R-01 permission.
+- `GET /dining/voyages` is readable by staff who hold any of these four permissions at one restaurant or more.
 
 ### Decision 11 — Work split
 
@@ -162,7 +163,7 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 
 | Method and path | Request / result |
 |---|---|
-| `GET /dining/restaurants/{rid}/menus?voyageId=` | `{ items: MenuSummary[] }`, grouped by the client. `MenuSummary = { id, name, mealPeriod, format, dishCount, file: FileSummary or null, plannedDates: [date] on this voyage, otherVoyageDateCount, updatedAt, updatedByName, deletable, revision }`. |
+| `GET /dining/restaurants/{rid}/menus?voyageId=` | `{ items: MenuSummary[] }`, grouped by the client. `MenuSummary = { id, name, mealPeriod, format, dishCount, file: FileSummary or null (the published file), hasNote, plannedDates: [date] on this voyage, otherVoyageDateCount, updatedAt, updatedByName, deletable, revision }`. `plannedDates` and `otherVoyageDateCount` count plan cells of meals that are not served. Without `voyageId`, `plannedDates` is empty and all cells count as other voyages. |
 | `POST /dining/restaurants/{rid}/menus` | `{ mutationId, name, mealPeriod, format, sections (DISHES only), note }`. `201` with `Menu`. A `FILE` menu starts with no file. |
 | `GET /dining/menus/{menuId}?voyageId=` | `Menu = MenuSummary + { sections, note, usage: [{ voyageId, voyageName, date, mealPeriod }], sessionsWithChanges: [{ sessionId, date, localStart, localEnd }], pendingFile: FileSummary or null, lastFailedFile: FileSummary or null }`. `usage` lists meals that are not served. |
 | `PUT /dining/menus/{menuId}` | `{ mutationId, expectedRevision, name, mealPeriod, sections (DISHES only), note }`. Returns `Menu`. |
@@ -170,17 +171,17 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 | `POST /dining/menus/{menuId}/file` | `multipart/form-data` with `file` and `mutationId`. `202` with `FileSummary` (`CHECKING`). Only a `FILE` menu. One check at a time for each menu: `409 FILE_CHECK_RUNNING`. |
 | `POST /dining/menu-files/{fileId}/cancel` | `{ mutationId }`. `200` with `FileSummary`. Has no effect after the check ends. |
 | `GET /dining/menu-files/{fileId}` | The file content, with the Decision 9 headers. Any file of the restaurant. |
-| `GET /dining/restaurants/{rid}/permanent-menu` | `{ sections, revision, updatedAt, updatedByName }`. |
-| `PUT /dining/restaurants/{rid}/permanent-menu` | `{ mutationId, expectedRevision, sections }`. |
-| `GET /dining/restaurants/{rid}/menu-plan?voyageId=` | `{ voyage, today, windowEnd, rows: [{ date, meals: { BREAKFAST, LUNCH, DINNER: Cell } }] }`. `Cell = { menu: MenuSummary-lite or null, note, editable, served, hasSessions, sessionsWithChanges: [{ sessionId, localStart }], revision }`. |
+| `GET /dining/restaurants/{rid}/permanent-menu` | `{ sections, revision, updatedAt, updatedByName }`. A restaurant with no permanent menu returns `sections: []`, `revision: 0`, and nulls. |
+| `PUT /dining/restaurants/{rid}/permanent-menu` | `{ mutationId, expectedRevision, sections }`. `expectedRevision` is `0` for the first save. Returns the GET result. |
+| `GET /dining/restaurants/{rid}/menu-plan?voyageId=` | `{ voyage, today, windowEnd, rows: [{ date, meals: { BREAKFAST, LUNCH, DINNER: Cell } }] }`. `Cell = { menu: { id, name, format, dishCount, fileType, hasNote } or null, note, editable, served, hasSessions, sessionsWithChanges: [{ sessionId, localStart }], revision }`. `revision` is null for an empty cell. `today` and `windowEnd` are ship-local dates. `sessionsWithChanges` lists the sessions of that meal on that date with mode `CHANGED` or `DIFFERENT`, or with a session note. Every voyage date has a row with all three meal periods. |
 | `PUT /dining/restaurants/{rid}/menu-plan/cells` | `{ mutationId, voyageId, date, mealPeriod, menuId, note, expectedRevision (null for an empty cell) }`. Returns `Cell`. |
 | `POST /dining/restaurants/{rid}/menu-plan/cells/remove` | `{ mutationId, voyageId, date, mealPeriod, expectedRevision }`. Returns `Cell`. |
 | `POST /dining/restaurants/{rid}/menu-plan/rotation-preview` | `{ voyageId, mealPeriod, startDate, menuIds }`. `200 { items: [{ date, menuId, menuName, result: SET or SKIPPED, reason }] }`. No write. |
 | `POST /dining/restaurants/{rid}/menu-plan/rotation` | Same body plus `mutationId`. Same result shape. |
-| `GET /dining/sessions/{sid}/menu` | `{ session, base: { kind: PLANNED, PERMANENT, or NONE, menu }, mode, menuId, changes, note, effective: PassengerMenu, editable, revision }`. |
-| `PUT /dining/sessions/{sid}/menu` | `{ mutationId, expectedRevision, mode, menuId, changes, note }`. |
+| `GET /dining/sessions/{sid}/menu` | `{ session: { id, restaurantId, voyageId, sessionDate, mealPeriod, localStart, localEnd }, base: { kind: PLANNED, PERMANENT, or NONE, menu: { id, name, format, sections, fileType } or null }, mode, menuId, changes, note, effective: PassengerMenu, editable, revision }`. For `PERMANENT`, `menu.id` and `menu.name` are null and `sections` holds the permanent sections for the meal period. `revision` is `0` before the first save. |
+| `PUT /dining/sessions/{sid}/menu` | `{ mutationId, expectedRevision, mode, menuId, changes, note }`. Returns the GET result. |
 
-`FileSummary = { id, status, failureReason, detectedType, sizeBytes, pages, originalName, createdAt, createdByName }`. `originalName` is for display only. The server limits it to 120 code points and removes control characters and path parts.
+`FileSummary = { id, status, failureReason, detectedType (PDF, PNG, JPEG, or null), sizeBytes, pages, originalName, createdAt, createdByName }`. `Menu.file` is the published file. `pendingFile` is a file with status `CHECKING`. `lastFailedFile` is the newest `FAILED` file that is newer than the published file. `originalName` is for display only. The server limits it to 120 code points and removes control characters and path parts.
 
 `changes` = `[{ type: REPLACE, dishId, name, description } | { type: REMOVE, dishId } | { type: ADD, sectionId, name, description }]`.
 

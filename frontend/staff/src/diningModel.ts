@@ -8,7 +8,11 @@ export type Restaurant = { id: string; name: string; priceType: PriceType; defau
   /** R-07: the staff member holds dining.reservations.access here. It shows the link only. */
   reservationsAccess?: boolean;
   /** R-07.1: the staff member holds dining.sessions.manage here. It hides controls only. */
-  sessionsManage?: boolean };
+  sessionsManage?: boolean;
+  /** D-01-D-02 Decision 10: the staff member holds dining.menus.manage here. It shows the Menus tab only. */
+  menusManage?: boolean;
+  /** D-03-D-05: the staff member holds dining.attendance.scan here. It shows the Entry links only. */
+  attendanceScan?: boolean };
 export type Voyage = { id: string; name: string; startDate: string; endDate: string; status: VoyageStatus; shipTimezone: string };
 export type Session = {
   id: string; restaurantId: string; voyageId: string; sessionDate: string; mealPeriod: MealPeriod; localStart: string; localEnd: string;
