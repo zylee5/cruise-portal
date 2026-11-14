@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Breakfast menu</title><link rel="stylesheet" href="../passenger.css?v=1"><style>
+.fit{width:var(--w);max-width:calc(100vw - 48px);overflow:hidden;border-radius:14px}
+.fit iframe{display:block;border:0;border-radius:14px;transform-origin:0 0;background:var(--sea-mist);box-shadow:0 0 0 1px var(--tideline),var(--shadow-floating)}
+.frames.wide figure{width:100%} .frames.wide figcaption{max-width:72ch}
+.tag.d{background:var(--faded-tint);color:var(--faded)}
+.rest-menu{display:inline-flex;align-items:center;gap:2px;min-height:32px;margin-top:2px;font-size:.875rem;font-weight:700}
+.rest-menu .ico{width:16px;height:16px}
+.sess .menu-ln{display:flex;align-items:center;gap:6px;min-height:32px;font-weight:700;color:var(--deep-channel);text-underline-offset:.2em}
+.menu-for{font-size:.875rem;color:var(--channel-slate);margin-top:-6px}
+.menu-for b{color:var(--bridge-navy);font-size:.9375rem}
+.addendum{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:14px 16px;border-radius:var(--radius-lg);background:var(--deck-white);box-shadow:inset 0 0 0 1.5px var(--signal-teal)}
+.addendum .ico{color:var(--deep-channel);margin-top:1px}
+.addendum strong{font-size:.875rem}
+.addendum p{font-size:.9375rem;margin-top:2px}
+.menu-card h2{font-size:1.125rem;margin-bottom:2px}
+.dishes{list-style:none;margin:0;padding:0}
+.dishes li{display:grid;gap:2px;padding:12px 0;border-top:1px solid var(--hairline-mist)}
+.dishes li:first-child{border-top:0}.dishes li:last-child{padding-bottom:0}.menu-card{padding:20px}
+.dn-name{font-weight:700;font-size:.9375rem;line-height:1.35}
+.dn-desc{font-size:.8125rem;color:var(--channel-slate)}
+
+.filemenu{display:grid;grid-template-columns:auto 1fr;gap:14px 16px;align-items:center}
+.filemenu h2{font-size:1.125rem}
+.filemenu .btn{grid-column:1/-1}
+.fthumb{display:grid;place-items:center;width:52px;height:64px;border-radius:8px;background:var(--faded-tint);color:var(--faded);font-size:.6875rem;font-weight:800;letter-spacing:.04em;box-shadow:inset 0 0 0 1px var(--tideline)}
+.empty > .ico{width:32px;height:32px;color:var(--deep-channel);stroke-width:1.6}
+.decisions{margin-top:56px;padding:24px 26px;background:var(--deck-white);border-radius:var(--radius-xl);box-shadow:var(--shadow-resting);max-width:960px}
+.decisions h2{font-size:1.25rem;margin-bottom:12px}
+.decisions li{margin-bottom:.6rem}
+.decisions li::marker{color:var(--signal-teal)}
+.decisions + .decisions{margin-top:20px}
+body{background:var(--sea-mist)}</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="moon"><circle cx="124" cy="330" r="190"/></clipPath>
+    <symbol id="horizon" viewBox="0 0 248 190">
+      <path d="M36 54L37.6 58.4L42 60L37.6 61.6L36 66L34.4 61.6L30 60L34.4 58.4Z" fill="#FFE08F"/>
+      <path d="M210 31.5L211.2 34.8L214.5 36L211.2 37.2L210 40.5L208.8 37.2L205.5 36L208.8 34.8Z" fill="#FFE08F"/>
+      <g transform="translate(124 148) rotate(-3) scale(3.4)">
+        <path d="M-20 -8H20L15 0H-16Z" fill="#EAF4FB"/>
+        <rect x="-18.5" y="-6.4" width="37" height="1.2" fill="#E8836A"/>
+        <rect x="-17" y="-14" width="34" height="6" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-15" y="-11.5" width="30" height="1.3" fill="#2A77A0"/>
+        <rect x="-12" y="-19.5" width="22" height="5.5" rx="1.5" fill="#EAF4FB"/>
+        <rect x="-10" y="-17.3" width="18" height="1.1" fill="#2A77A0"/>
+        <rect x="2" y="-24" width="8" height="4.5" rx="1.2" fill="#EAF4FB"/>
+        <rect x="3.5" y="-22.3" width="5" height="1" fill="#2A77A0"/>
+        <rect x="-9" y="-25" width="5" height="6" rx="1" fill="#E8836A"/>
+        <rect x="7" y="-28" width="1.3" height="4" fill="#EAF4FB"/>
+      </g>
+      <circle cx="124" cy="327" r="190" fill="#FFE08F"/>
+      <circle cx="124" cy="330" r="190" fill="#2A77A0"/>
+      <g clip-path="url(#moon)" fill="none" stroke="#4A9FCF" stroke-width="2.4" stroke-linecap="round">
+        <path d="M0 166q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+        <path d="M0 180q9-6 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>
+      </g>
+      <path d="M76 152C56 158 30 168 8 188" fill="none" stroke="#EAF4FB" stroke-width="5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="wake" viewBox="0 0 40 16"><path d="M2 8h30M26 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4.05 3.95.95 5.6L12 16.6l-5 2.65.95-5.6L3.9 9.7l5.6-.8Z"/></symbol>
+    <symbol id="i-horn" viewBox="0 0 24 24"><path d="M4 10v4h3l7 4V6L7 10Z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M9 8V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2"/><path d="M3 12h13l-3-3M13 15l3-3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M6 3.5h12a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol></defs>
+</svg>
+<header class="band"><div class="band-row"><div class="wm"><span class="wm-name">Moon Voyager</span><span class="wm-portal">Passenger portal</span></div><div class="band-actions"><button class="iconbtn" aria-label="Messages, 2 new"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="count">2</span></button><button class="avatar" aria-label="Your voyage and sign out">AF</button></div></div><nav class="modes" aria-label="Portal"><button aria-pressed="false">My plans</button><button aria-pressed="true">What's on</button></nav></header><main class="page"><div class="back"><button class="iconbtn" aria-label="Back to Dining" style="color:var(--bridge-navy)"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button><h1>Breakfast menu</h1></div><p class="menu-for"><b>Fictional Coral Dining</b><br>Tue 10 Nov, 07:00–09:30</p><h2 class="theme">Full breakfast</h2><section class="card filemenu"><span class="fthumb">PDF</span><div><h2>Menu file</h2><p class="muted">PDF, 1.3 MB · 2 pages</p></div><a class="btn block" href="#"><svg class="ico" aria-hidden="true"><use href="#i-ext"/></svg>Open the menu</a></section></main><script src="hl.js"></script></body></html>
