@@ -75,6 +75,32 @@ class M3FixtureTests extends DiningEntryTestSupport {
     }
 
     @Test
+    void credentialFileListsOnlyThisRunsDemoPassengers() throws Exception {
+        prepare();
+        // An earlier run left a demo group with the same names. Its rows must not appear in this run's file.
+        UUID voyage = jdbc.queryForObject("SELECT voyage_id FROM passenger_booking_group WHERE id=?", UUID.class, group);
+        UUID earlier = jdbc.queryForObject("SELECT uuidv7()", UUID.class);
+        // The group and its primary passenger refer to each other. The check runs at commit, so insert both in one transaction.
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            UUID earlierGroup = jdbc.queryForObject("""
+                    INSERT INTO passenger_booking_group(voyage_id,booking_reference,primary_passenger_id) VALUES (?,'M3-EXTRA-0LD0RUN0',?) RETURNING id
+                    """, UUID.class, voyage, earlier);
+            jdbc.update("""
+                    INSERT INTO passenger_passenger(id,booking_group_id,given_name,surname,birth_date,participation_active,onboard)
+                    VALUES (?,?,'Theo','Demo','1990-01-01',true,true)
+                    """, earlier, earlierGroup);
+        });
+        var key = directory.resolve("disposable.key");
+        Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
+        String credentials = new TransactionTemplate(manager).execute(status -> jdbc.execute((ConnectionCallback<String>) db -> M3FixtureLoader.load(db, key.toString())));
+        String cards = credentials.substring(credentials.indexOf("## Cards"), credentials.indexOf("## Scenarios"));
+        assertThat(cards).doesNotContain("M3-EXTRA-0LD0RUN0");
+        assertThat(cards.lines().filter(line -> line.startsWith("| Theo Demo |"))).hasSize(1);
+        String tag = credentials.substring(credentials.indexOf("M3-EXTRA-") + "M3-EXTRA-".length()).substring(0, 8);
+        assertThat(cards.lines().filter(line -> line.contains("| M3-")).allMatch(line -> line.contains("-" + tag + " |"))).isTrue();
+    }
+
+    @Test
     void loaderFailureRollsBackAllNewRecordsAndMidnightGuardIsExplicit() throws Exception {
         prepare();
         var key = directory.resolve("missing.key");
