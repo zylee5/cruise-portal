@@ -169,7 +169,14 @@ public final class M3FixtureLoader {
                 .append("Menu Reviewer: menus at Coral only. Door Reviewer: attendance at F only. Sessions Reviewer: sessions at Coral only.\n")
                 .append("Sign in as each restricted account. Entry elsewhere must return ACCESS_DENIED and show no Entry link.\n\n")
                 .append("## Cards\n\n| Passenger | Booking reference | Voyage status | Participation | Card |\n|---|---|---|---|---|\n");
-        for (var row : jdbc.queryForList("SELECT p.id,p.given_name,p.surname,p.participation_active,g.booking_reference,v.status FROM passenger_passenger p JOIN passenger_booking_group g ON g.id=p.booking_group_id JOIN voyage_voyage v ON v.id=g.voyage_id ORDER BY p.given_name,p.id")) {
+        // List the base fictional passengers and this run's demo groups only. Earlier runs reuse the same names,
+        // so their rows would point reviewers to passengers with no part in this run's scenarios.
+        for (var row : jdbc.queryForList("""
+                SELECT p.id,p.given_name,p.surname,p.participation_active,g.booking_reference,v.status FROM passenger_passenger p
+                JOIN passenger_booking_group g ON g.id=p.booking_group_id JOIN voyage_voyage v ON v.id=g.voyage_id
+                WHERE g.booking_reference NOT LIKE 'M3-%' OR g.booking_reference LIKE ?
+                ORDER BY p.given_name,p.id
+                """, "M3-%-" + tag)) {
             output.append("| ").append(row.get("given_name")).append(' ').append(row.get("surname")).append(" | ").append(row.get("booking_reference"))
                     .append(" | ").append(row.get("status")).append(" | ").append(row.get("participation_active")).append(" | ")
                     .append(cards.get((UUID) row.get("id"))).append(" |\n");
