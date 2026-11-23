@@ -62,6 +62,11 @@ class StaffAccessService implements StaffAccess {
         return accountId == null ? null : accounts.fullName(accountId);
     }
 
+    @Override
+    public String staffId(UUID accountId) {
+        return jdbc.queryForObject("SELECT staff_id FROM staff_account WHERE id=?", String.class, accountId);
+    }
+
     static String token() {
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);

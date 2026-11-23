@@ -25,7 +25,7 @@ class MenuFileChecksTests {
             assertThat(MenuFileChecks.check(Files.readAllBytes(directory.resolve(file)), clean).failure()).as(file).isNull();
         }
         assertThat(calls).hasValue(4);
-        var expected = java.util.Map.of("menu-eleven-pages.pdf", "TOO_MANY_PAGES", "menu-5000px.png", "IMAGE_TOO_LARGE",
+        var expected = java.util.Map.of("menu-eleven-pages.pdf", "TOO_MANY_PAGES", "menu-6001px.png", "IMAGE_TOO_LARGE",
                 "menu-over-5mb.pdf", "TOO_LARGE", "menu-text.pdf", "UNSUPPORTED_TYPE", "menu-encrypted.pdf", "UNREADABLE",
                 "menu-eicar.pdf", "UNSUPPORTED_TYPE");
         expected.forEach((file, reason) -> {
@@ -43,6 +43,10 @@ class MenuFileChecksTests {
         assertThat(MenuFileChecks.check(good, bytes -> "MALWARE_FOUND").failure()).isEqualTo("MALWARE_FOUND");
         assertThat(MenuFileChecks.check(good, bytes -> "SCAN_UNAVAILABLE").failure()).isEqualTo("SCAN_UNAVAILABLE");
         assertThat(MenuFileChecks.check(Files.readAllBytes(directory.resolve("menu-two-pages.pdf")), clean).pages()).isEqualTo(2);
+        // 6000 px on the long side passes, so a 24 MP phone photo (5712 px) fits (developer decision, 15 November 2026).
+        var widest = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(6000, 1, java.awt.image.BufferedImage.TYPE_INT_RGB), "PNG", widest);
+        assertThat(MenuFileChecks.check(widest.toByteArray(), clean).failure()).isNull();
     }
 
     @Test

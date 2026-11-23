@@ -7,6 +7,8 @@ import org.apache.pdfbox.Loader;
 
 final class MenuFileChecks {
     static final int LIMIT = 5 * 1024 * 1024;
+    /** The long side of an image. Checked before the pixels are decoded, so one decode uses at most about 144 MB. */
+    static final int MAX_IMAGE_SIDE = 6000;
     record Result(String type, Integer pages, String failure) {}
 
     static Result check(byte[] bytes, MenuScanner scanner) {
@@ -49,7 +51,7 @@ final class MenuFileChecks {
                     try {
                         reader.setInput(input);
                         // Check dimensions before allocating decoded pixels.
-                        if (Math.max(reader.getWidth(0), reader.getHeight(0)) > 4000) {
+                        if (Math.max(reader.getWidth(0), reader.getHeight(0)) > MAX_IMAGE_SIDE) {
                             return new Result(type, null, "IMAGE_TOO_LARGE");
                         }
                         if (reader.read(0) == null) {

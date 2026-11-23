@@ -47,9 +47,11 @@ final class StaffMenuSchemas {
                 fields.put("format", Map.of("enum", List.of("DISHES", "FILE")));
             }
             fields.put("sections", sections(false));
+            // The checked file: needed to save a new file menu, and optional to publish a ready replacement.
+            fields.put("fileId", UUID_SCHEMA);
             fields.put("note", text(0, 300, true));
         }
-        var required = fields.keySet().stream().filter(key -> !List.of("note", "sections", "menuId").contains(key)).toList();
+        var required = fields.keySet().stream().filter(key -> !List.of("note", "sections", "menuId", "fileId").contains(key)).toList();
         return Map.of("type", "object", "properties", fields, "required", required);
     }
 

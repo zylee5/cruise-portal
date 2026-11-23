@@ -332,15 +332,19 @@ button.danger:hover:not(:disabled) { background: var(--distress-deep); border-co
 
 /* D-01-D-02: session menus, from the approved M3 mock. */
 .sess .menu-ln { display: flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 700; color: var(--deep-channel); text-underline-offset: .2em; }
-.menu-for { font-size: .875rem; color: var(--channel-slate); margin-top: -6px; }
+.menu-for { font-size: .875rem; color: var(--channel-slate); margin: -6px 0 0; }
 .menu-for b { color: var(--bridge-navy); font-size: .9375rem; }
-.theme { margin: 4px 0 0; }
+/* The menu name, as in the mock: the page title's size, one step below the session line. */
+.theme { font-size: 1.25rem; line-height: 1.25; margin: 10px 0 0; }
 .addendum { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--deck-white);
   box-shadow: inset 0 0 0 1.5px var(--signal-teal); }
 .addendum .ico { color: var(--deep-channel); margin-top: 1px; }
 .addendum strong { font-size: .875rem; }
 .addendum p { font-size: .9375rem; margin: 2px 0 0; }
-.addendum p + p { margin-top: 6px; }
+/* Two or more notes (session, date, menu) are a short list: a bullet marks where each starts. */
+.addendum .notes { margin: 4px 0 0; padding-left: 1.1em; font-size: .9375rem; }
+.addendum .notes li + li { margin-top: 4px; }
+.addendum .notes li::marker { color: var(--deep-channel); }
 .menu-card { padding: 20px; }
 .menu-card h2 { font-size: 1.125rem; margin-bottom: 2px; }
 .dishes { list-style: none; margin: 0; padding: 0; }

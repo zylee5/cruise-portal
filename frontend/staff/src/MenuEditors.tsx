@@ -23,16 +23,27 @@ export function SectionsEditor({ sections, onChange, permanent = false, errors, 
       if (!open.has(s) && !hasError) {
         return <div className="msec collapsed" key={s}><span className="cname">{section.name || 'Untitled section'}</span>
           <span className="ccount">{dishCountLabel(section.dishes.length)}</span>
-          <button type="button" className="text-button" onClick={() => setOpen(previous => new Set([...previous, s]))}>Show{' '}<span className="sr-only">{section.name}</span></button></div>;
+          <button type="button" id={`sec-show-${s}`} className="text-button" aria-expanded="false" aria-label={`Expand ${section.name || 'section'}`}
+            onClick={() => setOpen(previous => new Set([...previous, s]))}>Expand</button></div>;
       }
       return <div className="msec" key={s}>
+        {/* Collapse sits where Expand sits on the folded row, so the control stays in place as the section opens and closes. */}
+        {sections.length > 1 && <button type="button" className="text-button msec-collapse" aria-expanded="true" aria-label={`Collapse ${section.name || 'section'}`}
+          onClick={() => { setOpen(previous => { const next = new Set(previous); next.delete(s); return next; });
+            window.setTimeout(() => document.getElementById(`sec-show-${s}`)?.focus(), 0); }}>Collapse</button>}
         <div className="msec-head">
           <div><label htmlFor={`sec-${s}`}>Section name</label>
             <input id={`sec-${s}`} value={section.name} disabled={disabled} aria-invalid={errors[`sec-${s}`] ? true : undefined}
               aria-describedby={errors[`sec-${s}`] ? `sec-${s}-error` : undefined}
               onChange={event => update(s, { ...section, name: event.target.value })} />
             {errors[`sec-${s}`] && <p className="field-error" id={`sec-${s}-error`}>{errors[`sec-${s}`]}</p>}</div>
-          <button type="button" className="text-button" disabled={disabled} onClick={() => onChange(sections.filter((_, i) => i !== s))}>Remove section{' '}<span className="sr-only">{section.name}</span></button>
+          <span className="msec-acts">
+            <button type="button" className="text-button" disabled={disabled} aria-label={`Remove section ${section.name || ''}`.trim()} onClick={() => {
+              onChange(sections.filter((_, i) => i !== s));
+              // Open state is kept by position, so the sections after the removed one move up by one.
+              setOpen(previous => new Set([...previous].filter(i => i !== s).map(i => i > s ? i - 1 : i)));
+            }}>Remove section</button>
+          </span>
         </div>
         {permanent && <fieldset className="shown-at" aria-describedby={errors[`sec-${s}-meals`] ? `sec-${s}-meals-error` : undefined}>
           <legend className="shown-label">Shown at</legend>

@@ -378,7 +378,7 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
     <li><span aria-current="page">{heading}</span></li>
   </ol></nav>;
   if (state !== 'ready' || !draft || !restaurant || !voyage) {
-    return <section aria-busy={state === 'loading'} className="account-workspace">
+    return <section aria-busy={state === 'loading'} className="account-workspace form-page">
       {breadcrumb}<h1 ref={title} tabIndex={-1}>{heading}</h1>
       <DiningFeedback feedback={feedback} summaryRef={summary} />
       {state === 'loading' && <><p role="status" className="sr-only">Loading session…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
@@ -425,7 +425,7 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
   const openTimes = draft.opensDate && start ? withCurrent(openingTimes(draft.sessionDate, draft.opensDate, closes), draft.opensTime) : [];
   const closeTimes = draft.closesDate && start ? withCurrent(closingTimes(draft.sessionDate, draft.localStart, draft.closesDate, opens), draft.closesTime) : [];
 
-  return <section aria-busy={pending} className="account-workspace">
+  return <section aria-busy={pending} className="account-workspace form-page">
     {breadcrumb}<h1 ref={title} tabIndex={-1}>{heading}</h1>
     <DiningFeedback feedback={feedback} summaryRef={summary} />
     <form className="session-form" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>

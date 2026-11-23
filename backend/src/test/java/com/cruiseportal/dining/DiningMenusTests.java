@@ -95,6 +95,8 @@ class DiningMenusTests {
         body.put("name", "Different payload");
         assertCode(call("POST", library(), body), "REQUEST_ID_REUSED");
         assertCode(call("POST", library(), create("lunch", "LUNCH")), "MENU_NAME_TAKEN");
+        // The permanent menu's name is reserved, in any letter case and spacing.
+        assertCode(call("POST", library(), create(" permanent  MENU ", "LUNCH")), "MENU_NAME_RESERVED");
         var saved = call("PUT", "/dining/menus/" + id, map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "name", "Renamed", "mealPeriod", "LUNCH",
                 "sections", menu.path("sections"), "note", "Library note"));
         assertThat(json(saved).path("revision").asInt()).isEqualTo(1);
@@ -144,8 +146,9 @@ class DiningMenusTests {
         assertThat(json(call("POST", plan() + "/rotation", body))).isEqualTo(preview);
         assertThat(json(call("POST", plan() + "/rotation", body))).isEqualTo(preview);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_plan_history WHERE restaurant_id=?", Integer.class, restaurant)).isEqualTo(6);
-        var file = json(call("POST", library(), map("mutationId", UUID.randomUUID(), "name", "Missing file", "format", "FILE", "mealPeriod", "DINNER")));
-        var skipped = json(call("POST", plan() + "/rotation-preview", map("voyageId", voyage, "mealPeriod", "DINNER", "startDate", today.toString(), "menuIds", List.of(file.path("id").asString()))));
+        // Only a file menu from before 23 November 2026 can have no file.
+        UUID file = legacyFileMenu("Missing file");
+        var skipped = json(call("POST", plan() + "/rotation-preview", map("voyageId", voyage, "mealPeriod", "DINNER", "startDate", today.toString(), "menuIds", List.of(file.toString()))));
         assertThat(skipped.path("items").get(0).path("reason").asString()).isEqualTo("Missing file has no published file.");
     }
 
@@ -227,19 +230,142 @@ class DiningMenusTests {
     }
 
     @Test
+    void planCellNamesWhatEachSessionWithItsOwnMenuUses() {
+        LocalDate date = today.plusDays(1);
+        var permanent = map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "sections", List.of(map("name", "Every evening", "meals", List.of("DINNER"),
+                "dishes", List.of(map("name", "Sirloin steak", "description", "Peppercorn sauce")))));
+        assertThat(call("PUT", "/dining/restaurants/" + restaurant + "/permanent-menu", permanent).status()).isEqualTo(200);
+        String dish = json(call("GET", "/dining/restaurants/" + restaurant + "/permanent-menu", null)).path("sections").get(0).path("dishes").get(0).path("id").asString();
+        UUID changed = session(date, "DINNER", "18:00", "19:00");
+        UUID different = session(date, "DINNER", "19:00", "20:00");
+        UUID noted = session(date, "DINNER", "20:00", "21:00");
+        String asian = json(call("POST", library(), create("Asian-inspired", "DINNER"))).path("id").asString();
+        assertThat(call("PUT", "/dining/sessions/" + changed + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "CHANGED", "menuId", null,
+                "changes", List.of(map("type", "REMOVE", "dishId", dish)), "note", null)).status()).isEqualTo(200);
+        assertThat(call("PUT", "/dining/sessions/" + different + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "DIFFERENT", "menuId", asian,
+                "changes", List.of(), "note", null)).status()).isEqualTo(200);
+        assertThat(call("PUT", "/dining/sessions/" + noted + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "PLANNED", "menuId", null,
+                "changes", List.of(), "note", "Chef's table at 20:30")).status()).isEqualTo(200);
+        JsonNode row = null;
+        var planned = json(menus.handle("GET", plan(), Map.of("voyageId", voyage.toString()), UUID.randomUUID()));
+        for (var item : planned.path("rows")) {
+            if (item.path("date").asString().equals(date.toString())) {
+                row = item;
+            }
+        }
+        var items = row.path("meals").path("DINNER").path("sessionsWithChanges");
+        assertThat(items.size()).isEqualTo(3);
+        var byStart = new java.util.HashMap<String, JsonNode>();
+        items.forEach(item -> byStart.put(item.path("localStart").asString(), item));
+        assertThat(byStart.get("18:00").path("mode").asString()).isEqualTo("CHANGED");
+        assertThat(byStart.get("18:00").path("menuName").isNull()).isTrue();
+        assertThat(byStart.get("19:00").path("mode").asString()).isEqualTo("DIFFERENT");
+        assertThat(byStart.get("19:00").path("menuName").asString()).isEqualTo("Asian-inspired");
+        assertThat(byStart.get("20:00").path("mode").asString()).isEqualTo("PLANNED");
+        assertThat(byStart.get("20:00").path("hasNote").asBoolean()).isTrue();
+    }
+
+    @Test
+    void anotherPlannedMenuRemovesSessionChangesButKeepsNotesAndDifferentMenus() {
+        LocalDate date = today.plusDays(1);
+        var brunch = json(call("POST", library(), create("Holiday brunch", "BREAKFAST")));
+        UUID brunchId = UUID.fromString(brunch.path("id").asString());
+        UUID continental = UUID.fromString(json(call("POST", library(), create("Continental breakfast", "BREAKFAST"))).path("id").asString());
+        UUID bakery = UUID.fromString(json(call("POST", library(), create("Bakery breakfast", "BREAKFAST"))).path("id").asString());
+        UUID changed = session(date, "BREAKFAST", "07:00", "08:00");
+        UUID different = session(date, "BREAKFAST", "08:00", "09:00");
+        UUID same = session(date, "BREAKFAST", "09:00", "10:00");
+        setCell(brunchId, date, "BREAKFAST", null);
+        String dish = brunch.path("sections").get(0).path("dishes").get(0).path("id").asString();
+        assertThat(call("PUT", "/dining/sessions/" + changed + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "CHANGED", "menuId", null,
+                "changes", List.of(map("type", "REMOVE", "dishId", dish)), "note", "Window tables")).status()).isEqualTo(200);
+        assertThat(call("PUT", "/dining/sessions/" + different + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "DIFFERENT", "menuId", bakery,
+                "changes", List.of(), "note", null)).status()).isEqualTo(200);
+        assertThat(call("PUT", "/dining/sessions/" + same + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "DIFFERENT", "menuId", continental,
+                "changes", List.of(), "note", "Toast station")).status()).isEqualTo(200);
+        // The same menu with a new note keeps the changes.
+        assertThat(setCell(brunchId, date, "BREAKFAST", 1).status()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, changed)).isEqualTo("CHANGED");
+        // Another menu removes them. The note and another different menu stay.
+        // A session whose different menu is the new plan menu follows the plan from then on, and keeps its note.
+        var cell = json(setCell(continental, date, "BREAKFAST", 2));
+        var state = jdbc.queryForMap("SELECT mode,changes::text AS changes,note,revision FROM dining_session_menu WHERE session_id=?", changed);
+        assertThat(state.get("mode")).isEqualTo("PLANNED");
+        assertThat(state.get("changes")).isEqualTo("[]");
+        assertThat(state.get("note")).isEqualTo("Window tables");
+        assertThat(((Number) state.get("revision")).longValue()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_session_menu_version WHERE session_id=?", Integer.class, changed)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, different)).isEqualTo("DIFFERENT");
+        var followed = jdbc.queryForMap("SELECT mode,menu_id,note FROM dining_session_menu WHERE session_id=?", same);
+        assertThat(followed.get("mode")).isEqualTo("PLANNED");
+        assertThat(followed.get("menu_id")).isNull();
+        assertThat(followed.get("note")).isEqualTo("Toast station");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='SESSION_MENU_CHANGE' AND target_id=?", Integer.class, same.toString())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='SESSION_MENU_CHANGE' AND target_id=?", Integer.class, changed.toString())).isEqualTo(2);
+        var items = cell.path("sessionsWithChanges");
+        assertThat(items.get(0).path("mode").asString()).isEqualTo("PLANNED");
+        assertThat(items.get(0).path("hasNote").asBoolean()).isTrue();
+        assertThat(items.get(1).path("mode").asString()).isEqualTo("DIFFERENT");
+        assertThat(items.get(1).path("menuId").asString()).isEqualTo(bakery.toString());
+        assertThat(items.get(2).path("mode").asString()).isEqualTo("PLANNED");
+        assertThat(items.get(2).path("localStart").asString()).isEqualTo("09:00");
+        assertThat(mapper.valueToTree(menus.passengerMenu(menus.session(changed))).path("name").asString()).isEqualTo("Continental breakfast");
+
+        // Removing the menu also removes changes made on it.
+        assertThat(call("PUT", "/dining/sessions/" + changed + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 2, "mode", "CHANGED", "menuId", null,
+                "changes", List.of(map("type", "REPLACE", "dishId", json(call("GET", "/dining/menus/" + continental, null)).path("sections").get(0).path("dishes").get(0).path("id").asString(),
+                        "name", "Granola", "description", "")), "note", "Window tables")).status()).isEqualTo(200);
+        assertThat(call("POST", plan() + "/cells/remove", map("mutationId", UUID.randomUUID(), "voyageId", voyage, "date", date.toString(), "mealPeriod", "BREAKFAST",
+                "expectedRevision", 3)).status()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, changed)).isEqualTo("PLANNED");
+    }
+
+    @Test
+    void rotationReviewNamesAndRemovesChangesOnThePermanentMenu() {
+        LocalDate date = today.plusDays(2);
+        var permanent = map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "sections", List.of(map("name", "Every morning", "meals", List.of("BREAKFAST"),
+                "dishes", List.of(map("name", "Toast", "description", "")))));
+        assertThat(call("PUT", "/dining/restaurants/" + restaurant + "/permanent-menu", permanent).status()).isEqualTo(200);
+        String dish = json(call("GET", "/dining/restaurants/" + restaurant + "/permanent-menu", null)).path("sections").get(0).path("dishes").get(0).path("id").asString();
+        UUID changed = session(date, "BREAKFAST", "07:00", "08:00");
+        assertThat(call("PUT", "/dining/sessions/" + changed + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "CHANGED", "menuId", null,
+                "changes", List.of(map("type", "REMOVE", "dishId", dish)), "note", null)).status()).isEqualTo(200);
+        UUID continental = UUID.fromString(json(call("POST", library(), create("Continental breakfast", "BREAKFAST"))).path("id").asString());
+        UUID same = session(date, "BREAKFAST", "08:00", "09:00");
+        assertThat(call("PUT", "/dining/sessions/" + same + "/menu", map("mutationId", UUID.randomUUID(), "expectedRevision", 0, "mode", "DIFFERENT", "menuId", continental,
+                "changes", List.of(), "note", null)).status()).isEqualTo(200);
+        var body = map("voyageId", voyage, "mealPeriod", "BREAKFAST", "startDate", date.toString(), "menuIds", List.of(continental));
+        var preview = json(call("POST", plan() + "/rotation-preview", body));
+        assertThat(preview.path("items").get(0).path("removesChangesAt").valueStream().map(JsonNode::asString).toList()).containsExactly("07:00");
+        // A session that already uses the rotation's menu follows the plan from then on.
+        assertThat(preview.path("items").get(0).path("followsPlanAt").valueStream().map(JsonNode::asString).toList()).containsExactly("08:00");
+        assertThat(preview.path("items").get(1).path("removesChangesAt").isEmpty()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, changed)).isEqualTo("CHANGED");
+        body.put("mutationId", UUID.randomUUID());
+        assertThat(json(call("POST", plan() + "/rotation", body))).isEqualTo(preview);
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, changed)).isEqualTo("PLANNED");
+        assertThat(jdbc.queryForObject("SELECT mode FROM dining_session_menu WHERE session_id=?", String.class, same)).isEqualTo("PLANNED");
+    }
+
+    @Test
     void filePublicationReplacementCancellationCleanupAndReceipts() throws Exception {
         MenuSampleWriter.main(new String[] {samples.toString()});
-        UUID menu = UUID.fromString(json(call("POST", library(), map("mutationId", UUID.randomUUID(), "name", "File menu", "format", "FILE", "mealPeriod", "LUNCH"))).path("id").asString());
         byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        // A new menu's file is checked before the menu exists.
         var upload = Map.of("_body", mapper.writeValueAsString(map("mutationId", UUID.randomUUID())), "_file", Base64.getEncoder().encodeToString(good), "_filename", "../../menu.png");
-        var first = menus.handle("POST", "/dining/menus/" + menu + "/file", upload, UUID.randomUUID());
+        var first = menus.handle("POST", "/dining/restaurants/" + restaurant + "/menu-files", upload, UUID.randomUUID());
         assertThat(first.status()).isEqualTo(202);
         assertThat(json(first).path("status").asString()).isEqualTo("CHECKING");
-        assertThat(json(menus.handle("POST", "/dining/menus/" + menu + "/file", upload, UUID.randomUUID()))).isEqualTo(json(first));
-        assertCode(upload(menu, good), "FILE_CHECK_RUNNING");
+        assertThat(json(menus.handle("POST", "/dining/restaurants/" + restaurant + "/menu-files", upload, UUID.randomUUID()))).isEqualTo(json(first));
         UUID file = UUID.fromString(json(first).path("id").asString());
         files.check(files.row(file));
-        assertThat(mapper.valueToTree(files.summary(file)).path("status").asString()).isEqualTo("PASSED");
+        assertThat(json(call("GET", "/dining/menu-files/" + file + "/status", null)).path("status").asString()).isEqualTo("PASSED");
+        assertThat(files.download(file).headers()).containsEntry("Content-Disposition", "inline; filename=\"menu.png\"");
+        UUID menu = UUID.fromString(json(call("POST", library(), map("mutationId", UUID.randomUUID(), "name", "File menu", "format", "FILE", "mealPeriod", "LUNCH",
+                "fileId", file.toString()))).path("id").asString());
+        UUID running = UUID.fromString(json(upload(menu, good)).path("id").asString());
+        assertCode(upload(menu, good), "FILE_CHECK_RUNNING");
+        files.check(files.row(running));
         assertThat(files.download(file).headers()).containsEntry("Cache-Control", "private, no-store")
                 .containsEntry("Content-Type", "image/png").containsEntry("Content-Disposition", "inline; filename=\"file-menu.png\"")
                 .containsEntry("Content-Security-Policy", "sandbox; default-src 'none'").containsEntry("X-Content-Type-Options", "nosniff");
@@ -250,6 +376,16 @@ class DiningMenusTests {
             assertThat(mapper.valueToTree(files.summary(replacement)).path("failureReason").asString()).isEqualTo(failure);
             assertThat(json(call("GET", "/dining/menus/" + menu, null)).path("file").path("id").asString()).isEqualTo(file.toString());
         }
+        // A failed file cannot be dismissed: the page shows a failure only during the visit, so the server keeps it as it is.
+        String lastFailed = json(call("GET", "/dining/menus/" + menu, null)).path("lastFailedFile").path("id").asString();
+        assertThat(lastFailed).isNotEmpty();
+        assertThat(call("POST", "/dining/menu-files/" + lastFailed + "/dismiss", map("mutationId", UUID.randomUUID())).status()).isEqualTo(200);
+        assertThat(files.row(UUID.fromString(lastFailed)).get("dismissed_at")).isNull();
+        assertThat(json(call("GET", "/dining/menus/" + menu, null)).path("lastFailedFile").path("id").asString()).isEqualTo(lastFailed);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_DISMISS' AND target_id=?", Integer.class, lastFailed)).isZero();
+        // The published file cannot be dismissed.
+        call("POST", "/dining/menu-files/" + file + "/dismiss", map("mutationId", UUID.randomUUID()));
+        assertThat(files.row(file).get("dismissed_at")).isNull();
         UUID cancelled = UUID.fromString(json(upload(menu, good)).path("id").asString());
         call("POST", "/dining/menu-files/" + cancelled + "/cancel", map("mutationId", UUID.randomUUID()));
         files.check(files.row(cancelled));
@@ -274,6 +410,139 @@ class DiningMenusTests {
         scan.set(null);
         files.check(files.row(timedOut));
         assertThat(files.row(timedOut).get("failure_reason")).isEqualTo("SCAN_UNAVAILABLE");
+    }
+
+    @Test
+    void aPassedReplacementWaitsForPublishChanges() throws Exception {
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        UUID first = checked(good);
+        UUID menu = fileMenu("Grill file", first);
+        // Save to library publishes the first file.
+        assertThat(json(call("GET", "/dining/menus/" + menu, null)).path("file").path("id").asString()).isEqualTo(first.toString());
+        UUID next = UUID.fromString(json(upload(menu, good)).path("id").asString());
+        files.check(files.row(next));
+        // A passed replacement is ready. Passengers still get the first file.
+        var view = json(call("GET", "/dining/menus/" + menu, null));
+        assertThat(view.path("file").path("id").asString()).isEqualTo(first.toString());
+        assertThat(view.path("readyFile").path("id").asString()).isEqualTo(next.toString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_PUBLISH' AND target_id=?", Integer.class, next.toString())).isZero();
+        long revision = view.path("revision").asLong();
+        var publish = map("mutationId", UUID.randomUUID(), "expectedRevision", revision, "name", "Grill file", "mealPeriod", "DINNER", "note", null, "fileId", first.toString());
+        assertCode(call("PUT", "/dining/menus/" + menu, publish), "FILE_NOT_READY");
+        publish.put("mutationId", UUID.randomUUID());
+        publish.put("fileId", next.toString());
+        var saved = json(call("PUT", "/dining/menus/" + menu, publish));
+        assertThat(saved.path("file").path("id").asString()).isEqualTo(next.toString());
+        assertThat(saved.path("readyFile").isNull()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_PUBLISH' AND target_id=?", Integer.class, next.toString())).isEqualTo(1);
+        // Remove a ready file: it no longer shows, the published file stays, and cleanup deletes its object.
+        UUID unwanted = UUID.fromString(json(upload(menu, good)).path("id").asString());
+        files.check(files.row(unwanted));
+        assertThat(call("POST", "/dining/menu-files/" + unwanted + "/dismiss", map("mutationId", UUID.randomUUID())).status()).isEqualTo(200);
+        view = json(call("GET", "/dining/menus/" + menu, null));
+        assertThat(view.path("readyFile").isNull()).isTrue();
+        assertThat(view.path("file").path("id").asString()).isEqualTo(next.toString());
+        files.cleanup();
+        assertThat(files.row(unwanted).get("object_deleted_at")).isNotNull();
+        assertThat(files.row(next).get("object_deleted_at")).isNull();
+        assertThat(files.row(first).get("object_deleted_at")).isNull();
+    }
+
+    @Test
+    void aNewFileMenuIsSavedOnlyWithAFileThatPassedItsCheck() throws Exception {
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        var body = map("mutationId", UUID.randomUUID(), "name", "Bakery file", "format", "FILE", "mealPeriod", "BREAKFAST");
+        assertThat(call("POST", library(), body).status()).isEqualTo(400);
+        // A failed file, or a file that is still checking, cannot be saved with a menu.
+        scan.set("MALWARE_FOUND");
+        UUID rejected = checked(good);
+        assertThat(files.row(rejected).get("status")).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_REJECT' AND target_id=?", Integer.class, rejected.toString())).isEqualTo(1);
+        assertCode(saveFileMenu("Bakery file", rejected), "FILE_NOT_READY");
+        scan.set(null);
+        UUID checking = stage(good);
+        assertCode(saveFileMenu("Bakery file", checking), "FILE_NOT_READY");
+        assertThat(json(call("GET", library(), null)).path("items").findValuesAsString("name")).doesNotContain("Bakery file");
+        // A passed file saves the menu, publishes the file, and the menu is listed.
+        files.check(files.row(checking));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_PUBLISH' AND target_id=?", Integer.class, checking.toString())).isZero();
+        UUID saved = fileMenu("Bakery file", checking);
+        assertThat(files.row(checking).get("menu_id")).isEqualTo(saved);
+        assertThat(json(call("GET", "/dining/menus/" + saved, null)).path("file").path("id").asString()).isEqualTo(checking.toString());
+        assertThat(json(call("GET", library(), null)).path("items").findValuesAsString("id")).contains(saved.toString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='MENU_FILE_PUBLISH' AND target_id=?", Integer.class, checking.toString())).isEqualTo(1);
+        // One file serves one menu. A removed file, a file older than 60 minutes, or a file of another restaurant is not ready.
+        assertCode(saveFileMenu("Second bakery", checking), "FILE_NOT_READY");
+        UUID removed = checked(good);
+        call("POST", "/dining/menu-files/" + removed + "/dismiss", map("mutationId", UUID.randomUUID()));
+        assertCode(saveFileMenu("Second bakery", removed), "FILE_NOT_READY");
+        UUID old = checked(good);
+        jdbc.update("UPDATE dining_menu_file SET created_at=clock_timestamp()-interval '61 minutes' WHERE id=?", old);
+        assertCode(saveFileMenu("Second bakery", old), "FILE_NOT_READY");
+        UUID elsewhere = checked(good);
+        UUID other = jdbc.queryForObject("INSERT INTO restaurant(name) VALUES (?) RETURNING id", UUID.class, "Other menu test " + UUID.randomUUID());
+        jdbc.update("UPDATE dining_menu_file SET restaurant_id=? WHERE id=?", other, elsewhere);
+        assertCode(saveFileMenu("Second bakery", elsewhere), "FILE_NOT_READY");
+        // A cancelled check changes no menu.
+        UUID cancelled = stage(good);
+        call("POST", "/dining/menu-files/" + cancelled + "/cancel", map("mutationId", UUID.randomUUID()));
+        assertThat(files.row(cancelled).get("status")).isEqualTo("CANCELLED");
+        // A failed replacement never deletes a menu that has a published file.
+        scan.set("MALWARE_FOUND");
+        files.check(files.row(UUID.fromString(json(upload(saved, good)).path("id").asString())));
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NULL FROM dining_menu WHERE id=?", Boolean.class, saved)).isTrue();
+        scan.set(null);
+        // The cleanup deletes a passed file that got no menu in 120 minutes, but not a newer one or a saved one.
+        UUID unused = checked(good);
+        UUID recent = checked(good);
+        jdbc.update("UPDATE dining_menu_file SET created_at=clock_timestamp()-interval '121 minutes' WHERE id=?", unused);
+        files.cleanup();
+        assertThat(files.row(unused).get("object_deleted_at")).isNotNull();
+        assertThat(files.row(recent).get("object_deleted_at")).isNull();
+        assertThat(files.row(checking).get("object_deleted_at")).isNull();
+        // A deleted dish menu stays not found.
+        UUID dishes = UUID.fromString(json(call("POST", library(), create("Old dishes", "LUNCH"))).path("id").asString());
+        call("POST", "/dining/menus/" + dishes + "/delete", map("mutationId", UUID.randomUUID(), "expectedRevision", 0));
+        assertCode(call("GET", "/dining/menus/" + dishes, null), "MENU_NOT_FOUND");
+        // The cleanup removes a file menu from before 23 November 2026 that has had no file for 10 minutes, but not a newer one.
+        String staffId = access.currentActor().staffId();
+        when(access.staffId(any())).thenReturn(staffId);
+        UUID stale = legacyFileMenu("Never uploaded");
+        UUID fresh = legacyFileMenu("Upload pending");
+        jdbc.update("UPDATE dining_menu SET updated_at=clock_timestamp()-interval '11 minutes' WHERE id=?", stale);
+        files.discardUnpublished();
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM dining_menu WHERE id=?", Boolean.class, stale)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NULL FROM dining_menu WHERE id=?", Boolean.class, fresh)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NULL FROM dining_menu WHERE id=?", Boolean.class, saved)).isTrue();
+    }
+
+    /** Uploads a new menu's file. Its check has not run. */
+    private UUID stage(byte[] bytes) throws Exception {
+        return UUID.fromString(json(menus.handle("POST", "/dining/restaurants/" + restaurant + "/menu-files", Map.of("_body", mapper.writeValueAsString(map("mutationId", UUID.randomUUID())),
+                "_file", Base64.getEncoder().encodeToString(bytes), "_filename", "test.png"), UUID.randomUUID())).path("id").asString());
+    }
+
+    private UUID checked(byte[] bytes) throws Exception {
+        UUID file = stage(bytes);
+        files.check(files.row(file));
+        return file;
+    }
+
+    private Response saveFileMenu(String name, UUID file) {
+        return call("POST", library(), map("mutationId", UUID.randomUUID(), "name", name, "format", "FILE", "mealPeriod", "DINNER", "fileId", file.toString()));
+    }
+
+    private UUID fileMenu(String name, UUID file) {
+        var saved = saveFileMenu(name, file);
+        assertThat(saved.status()).isEqualTo(201);
+        return UUID.fromString(json(saved).path("id").asString());
+    }
+
+    private UUID legacyFileMenu(String name) {
+        return jdbc.queryForObject("INSERT INTO dining_menu(restaurant_id,name,meal_period,format,content,updated_by) VALUES (?,?,'DINNER','FILE','{\"fileId\":null}'::jsonb,?) RETURNING id",
+                UUID.class, restaurant, name, access.currentActor().accountId());
     }
 
     private Response upload(UUID menu, byte[] bytes) {

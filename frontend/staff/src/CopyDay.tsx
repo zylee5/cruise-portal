@@ -114,7 +114,7 @@ export function CopyDay({ route, listName, navigate, onAuthenticationRequired }:
   }
 
   const heading = source ? `Copy sessions from ${formatDay(source)}` : 'Copy sessions';
-  return <section aria-busy={state === 'loading' || pending} className="account-workspace">
+  return <section aria-busy={state === 'loading' || pending} className="account-workspace form-page">
     <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
       <li><a href="#/restaurants">{listName}</a></li>
       {restaurant && <li><a href={backHash()}>{restaurant.name}</a></li>}
