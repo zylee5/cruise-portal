@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, within, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 import { SessionMenuPage } from './SessionMenu';
@@ -23,10 +23,20 @@ describe('D-01 passenger session menu', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Italian night' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Dinner menu' })).toBeInTheDocument();
     expect(screen.getByRole('note')).toHaveTextContent('Note from the restaurantChef’s table tasting course added at 20:30.');
+    // One note is plain text, with no list.
+    expect(within(screen.getByRole('note')).queryByRole('list')).not.toBeInTheDocument();
     expect(screen.getByText('Seared snapper')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Available every day' })).toBeInTheDocument();
     expect(screen.getByText('Sirloin steak')).toBeInTheDocument();
     expect(screen.queryByText(/Replaced|Removed|changed/i)).not.toBeInTheDocument();
+  });
+
+  it('lists two or more notes, so each reads as its own note', async () => {
+    reply(200, { session, menu: { name: 'Italian night', notes: ['Window tables only.', 'Tiramisu tonight.'], format: 'DISHES', file: null,
+      sections: [{ name: 'Mains', dishes: [{ name: 'Seared snapper', description: null }] }], everyDay: [] } } satisfies SessionMenuResponse);
+    show();
+    const items = within(await screen.findByRole('note')).getAllByRole('listitem');
+    expect(items.map(item => item.textContent)).toEqual(['Window tables only.', 'Tiramisu tonight.']);
   });
 
   it('shows the permanent menu alone with no message when no menu is planned', async () => {

@@ -212,7 +212,7 @@ function RestaurantForm({ restaurantId, listName, navigate, onAuthenticationRequ
   const clearError = (field: RestaurantField) => setErrors(previous => { const next = { ...previous }; delete next[field]; return next; });
   const describedBy = (field: RestaurantField, hint?: string) => [changed[field] ? `${restaurantFields[field].id}-changed` : undefined, hint,
     errors[field] ? `${restaurantFields[field].id}-error` : undefined].filter(Boolean).join(' ') || undefined;
-  return <section aria-busy={loading || pending} className="account-workspace">
+  return <section aria-busy={loading || pending} className="account-workspace form-page">
     <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
       <li><a href="#/restaurants">{listName}</a></li>
       {restaurant && <li><a href={`#/restaurants/${restaurant.id}`}>{restaurant.name}</a></li>}
@@ -398,8 +398,8 @@ function RestaurantPage({ route, listName, canEdit, notice, navigate, onAuthenti
       {!schedulable(voyage) && <p className="readonly-note"><LockIcon /><span>This voyage is completed. Its sessions are read-only.</span></p>}
       {sessions.length === 0 ? <div className="empty-card">
         <h2>No sessions {schedulable(voyage) ? 'for' : 'on'} this voyage</h2>
-        <p>{schedulable(voyage) ? `Passengers cannot dine at ${restaurant.name} on the ${voyage.name} until sessions are added.`
-          : `${restaurant.name} had no sessions on the ${voyage.name}.`}</p></div>
+        <p>{schedulable(voyage) ? 'Passengers can’t dine here on this voyage until you add sessions.'
+          : 'This restaurant had no sessions on this voyage.'}</p></div>
         : <DayPanel voyage={voyage} date={date} today={today} sessions={sessions} restaurantId={restaurantId} busy={sessionsLoading} onSelect={chooseDate}
           reservationsAccess={Boolean(restaurant?.reservationsAccess)} manages={manages}
           attendanceScan={Boolean(restaurant?.attendanceScan)} menusManage={Boolean(restaurant?.menusManage)}

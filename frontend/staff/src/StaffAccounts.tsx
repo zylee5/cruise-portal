@@ -532,7 +532,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canMan
   const actionLabel = confirmation === 'disable' ? 'Disable account' : confirmation === 'reactivate' ? 'Reactivate account' : recoveryLabel;
   const pendingLabel = confirmation === 'disable' ? 'Disabling account…' : confirmation === 'reactivate' ? 'Reactivating account…'
     : account?.state === 'PENDING_ACTIVATION' ? 'Replacing temporary password…' : 'Resetting password…';
-  return <section aria-busy={loading || Boolean(listBusy) || (pending && !confirmation)} className="account-workspace">
+  return <section aria-busy={loading || Boolean(listBusy) || (pending && !confirmation)} className={view === 'create' || view === 'edit' ? 'account-workspace form-page' : 'account-workspace'}>
     {view !== 'list' && <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
       <li><a href="#/accounts">Staff accounts</a></li>
       {view === 'create' ? <li><span aria-current="page">Create staff account</span></li> : <>

@@ -640,8 +640,9 @@ Published daily menus must use the current-day-plus-two-days window.
 - A meal keeps its menu as served after its last session on that date ends. A menu change applies to every meal still to come, also to a meal that is in service.
 - Staff can remove the menu of a date. Staff can delete a library menu only when no current or future date uses it.
 - A session change applies on top of the planned menu, or on top of the permanent menu when no menu is planned. A later library change keeps the session change.
-- The interface calls an addendum a "menu note". Menu changes publish at once, with no draft state. Dishes have a name and an optional description.
-- Menu files are PDF, PNG, or JPEG, up to 5 MB. A PDF has up to 10 pages. An image has up to 4000 px on its long side. The system checks the type from the content and scans each file for malware.
+- When staff set another menu for the date, remove its menu, or apply a rotation to it, the session changes of that meal are removed, because they refer to the dishes of the earlier menu (decision of 23 November 2026). Staff see a warning before they confirm. A session note and a session that uses a different menu do not change.
+- The interface calls an addendum a "menu note". Menu changes publish at once, with no draft state. A replacement menu file that passes the checks waits until staff publish changes (decision of 23 November 2026). Dishes have a name and an optional description.
+- Menu files are PDF, PNG, or JPEG, up to 5 MB. A PDF has up to 10 pages. An image has up to 6000 px on its long side (raised from 4000 px on 15 November 2026, so that a common phone photo fits). The system checks the type from the content and scans each file for malware.
 - Significant menu changes (Section 9.7) come with the notification features. The system keeps a record of each menu change.
 
 ## 9.6 Session Menu Changes

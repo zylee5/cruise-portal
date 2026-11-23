@@ -14,12 +14,30 @@ export type MenuSummary = { id: string; name: string; mealPeriod: MealPeriod; fo
 export type Menu = MenuSummary & { sections: Section[]; note: string | null;
   usage: { voyageId: string; voyageName: string; date: string; mealPeriod: MealPeriod }[];
   sessionsWithChanges: { sessionId: string; date: string; localStart: string; localEnd: string }[];
-  pendingFile: FileSummary | null; lastFailedFile: FileSummary | null };
+  pendingFile: FileSummary | null; lastFailedFile: FileSummary | null;
+  /** A replacement that passed the checks. Passengers see it only after Publish changes. */
+  readyFile?: FileSummary | null };
 export type CellMenu = { id: string; name: string; format: MenuFormat; dishCount: number; fileType: FileType | null; hasNote: boolean };
+/** A session with its own menu: changes on the base menu, a different library menu, or a note only. */
+export type SessionOwnMenu = { sessionId: string; localStart: string; mode?: SessionMode; menuId?: string | null; menuName?: string | null; hasNote?: boolean };
 export type Cell = { menu: CellMenu | null; note: string | null; editable: boolean; served: boolean; hasSessions: boolean;
-  sessionsWithChanges: { sessionId: string; localStart: string }[]; revision: number | null };
+  sessionsWithChanges: SessionOwnMenu[]; revision: number | null };
+/** "Dinner 18:00 uses the permanent menu with changes": the link names what the session uses, not only that it differs. */
+export function sessionMenuText(meal: string, item: SessionOwnMenu, planned: boolean) {
+  const session = `${meal} ${item.localStart}`;
+  if (item.mode === 'DIFFERENT' && item.menuName) return `${session} uses ${item.menuName}`;
+  if (item.mode === 'CHANGED') return planned ? `${session} has changes` : `${session} uses the permanent menu with changes`;
+  if (item.hasNote) return `${session} has a note`;
+  return `${session} has changes`;
+}
 export type Plan = { voyage: Voyage; today: string; windowEnd: string; rows: { date: string; meals: Record<MealPeriod, Cell> }[] };
-export type RotationItem = { date: string; menuId: string; menuName: string; result: 'SET' | 'SKIPPED'; reason: string | null };
+export type RotationItem = { date: string; menuId: string; menuName: string; result: 'SET' | 'SKIPPED'; reason: string | null; removesChangesAt?: string[];
+  /** Sessions that already use this menu as their different menu. They follow the plan from then on. */
+  followsPlanAt?: string[] };
+/** "07:00", "07:00 and 09:00", "07:00, 08:00 and 09:00". */
+export function timeList(times: string[]) {
+  return times.length <= 1 ? (times[0] ?? '') : `${times.slice(0, -1).join(', ')} and ${times[times.length - 1]}`;
+}
 export type Permanent = { sections: Section[]; revision: number; updatedAt: string | null; updatedByName: string | null };
 export type Change = { type: 'REPLACE'; dishId: string; name: string; description: string } | { type: 'REMOVE'; dishId: string }
   | { type: 'ADD'; sectionId: string; name: string; description: string };
@@ -57,7 +75,7 @@ export const failureText: Record<string, string> = {
   UNSUPPORTED_TYPE: 'The file is not a PDF, PNG or JPEG.',
   UNREADABLE: 'The file could not be read. It may be damaged or protected with a password.',
   TOO_MANY_PAGES: 'The PDF has more than 10 pages.',
-  IMAGE_TOO_LARGE: 'The image is larger than 4000 px on its long side.',
+  IMAGE_TOO_LARGE: 'The image is larger than 6000 px on its long side.',
   MALWARE_FOUND: 'The file did not pass the security check.',
   SCAN_UNAVAILABLE: 'The security check is not available now. Try again later.',
 };
@@ -87,9 +105,12 @@ export function sectionErrors(sections: Section[], permanent: boolean): EditorEr
   if (total > LIMITS.dishes) errors['sections'] = `Use ${LIMITS.dishes} dishes or fewer in one menu.`;
   return errors;
 }
+/** Every screen calls the restaurant's fixed menu "the permanent menu", so a library menu cannot use that name. */
+export const RESERVED_NAME = '“Permanent menu” is the restaurant’s permanent menu. Use another name.';
 export function menuNameError(value: string) {
   const name = value.trim();
   if (!name) return 'Enter a menu name.';
+  if (name.replace(/\s+/g, ' ').toLowerCase() === 'permanent menu') return RESERVED_NAME;
   if (length(name) > LIMITS.menuName) return `Use ${LIMITS.menuName} characters or fewer.`;
   if (/\p{Cc}/u.test(value)) return 'Remove line breaks and other control characters.';
   return undefined;

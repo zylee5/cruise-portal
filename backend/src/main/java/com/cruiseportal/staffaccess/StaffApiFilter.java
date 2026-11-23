@@ -65,7 +65,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                 request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
                 if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
-                    if (route.path().equals("/dining/menus/{menuId}/file")) {
+                    if (StaffApiRoutes.isFileUpload(route)) {
                         byte[] multipart = request.getInputStream().readNBytes(StaffMultipart.BODY_LIMIT + 1);
                         if (multipart.length > StaffMultipart.BODY_LIMIT) {
                             write(response, service.error(413, "FILE_TOO_LARGE", id));

@@ -206,7 +206,7 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
   const changed = Boolean(role && (draft.name.trim() !== role.name
     || inCatalogOrder(role.venueType, draft.permissions).join() !== inCatalogOrder(role.venueType, role.permissions).join()));
 
-  return <section aria-busy={loading || pending} className="account-workspace">
+  return <section aria-busy={loading || pending} className={route.view === 'list' ? 'account-workspace' : 'account-workspace form-page'}>
     {route.view !== 'list' && <nav className="breadcrumb" aria-label="Breadcrumb"><ol>
       <li><a href="#/roles">Roles</a></li><li><span aria-current="page">{heading}</span></li>
     </ol></nav>}

@@ -51,8 +51,11 @@ final class StaffApiRoutes {
             new Route("PUT", "/dining/menus/{menuId}", "PUT dining menu resource", Activity.RENEWS),
             new Route("POST", "/dining/menus/{menuId}/delete", "POST dining menu resource", Activity.RENEWS),
             new Route("POST", "/dining/menus/{menuId}/file", "POST dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/restaurants/{restaurantId}/menu-files", "POST dining menu resource", Activity.RENEWS),
             new Route("GET", "/dining/menu-files/{fileId}", "GET dining menu resource", Activity.RENEWS),
+            new Route("GET", "/dining/menu-files/{fileId}/status", "GET dining menu resource", Activity.RENEWS),
             new Route("POST", "/dining/menu-files/{fileId}/cancel", "POST dining menu resource", Activity.RENEWS),
+            new Route("POST", "/dining/menu-files/{fileId}/dismiss", "POST dining menu resource", Activity.RENEWS),
             new Route("GET", "/dining/restaurants/{restaurantId}/permanent-menu", "GET dining menu resource", Activity.RENEWS),
             new Route("PUT", "/dining/restaurants/{restaurantId}/permanent-menu", "PUT dining menu resource", Activity.RENEWS),
             new Route("GET", "/dining/restaurants/{restaurantId}/menu-plan", "GET dining menu resource", Activity.RENEWS),
@@ -95,7 +98,7 @@ final class StaffApiRoutes {
                         "POST /dining/sessions/{sessionId}/delete", "POST /dining/menus/{menuId}/delete" -> "204";
                 case "POST /accounts", "POST /roles", "POST /dining/restaurants",
                         "POST /dining/restaurants/{restaurantId}/sessions", "POST /dining/restaurants/{restaurantId}/menus" -> "201";
-                case "POST /dining/menus/{menuId}/file" -> "202";
+                case "POST /dining/menus/{menuId}/file", "POST /dining/restaurants/{restaurantId}/menu-files" -> "202";
                 default -> "200";
             };
             operation.put("responses", Map.of(success, route.path().equals("/dining/menu-files/{fileId}")
@@ -128,7 +131,7 @@ final class StaffApiRoutes {
                             Map.of("schema", requestSchema(route)))));
                 }
             }
-            if (route.path().equals("/dining/menus/{menuId}/file")) {
+            if (isFileUpload(route)) {
                 operation.put("requestBody", Map.of("required", true, "content", Map.of("multipart/form-data", Map.of("schema",
                         Map.of("type", "object", "required", List.of("file", "mutationId"), "properties", Map.of(
                                 "file", Map.of("type", "string", "format", "binary"), "mutationId", UUID_SCHEMA))))));
@@ -306,7 +309,12 @@ final class StaffApiRoutes {
 
     static boolean isMenuRoute(Route route) {
         return route.path().contains("/menus") || route.path().contains("/menu-plan")
-                || route.path().contains("/menu-files/") || route.path().contains("/permanent-menu") || route.path().endsWith("/menu");
+                || route.path().contains("/menu-files") || route.path().contains("/permanent-menu") || route.path().endsWith("/menu");
+    }
+
+    /** A replacement file for a menu, or the file of a new file menu. */
+    static boolean isFileUpload(Route route) {
+        return route.path().equals("/dining/menus/{menuId}/file") || route.path().equals("/dining/restaurants/{restaurantId}/menu-files");
     }
 
     static boolean isDiningBatch(Route route) {

@@ -40,7 +40,9 @@ These rules go into PRD §9.5 as a dated decision.
 6. **Significant changes** stay in N-04 (M5).
 7. **Session changes stay.** When staff change a library menu, the own changes of a session stay on top of it. The publish dialog lists each such session.
 8. **Base for session changes.** Session changes apply on top of the planned menu for the date, or on top of the permanent menu when no menu is planned.
-9. **Menu files (14 November 2026).** PDF, PNG, or JPEG, up to 5 MB for each file. A PDF has up to 10 pages. An image has up to 4000 px on its long side. The server identifies the type from the content, not from the file extension. Every file gets a malware scan and a safe name.
+   **Changed on 23 November 2026:** when the plan gives a meal another base, the system removes the session changes of that meal. This applies when staff set another menu, remove the menu, set a menu on a date that had none, or apply a rotation to the date. The session then uses the planned menu. Its note stays. A session that uses another different menu does not change.
+   **Changed on 23 November 2026:** when the plan sets the menu that a session already uses as its different menu, the session follows the plan from then on: its mode becomes `PLANNED` and its note stays. Passengers see the same menu. The picker confirmation and the rotation review name these sessions too, with "will follow the plan". A later plan change then changes these sessions as well. The same menu with a new date note keeps the changes. Before such a change, the picker opens a confirmation dialog that names the sessions. The rotation review names them for each date. Each removal records `SESSION_MENU_CHANGE`.
+9. **Menu files (14 November 2026).** PDF, PNG, or JPEG, up to 5 MB for each file. A PDF has up to 10 pages. An image has up to 6000 px on its long side. Changed on 15 November 2026 from 4000 px: a 24 MP phone photo has a long side of 5712 px. The server identifies the type from the content, not from the file extension. Every file gets a malware scan and a safe name.
 
 ### Approved mock proposals (14 November 2026)
 
@@ -50,6 +52,8 @@ These rules go into PRD §9.5 as a dated decision.
 - **Dish fields.** Name and optional description only.
 - **Staff can plan later dates.** Passengers see the menu of a date only inside the today-plus-two-days window.
 - **One file for each file menu.** A replacement keeps the earlier file published until the new file passes all checks.
+  **Changed on 23 November 2026 (developer decision):** a passed replacement does not publish. It is ready, and "Publish changes" publishes it with the name, meal, and note, after the in-use confirmation. Staff can open a ready file or remove it. Cancel asks before it leaves unpublished or unsaved changes.
+  **Changed on 23 November 2026 (developer decision):** the check of a new menu's file starts when staff choose the file, before "Save to library". "Save to library" is available for a file menu only with a file that passed. It saves the menu and publishes the file in one transaction. The permanent menu page has no Cancel button. Leaving it with unpublished changes asks first.
 - **Passenger session menu.** It shows the final menu only. It does not mark changed dishes.
 
 ### Decision 1 — Menu versions keep the menu as served
@@ -109,7 +113,7 @@ A library menu has one meal period. Staff can change it only when no plan cell a
 
 | Field | Rule |
 |---|---|
-| Menu name | 1–80 code points after trimming. No control characters. Unique in the library of the restaurant, ignoring letter case, among menus that are not deleted. |
+| Menu name | 1–80 code points after trimming. No control characters. Unique in the library of the restaurant, ignoring letter case, among menus that are not deleted. Not "Permanent menu", ignoring letter case and repeated spaces, because every screen uses that name for the restaurant's permanent menu (`409 MENU_NAME_RESERVED`, decision of 23 November 2026). |
 | Section name | 1–60 code points. |
 | Dish name | 1–80 code points. |
 | Dish description | 0–200 code points. |
@@ -123,13 +127,15 @@ A library menu has one meal period. Staff can change it only when no plan cell a
 
 - Storage: a private S3-compatible bucket. Local Compose adds a pinned S3-compatible service (TDD §8.1.2). The bucket has no public access. Passengers and staff get files only through backend routes.
 - Malware scan: a pinned ClamAV service that the backend calls over the clamd protocol. When the scanner is not available, the file fails with reason `SCAN_UNAVAILABLE`. The system never publishes a file without a scan.
-- Upload: the request stages the file and returns `202` with status `CHECKING`. A worker in the backend does the checks. When the file passes, the worker publishes a new menu version with that file. When it fails, the earlier file stays published.
-- Checks, in order: size (1 byte to 5 MB), type from the magic bytes (`%PDF-`, PNG signature, JPEG SOI), full parse (PDF page count 1–10 with no encryption, image decode with the long side ≤ 4000 px), malware scan.
+- Upload: the request stages the file and returns `202` with status `CHECKING`. A worker in the backend does the checks. The file of a new menu uploads before the menu exists, with no menu. When it passes, `POST /dining/restaurants/{rid}/menus` with its `fileId` saves the menu and publishes the file. A passed replacement becomes the menu's `readyFile` and publishes only with `PUT /dining/menus/{menuId}`. When a file fails, the earlier file stays published.
+- Checks, in order: size (1 byte to 5 MB), type from the magic bytes (`%PDF-`, PNG signature, JPEG SOI), full parse (PDF page count 1–10 with no encryption, image decode with the long side ≤ 6000 px), malware scan.
 - Failure reasons: `TOO_LARGE`, `UNSUPPORTED_TYPE`, `UNREADABLE`, `TOO_MANY_PAGES`, `IMAGE_TOO_LARGE`, `MALWARE_FOUND`, `SCAN_UNAVAILABLE`.
-- Safe name: the stored object key is a UUID. The download name is `<menu-name-slug>.<pdf|png|jpg>` from the menu name in ASCII letters, digits, and hyphens.
+- Safe name: the stored object key is a UUID. The download name is `<menu-name-slug>.<pdf|png|jpg>` from the menu name in ASCII letters, digits, and hyphens. A file with no menu yet uses `menu.<pdf|png|jpg>`.
 - Response headers: the detected MIME type, `Content-Disposition: inline; filename="<safe name>"`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Cache-Control: private, no-store`.
-- Staff can cancel a check. A cancelled or failed file never publishes.
-- Cleanup (TDD §7.2): a job runs every 15 minutes. It deletes the object of a failed or cancelled file, and of a staged file with no activity for 60 minutes. It keeps every file that a menu version refers to, because served meals can show it. A failed deletion stays in a retry record with the error.
+- Staff can cancel a check. A cancelled or failed file never publishes. Cleanup deletes the object of a removed ready file and of a ready file that a newer passed file replaced. It never deletes a file that a menu version references.
+- First file (15 November 2026, changed on 23 November 2026): a file menu is saved only with a file that passed. The file must be in the same restaurant, have no menu, not be removed, and be less than 60 minutes old. Otherwise the save gives `409 FILE_NOT_READY` and no menu is saved. One file serves one menu. A failed or cancelled file of a new menu changes no menu. A failed replacement never deletes a menu that has a published file.
+- A job runs every minute. It deletes a file menu that has no published file, no running check, and no change for 10 minutes. Such menus exist only from before 23 November 2026. Its `MENU_DELETE` audit record names the staff member who last changed the menu.
+- Cleanup (TDD §7.2): a job runs every 15 minutes. It deletes the object of a failed or cancelled file, of a staged file with no activity for 60 minutes, and of a passed file that got no menu in 120 minutes. It keeps every file that a menu version refers to, because served meals can show it. A failed deletion stays in a retry record with the error.
 
 ### Decision 10 — Restaurant access for M3 permissions
 
@@ -163,25 +169,28 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 
 | Method and path | Request / result |
 |---|---|
-| `GET /dining/restaurants/{rid}/menus?voyageId=` | `{ items: MenuSummary[] }`, grouped by the client. `MenuSummary = { id, name, mealPeriod, format, dishCount, file: FileSummary or null (the published file), hasNote, plannedDates: [date] on this voyage, otherVoyageDateCount, updatedAt, updatedByName, deletable, revision }`. `plannedDates` and `otherVoyageDateCount` count plan cells of meals that are not served. Without `voyageId`, `plannedDates` is empty and all cells count as other voyages. |
-| `POST /dining/restaurants/{rid}/menus` | `{ mutationId, name, mealPeriod, format, sections (DISHES only), note }`. `201` with `Menu`. A `FILE` menu starts with no file. |
-| `GET /dining/menus/{menuId}?voyageId=` | `Menu = MenuSummary + { sections, note, usage: [{ voyageId, voyageName, date, mealPeriod }], sessionsWithChanges: [{ sessionId, date, localStart, localEnd }], pendingFile: FileSummary or null, lastFailedFile: FileSummary or null }`. `usage` lists meals that are not served. |
-| `PUT /dining/menus/{menuId}` | `{ mutationId, expectedRevision, name, mealPeriod, sections (DISHES only), note }`. Returns `Menu`. |
+| `GET /dining/restaurants/{rid}/menus?voyageId=` | `{ items: MenuSummary[] }`, grouped by the client. `MenuSummary = { id, name, mealPeriod, format, dishCount, file: FileSummary or null (the published file), hasNote, plannedDates: [date] on this voyage, otherVoyageDateCount, updatedAt, updatedByName, deletable, revision }`. A file menu with no published file is not listed. `plannedDates` and `otherVoyageDateCount` count plan cells of meals that are not served. Without `voyageId`, `plannedDates` is empty and all cells count as other voyages. |
+| `POST /dining/restaurants/{rid}/menus` | `{ mutationId, name, mealPeriod, format, sections (DISHES only), fileId (FILE only), note }`. `201` with `Menu`. `fileId` is a passed file from `POST /dining/restaurants/{rid}/menu-files`. Otherwise `409 FILE_NOT_READY` (Decision 9). The save records `MENU_FILE_PUBLISH`. |
+| `POST /dining/restaurants/{rid}/menu-files` | `multipart/form-data` with `file` and `mutationId`. `202` with `FileSummary` (`CHECKING`). The file of a new file menu. It has no menu until the menu is saved. |
+| `GET /dining/menus/{menuId}?voyageId=` | `Menu = MenuSummary + { sections, note, usage: [{ voyageId, voyageName, date, mealPeriod }], sessionsWithChanges: [{ sessionId, date, localStart, localEnd }], pendingFile: FileSummary or null, lastFailedFile: FileSummary or null, readyFile: FileSummary or null }`. `usage` lists meals that are not served. A deleted menu gives `404 MENU_NOT_FOUND`. |
+| `PUT /dining/menus/{menuId}` | `{ mutationId, expectedRevision, name, mealPeriod, sections (DISHES only), note, fileId (FILE only, optional) }`. `fileId` publishes the menu's `readyFile` and records `MENU_FILE_PUBLISH`. Another file gives `409 FILE_NOT_READY`. Returns `Menu`. |
 | `POST /dining/menus/{menuId}/delete` | `{ mutationId, expectedRevision }`. `204`. |
 | `POST /dining/menus/{menuId}/file` | `multipart/form-data` with `file` and `mutationId`. `202` with `FileSummary` (`CHECKING`). Only a `FILE` menu. One check at a time for each menu: `409 FILE_CHECK_RUNNING`. |
 | `POST /dining/menu-files/{fileId}/cancel` | `{ mutationId }`. `200` with `FileSummary`. Has no effect after the check ends. |
+| `POST /dining/menu-files/{fileId}/dismiss` | `{ mutationId }`. `200` with `FileSummary`. Removes the `readyFile`, so it no longer shows and cleanup deletes its object. Only a `PASSED` file that is not published. Has no effect on another file or a repeat. Records `MENU_FILE_DISMISS`. |
 | `GET /dining/menu-files/{fileId}` | The file content, with the Decision 9 headers. Any file of the restaurant. |
+| `GET /dining/menu-files/{fileId}/status` | `200` with `FileSummary`. The editor reads the check result of a new menu's file every 2 seconds. |
 | `GET /dining/restaurants/{rid}/permanent-menu` | `{ sections, revision, updatedAt, updatedByName }`. A restaurant with no permanent menu returns `sections: []`, `revision: 0`, and nulls. |
 | `PUT /dining/restaurants/{rid}/permanent-menu` | `{ mutationId, expectedRevision, sections }`. `expectedRevision` is `0` for the first save. Returns the GET result. |
-| `GET /dining/restaurants/{rid}/menu-plan?voyageId=` | `{ voyage, today, windowEnd, rows: [{ date, meals: { BREAKFAST, LUNCH, DINNER: Cell } }] }`. `Cell = { menu: { id, name, format, dishCount, fileType, hasNote } or null, note, editable, served, hasSessions, sessionsWithChanges: [{ sessionId, localStart }], revision }`. `revision` is null for an empty cell. `today` and `windowEnd` are ship-local dates. `sessionsWithChanges` lists the sessions of that meal on that date with mode `CHANGED` or `DIFFERENT`, or with a session note. Every voyage date has a row with all three meal periods. |
+| `GET /dining/restaurants/{rid}/menu-plan?voyageId=` | `{ voyage, today, windowEnd, rows: [{ date, meals: { BREAKFAST, LUNCH, DINNER: Cell } }] }`. `Cell = { menu: { id, name, format, dishCount, fileType, hasNote } or null, note, editable, served, hasSessions, sessionsWithChanges: [{ sessionId, localStart, mode, menuId, menuName, hasNote }], revision }`. `mode` is the session menu mode. `menuId` and `menuName` are the different menu's ID and name for `DIFFERENT`, else null. `revision` is null for an empty cell. `today` and `windowEnd` are ship-local dates. `sessionsWithChanges` lists the sessions of that meal on that date with mode `CHANGED` or `DIFFERENT`, or with a session note. Every voyage date has a row with all three meal periods. |
 | `PUT /dining/restaurants/{rid}/menu-plan/cells` | `{ mutationId, voyageId, date, mealPeriod, menuId, note, expectedRevision (null for an empty cell) }`. Returns `Cell`. |
 | `POST /dining/restaurants/{rid}/menu-plan/cells/remove` | `{ mutationId, voyageId, date, mealPeriod, expectedRevision }`. Returns `Cell`. |
-| `POST /dining/restaurants/{rid}/menu-plan/rotation-preview` | `{ voyageId, mealPeriod, startDate, menuIds }`. `200 { items: [{ date, menuId, menuName, result: SET or SKIPPED, reason }] }`. No write. |
+| `POST /dining/restaurants/{rid}/menu-plan/rotation-preview` | `{ voyageId, mealPeriod, startDate, menuIds }`. `200 { items: [{ date, menuId, menuName, result: SET or SKIPPED, reason, removesChangesAt: [localStart], followsPlanAt: [localStart] }] }`. `removesChangesAt` lists the sessions of a SET date whose changes the rotation removes. `followsPlanAt` lists the sessions of a SET date that already use the rotation's menu as their different menu and follow the plan from then on. No write. |
 | `POST /dining/restaurants/{rid}/menu-plan/rotation` | Same body plus `mutationId`. Same result shape. |
 | `GET /dining/sessions/{sid}/menu` | `{ session: { id, restaurantId, voyageId, sessionDate, mealPeriod, localStart, localEnd }, base: { kind: PLANNED, PERMANENT, or NONE, menu: { id, name, format, sections, fileType } or null }, mode, menuId, changes, note, effective: PassengerMenu, editable, revision }`. For `PERMANENT`, `menu.id` and `menu.name` are null and `sections` holds the permanent sections for the meal period. `revision` is `0` before the first save. |
 | `PUT /dining/sessions/{sid}/menu` | `{ mutationId, expectedRevision, mode, menuId, changes, note }`. Returns the GET result. |
 
-`FileSummary = { id, status, failureReason, detectedType (PDF, PNG, JPEG, or null), sizeBytes, pages, originalName, createdAt, createdByName }`. `Menu.file` is the published file. `pendingFile` is a file with status `CHECKING`. `lastFailedFile` is the newest `FAILED` file that is newer than the published file. `originalName` is for display only. The server limits it to 120 code points and removes control characters and path parts.
+`FileSummary = { id, status, failureReason, detectedType (PDF, PNG, JPEG, or null), sizeBytes, pages, originalName, createdAt, createdByName }`. `Menu.file` is the published file. `pendingFile` is a file with status `CHECKING`. `lastFailedFile` is the newest `FAILED` file that is newer than the published file. The editor reads it only to learn that the running check failed, and shows the failure only during that visit (23 November 2026). `readyFile` is the newest `PASSED` file that is newer than the published file, or null when staff removed it. `originalName` is for display only. The server limits it to 120 code points and removes control characters and path parts.
 
 `changes` = `[{ type: REPLACE, dishId, name, description } | { type: REMOVE, dishId } | { type: ADD, sectionId, name, description }]`.
 
@@ -201,7 +210,7 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 
 ### New errors
 
-`404 MENU_NOT_FOUND`, `404 FILE_NOT_FOUND`, `409 MENU_NAME_TAKEN`, `409 MENU_IN_USE`, `409 MENU_MEAL_MISMATCH`, `409 MEAL_SERVED`, `409 SESSION_ENDED`, `409 FILE_CHECK_RUNNING`, `409 MENU_HAS_NO_FILE`, `413 FILE_TOO_LARGE` (request body above 5 MB). Keep `400 INVALID_REQUEST` with `fields`, `403 ACCESS_DENIED`, `409 REVISION_CONFLICT`, `409 REQUEST_ID_REUSED`, and `409 VOYAGE_NOT_SCHEDULABLE`.
+`404 MENU_NOT_FOUND`, `404 FILE_NOT_FOUND`, `409 MENU_NAME_TAKEN`, `409 MENU_NAME_RESERVED`, `409 MENU_IN_USE`, `409 MENU_MEAL_MISMATCH`, `409 MEAL_SERVED`, `409 SESSION_ENDED`, `409 FILE_CHECK_RUNNING`, `409 MENU_HAS_NO_FILE`, `413 FILE_TOO_LARGE` (request body above 5 MB). Keep `400 INVALID_REQUEST` with `fields`, `403 ACCESS_DENIED`, `409 REVISION_CONFLICT`, `409 REQUEST_ID_REUSED`, and `409 VOYAGE_NOT_SCHEDULABLE`.
 
 ### Module interfaces
 
@@ -210,7 +219,7 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 
 ### Audit
 
-New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MENU`, `DINING_SESSION_MENU`, or `DINING_MENU_FILE`: `MENU_CREATE`, `MENU_CHANGE`, `MENU_DELETE`, `MENU_PLAN_SET`, `MENU_PLAN_REMOVE`, `MENU_ROTATION_APPLY`, `PERMANENT_MENU_CHANGE`, `SESSION_MENU_CHANGE`, `MENU_FILE_UPLOAD`, `MENU_FILE_PUBLISH`, `MENU_FILE_REJECT`. A rejected file records the failure reason code.
+New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MENU`, `DINING_SESSION_MENU`, or `DINING_MENU_FILE`: `MENU_CREATE`, `MENU_CHANGE`, `MENU_DELETE`, `MENU_PLAN_SET`, `MENU_PLAN_REMOVE`, `MENU_ROTATION_APPLY`, `PERMANENT_MENU_CHANGE`, `SESSION_MENU_CHANGE`, `MENU_FILE_UPLOAD`, `MENU_FILE_PUBLISH`, `MENU_FILE_REJECT`, `MENU_FILE_DISMISS`. A rejected file records the failure reason code.
 
 ### Frontend
 
@@ -224,7 +233,7 @@ New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MEN
 ### Fixtures and sample files
 
 - `tests/local/load-menu-data.sh`: loads the mock library for Fictional Coral Dining (dish menus only), a plan for the active voyage with one lunch gap two days from today, the permanent menus of both restaurants, and one session change at Fictional Harbor Grill. It refuses to run when menus exist.
-- `tests/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 5000 px image, a text file named `.pdf`, an encrypted PDF, the EICAR test string named `.pdf` (it fails the type check), and a valid one-page PDF with the EICAR test string attached (it fails only the malware scan). The EICAR string is created at run time and is never committed.
+- `tests/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 6001 px image, a text file named `.pdf`, an encrypted PDF, the EICAR test string named `.pdf` (it fails the type check), and a valid one-page PDF with the EICAR test string attached (it fails only the malware scan). The EICAR string is created at run time and is never committed.
 
 ## 4. Failure and Consistency Rules
 
@@ -242,7 +251,7 @@ New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MEN
 2. A plan cell can be set, changed, and removed. A served cell refuses changes with `409 MEAL_SERVED`. A menu of the wrong meal period gets `409 MENU_MEAL_MISMATCH`.
 3. The rotation preview and apply give the same result for each date, skip served and set cells with the reasons, and repeat the cycle. A retry does not add a second history row.
 4. A library edit shows on every meal that is not served. A served meal keeps the version that was current when its last session ended.
-5. Session changes apply to that session only and stay after a library edit. A change to a removed dish has no effect.
+5. Session changes apply to that session only and stay after a library edit. A change to a removed dish has no effect. Another planned menu, a removed menu, or a rotation that sets the date removes the changes and keeps the note (Decision 8).
 6. Passengers see the planned menu plus "Available every day", the permanent menu alone when no menu is planned, or "No menu yet". Sessions outside the window give `404`.
 7. Every file rule in Decision 9 works: each sample file gets the correct result, and a failed replacement keeps the earlier file. Passengers cannot get a file of a menu outside their window. No route gives a public object URL.
 8. Staff without `dining.menus.manage` at the restaurant get `403 ACCESS_DENIED` on every menu route. The Menus tab does not show for them.

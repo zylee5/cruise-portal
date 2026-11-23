@@ -69,16 +69,23 @@ class MenuFiles {
 
     Object latest(UUID menu, String status, boolean afterPublished) {
         var rows = jdbc.queryForList("""
-                SELECT f.id FROM dining_menu_file f WHERE f.menu_id=? AND f.status=?
+                SELECT f.id,f.dismissed_at FROM dining_menu_file f WHERE f.menu_id=? AND f.status=?
                 """ + (afterPublished ? " AND f.created_at>COALESCE((SELECT p.created_at FROM dining_menu_file p JOIN dining_menu m ON m.id=p.menu_id WHERE m.id=f.menu_id AND m.content->>'fileId'=p.id::text),'-infinity'::timestamptz)" : "")
                 + " ORDER BY f.created_at DESC,f.id DESC LIMIT 1", menu, status);
-        return rows.isEmpty() ? null : summary((UUID) rows.getFirst().get("id"));
+        // A removed newest ready file hides the older ones too: staff removed the result of the latest attempt.
+        return rows.isEmpty() || rows.getFirst().get("dismissed_at") != null ? null : summary((UUID) rows.getFirst().get("id"));
     }
 
-    Object upload(Map<String, Object> menu, Map<String, String> input, StaffActor actor, UUID requestId) {
-        DiningProblem.require(menu.get("format").equals("FILE"), "file");
-        if (latest((UUID) menu.get("id"), "CHECKING", false) != null) {
-            throw new DiningProblem(409, "FILE_CHECK_RUNNING", "A file check is already running.");
+    /**
+     * Uploads a file and starts its checks. With a menu, the file is a replacement. Without a menu, the file is for a new file menu:
+     * the check starts when staff choose the file, and the file gets its menu when staff save the menu.
+     */
+    Object upload(UUID restaurant, Map<String, Object> menu, Map<String, String> input, StaffActor actor, UUID requestId) {
+        if (menu != null) {
+            DiningProblem.require(menu.get("format").equals("FILE"), "file");
+            if (latest((UUID) menu.get("id"), "CHECKING", false) != null) {
+                throw new DiningProblem(409, "FILE_CHECK_RUNNING", "A file check is already running.");
+            }
         }
         DiningProblem.require(input.containsKey("_file"), "file");
         byte[] content = Base64.getDecoder().decode(input.get("_file"));
@@ -93,15 +100,98 @@ class MenuFiles {
         jdbc.update("""
                 INSERT INTO dining_menu_file(id,restaurant_id,menu_id,object_key,status,original_name,size_bytes,sha256,actor,actor_staff_id)
                 VALUES (?,?,?,?,'CHECKING',?,?,sha256(?),?,?)
-                """, id, menu.get("restaurant_id"), menu.get("id"), key, originalName(input.getOrDefault("_filename", "file")), content.length, content, actor.accountId(), actor.staffId());
+                """, id, restaurant, menu == null ? null : menu.get("id"), key, originalName(input.getOrDefault("_filename", "file")), content.length, content, actor.accountId(), actor.staffId());
         jdbc.update("DELETE FROM dining_menu_file_deletion WHERE object_key=?", key);
         event("MENU_FILE_UPLOAD", id, actor.accountId(), actor.staffId(), requestId, null);
         return summary(id);
     }
 
+    /**
+     * Staff remove a ready file that they do not publish. It then no longer shows, and the cleanup deletes its object.
+     * Only a passed file that is not published can be removed. Another file or a repeat has no effect.
+     */
+    Object dismiss(UUID id, StaffActor actor, UUID requestId) {
+        if (jdbc.update("""
+                UPDATE dining_menu_file f SET dismissed_at=clock_timestamp(),dismissed_by=? WHERE f.id=? AND f.status='PASSED' AND f.dismissed_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM dining_menu m WHERE m.id=f.menu_id AND m.content->>'fileId'=f.id::text)
+                """, actor.accountId(), id) > 0) {
+            event("MENU_FILE_DISMISS", id, actor.accountId(), actor.staffId(), requestId, null);
+        }
+        return summary(id);
+    }
+
+    /** The ready file that Publish changes may publish: the newest passed file after the published one, not dismissed and still stored. */
+    void requireReady(UUID menu, UUID file) {
+        var ready = latest(menu, "PASSED", true);
+        if (ready == null || !file.toString().equals(String.valueOf(((Map<?, ?>) ready).get("id"))) || row(file).get("object_deleted_at") != null) {
+            throw new DiningProblem(409, "FILE_NOT_READY", "This file is not ready to publish.");
+        }
+    }
+
+    /**
+     * Gives a checked file to a new file menu. The file passed the checks, has no menu, is in the same restaurant, and is not removed.
+     * A file waits 60 minutes for its menu. The cleanup deletes it after 120 minutes, so a file in use is never deleted.
+     */
+    void attach(UUID restaurant, UUID menu, UUID file) {
+        if (jdbc.update("""
+                UPDATE dining_menu_file SET menu_id=? WHERE id=? AND restaurant_id=? AND menu_id IS NULL AND status='PASSED'
+                  AND dismissed_at IS NULL AND object_deleted_at IS NULL AND created_at>clock_timestamp()-interval '60 minutes'
+                """, menu, file, restaurant) == 0) {
+            throw new DiningProblem(409, "FILE_NOT_READY", "This file is not ready to publish.");
+        }
+    }
+
+    void published(UUID file, StaffActor actor, UUID requestId) {
+        event("MENU_FILE_PUBLISH", file, actor.accountId(), actor.staffId(), requestId, null);
+    }
+
     Object cancel(UUID id) {
         jdbc.update("UPDATE dining_menu_file SET status='CANCELLED',checked_at=clock_timestamp() WHERE id=? AND status='CHECKING'", id);
         return summary(id);
+    }
+
+    /**
+     * A file menu is saved only with a file that passed the checks (developer decisions, 15 and 23 November 2026).
+     * This deletes a file menu without a file, like a manual delete. Such a menu exists only from before 23 November 2026.
+     */
+    boolean discard(UUID menu, UUID actor, String staffId, UUID requestId) {
+        int changed = jdbc.update("""
+                UPDATE dining_menu SET deleted_at=clock_timestamp(),revision=revision+1,updated_by=?,updated_at=clock_timestamp()
+                WHERE id=? AND format='FILE' AND content->>'fileId' IS NULL AND deleted_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM dining_menu_file f WHERE f.menu_id=dining_menu.id AND f.status='CHECKING')
+                """, actor, menu);
+        if (changed == 0) {
+            return false;
+        }
+        jdbc.update("""
+                INSERT INTO dining_menu_version(menu_id,revision,content,note,name,meal_period,deleted,actor)
+                SELECT id,revision,content,note,name,meal_period,true,updated_by FROM dining_menu WHERE id=?
+                """, menu);
+        audit.append(new AuditEventDetails(Instant.now(), actor, staffId, "MENU_DELETE", "DINING_MENU", menu.toString(), "SUCCESS", requestId, null));
+        return true;
+    }
+
+    /**
+     * Removes file menus that never got a published file. Such menus exist only from before the decision of 23 November 2026.
+     * The deletion is recorded for the staff member who last changed the menu.
+     */
+    @Scheduled(fixedDelayString = "${dining.files.discard-ms:60000}", initialDelay = 10000)
+    void discardUnpublished() {
+        try {
+            for (var row : jdbc.queryForList("""
+                    SELECT m.id,m.updated_by FROM dining_menu m WHERE m.format='FILE' AND m.content->>'fileId' IS NULL AND m.deleted_at IS NULL
+                      AND m.updated_at<clock_timestamp()-interval '10 minutes'
+                      AND NOT EXISTS (SELECT 1 FROM dining_menu_file f WHERE f.menu_id=m.id AND f.status='CHECKING')
+                    """)) {
+                UUID actor = (UUID) row.get("updated_by");
+                transactions.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT id FROM dining_menu WHERE id=? FOR UPDATE", row.get("id"));
+                    discard((UUID) row.get("id"), actor, access.staffId(actor), UUID.randomUUID());
+                });
+            }
+        } catch (RuntimeException unavailable) {
+            // The next run retries. No SQL arguments enter logs.
+        }
     }
 
     StaffRouteHandler.FileBody download(UUID id) {
@@ -110,7 +200,8 @@ class MenuFiles {
             throw new DiningProblem(404, "FILE_NOT_FOUND", "The file is not available.");
         }
         String type = (String) row.get("detected_type");
-        String name = jdbc.queryForObject("SELECT name FROM dining_menu WHERE id=?", String.class, row.get("menu_id"));
+        // A file for a new menu has no menu name yet.
+        String name = row.get("menu_id") == null ? "menu" : jdbc.queryForObject("SELECT name FROM dining_menu WHERE id=?", String.class, row.get("menu_id"));
         String slug = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("\\p{M}", "")
                 .toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
         if (slug.isEmpty()) {
@@ -192,21 +283,16 @@ class MenuFiles {
             if (((Timestamp) row.get("created_at")).toInstant().plusSeconds(120).isBefore(Instant.now())) {
                 failure = "SCAN_UNAVAILABLE";
             }
-            if (!jdbc.queryForList("SELECT 1 FROM dining_menu WHERE id=? AND deleted_at IS NOT NULL", row.get("menu_id")).isEmpty()) {
+            if (row.get("menu_id") != null && !jdbc.queryForList("SELECT 1 FROM dining_menu WHERE id=? AND deleted_at IS NOT NULL", row.get("menu_id")).isEmpty()) {
                 jdbc.update("UPDATE dining_menu_file SET status='CANCELLED',checked_at=clock_timestamp() WHERE id=?", row.get("id"));
                 return;
             }
             jdbc.update("UPDATE dining_menu_file SET status=?,failure_reason=?,detected_type=?,pages=?,checked_at=clock_timestamp() WHERE id=?",
                     failure == null ? "PASSED" : "FAILED", failure, checked.type(), checked.pages(), row.get("id"));
-            if (failure == null) {
-                jdbc.update("UPDATE dining_menu SET content=jsonb_build_object('fileId',?::text),revision=revision+1,updated_at=clock_timestamp(),updated_by=? WHERE id=?",
-                        row.get("id"), row.get("actor"), row.get("menu_id"));
-                jdbc.update("""
-                        INSERT INTO dining_menu_version(menu_id,revision,content,note,name,meal_period,deleted,actor)
-                        SELECT id,revision,content,note,name,meal_period,false,updated_by FROM dining_menu WHERE id=?
-                        """, row.get("menu_id"));
+            // A passed file only becomes ready. Staff publish it with Save to library or Publish changes (developer decision, 23 November 2026).
+            if (failure != null) {
+                event("MENU_FILE_REJECT", (UUID) row.get("id"), (UUID) row.get("actor"), (String) row.get("actor_staff_id"), UUID.randomUUID(), failure);
             }
-            event(failure == null ? "MENU_FILE_PUBLISH" : "MENU_FILE_REJECT", (UUID) row.get("id"), (UUID) row.get("actor"), (String) row.get("actor_staff_id"), UUID.randomUUID(), failure);
         });
     }
 
@@ -216,7 +302,9 @@ class MenuFiles {
             jdbc.update("""
                     INSERT INTO dining_menu_file_deletion(object_key)
                     SELECT object_key FROM dining_menu_file f WHERE object_deleted_at IS NULL
-                      AND (status IN ('FAILED','CANCELLED') OR (status='CHECKING' AND COALESCE(started_at,created_at)<clock_timestamp()-interval '60 minutes'))
+                      AND (status IN ('FAILED','CANCELLED') OR (status='CHECKING' AND COALESCE(started_at,created_at)<clock_timestamp()-interval '60 minutes')
+                        OR (status='PASSED' AND (dismissed_at IS NOT NULL OR EXISTS (SELECT 1 FROM dining_menu_file n WHERE n.menu_id=f.menu_id AND n.status='PASSED' AND n.created_at>f.created_at)
+                          OR (menu_id IS NULL AND created_at<clock_timestamp()-interval '120 minutes'))))
                       AND NOT EXISTS (SELECT 1 FROM dining_menu_version v WHERE v.content->>'fileId'=f.id::text)
                     ON CONFLICT DO NOTHING
                     """);

@@ -194,7 +194,7 @@ public final class M3FixtureLoader {
                 .append("| Passenger views | Sign in with an active passenger PIN. Check today through today + 2 menus, permanent sections, notes and session changes. Released attendees show Place released at HH:mm. |\n\n")
                 .append("| Sample in .local/menu-samples | Expected result |\n|---|---|\n")
                 .append("| menu-two-pages.pdf, menu.png, menu.jpg | PASSED |\n| menu-over-5mb.pdf | TOO_LARGE |\n| menu-eleven-pages.pdf | TOO_MANY_PAGES |\n")
-                .append("| menu-5000px.png | IMAGE_TOO_LARGE |\n| menu-encrypted.pdf | UNREADABLE |\n| menu-text.pdf | UNSUPPORTED_TYPE |\n| menu-eicar.pdf | UNSUPPORTED_TYPE (raw EICAR text fails the type check before malware scanning) |\n| menu-malware.pdf | MALWARE_FOUND (a valid PDF with the EICAR test string attached) |\n");
+                .append("| menu-6001px.png | IMAGE_TOO_LARGE |\n| menu-encrypted.pdf | UNREADABLE |\n| menu-text.pdf | UNSUPPORTED_TYPE |\n| menu-eicar.pdf | UNSUPPORTED_TYPE (raw EICAR text fails the type check before malware scanning) |\n| menu-malware.pdf | MALWARE_FOUND (a valid PDF with the EICAR test string attached) |\n");
         return output.toString();
     }
 

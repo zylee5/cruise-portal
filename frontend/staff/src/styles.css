@@ -136,6 +136,8 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 .user-name { font-size: .875rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-id { font-size: .8125rem; color: var(--channel-slate); font-variant-numeric: tabular-nums; }
 .shell-main { max-width: 1180px; }
+/* A page sets its content width on its column. Banners, cards, and forms fill the column and set no width of their own. */
+.account-workspace.form-page { max-width: 820px; }
 
 /* Staff accounts */
 .section-heading, .action-row, .account-meta { display: flex; gap: .75rem 1rem; align-items: center; flex-wrap: wrap; }
@@ -143,7 +145,7 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 .section-heading h1 { margin: 0; }
 .task-heading { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; }
 .hint { color: var(--channel-slate); font-size: .875rem; max-width: 70ch; margin: .5rem 0 0; }
-.error-summary, .form-feedback:not(:empty) { max-width: 820px; margin: 0 0 1.25rem; padding: .875rem 1rem; border-radius: var(--radius-md); }
+.error-summary, .form-feedback:not(:empty) { margin: 0 0 1.25rem; padding: .875rem 1rem; border-radius: var(--radius-md); }
 .error-summary { color: var(--distress-red); background: var(--distress-tint); border: 1px solid var(--distress-red); }
 .error-summary p { margin: 0; font-weight: 600; }
 .error-summary ul { padding-left: 1.25rem; margin: .5rem 0 0; }
@@ -156,7 +158,7 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 .identity-form, .identity-details, .access-review, .account-activity, .account-actions, .history-version, .table-scroll {
   background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting);
 }
-.identity-form { max-width: 820px; padding: 24px 28px 28px; }
+.identity-form { padding: 24px 28px 28px; }
 fieldset { border: 0; padding: 0; margin: 0 0 1.5rem; min-width: 0; }
 fieldset + fieldset { padding-top: .5rem; border-top: 1px solid var(--hairline-mist); }
 /* A section heading stays close to its first content. The space between sections comes from the fieldset margin. */
@@ -216,7 +218,7 @@ tbody tr:hover { background: var(--hover-mist); }
 @container (min-width: 700px) { .account-search .search-field { flex: 1 1 280px; } }
 .account-search .search-status { flex: 0 0 190px; }
 .account-search .search-actions { flex: 0 0 auto; margin-top: calc(.8125rem * 1.3 + .4rem); gap: 12px; }
-.skeleton { display: grid; gap: 16px; align-content: start; max-width: 820px; min-height: 280px; padding: 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.skeleton { display: grid; gap: 16px; align-content: start; min-height: 280px; padding: 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
 .skeleton span { display: block; height: 14px; border-radius: 999px; background: var(--hairline-mist); }
 .skeleton span:nth-child(odd) { width: 62%; }
 .skeleton span:nth-child(even) { width: 88%; }
@@ -259,7 +261,7 @@ tbody tr:hover { background: var(--hover-mist); }
 .chip-row { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .chip-row .permission-chip { padding: .2rem .65rem; font-size: .75rem; }
 .muted, .unassigned { color: var(--channel-slate); }
-.role-form { max-width: 820px; padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.role-form { padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
 .type-readonly { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin: 0; font-size: .875rem; color: var(--channel-slate); }
 .type-readonly strong { color: var(--bridge-navy); }
 .radio-row { display: flex; flex-wrap: wrap; gap: .75rem; }
@@ -273,7 +275,7 @@ tbody tr:hover { background: var(--hover-mist); }
 .perm-option:hover { background: var(--hover-mist); }
 .perm-option input { margin-top: 1px; }
 #role-permissions:focus-visible { outline: 2px solid var(--signal-teal); outline-offset: 4px; border-radius: 4px; }
-.delete-zone { max-width: 820px; margin: 1.25rem 0; padding: 22px 28px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.delete-zone { margin: 1.25rem 0; padding: 22px 28px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
 .account-workspace .delete-zone h2 { margin-bottom: .5rem; }
 .wide-dialog { width: min(680px, calc(100% - 32px)); }
 .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 0; }
@@ -333,7 +335,7 @@ tbody tr:hover { background: var(--hover-mist); }
 .optional-body .venue-editor { margin: 0; max-height: none; }
 .optional-body .venue-editor h3 { margin: 0; padding: 10px 16px; background: var(--hover-mist); font-family: var(--font-body); font-size: .8125rem;
   font-weight: 600; letter-spacing: 0; color: var(--channel-slate); }
-.next-step { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; max-width: 820px; margin: 0 0 1.25rem; padding: 14px 16px;
+.next-step { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 0 0 1.25rem; padding: 14px 16px;
   background: var(--deck-white); border-radius: var(--radius-md); box-shadow: var(--shadow-resting); }
 .next-step p { flex: 1 1 260px; margin: 0; }
 .next-step p span { display: block; font-size: .875rem; color: var(--channel-slate); }
@@ -558,7 +560,7 @@ tbody tr:hover { background: var(--hover-mist); }
 .session-table tbody tr.past .session-time { color: var(--bridge-navy); }
 
 /* Session and restaurant forms */
-.session-form { max-width: 820px; padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.session-form { padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
 /* A legend ignores its own top margin, so the nested fieldset carries the space above the label. */
 .nested-fieldset { margin: 1.25rem 0 0; padding: 0; border: 0; }
 fieldset + fieldset.nested-fieldset { padding-top: 0; border-top: 0; }

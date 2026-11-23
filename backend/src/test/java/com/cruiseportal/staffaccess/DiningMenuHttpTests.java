@@ -52,7 +52,7 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
             assertThat(route.activity()).isEqualTo(StaffApiRoutes.Activity.RENEWS);
             String path = route.path().replace("{restaurantId}", restaurant.toString()).replace("{menuId}", menu.toString())
                     .replace("{sessionId}", session.toString()).replace("{fileId}", file.toString());
-            if (path.endsWith("/file")) {
+            if (StaffApiRoutes.isFileUpload(route)) {
                 var csrf = read("/auth/csrf", cookie).body().path("token").asString();
                 assertThat(upload(path, cookie, csrf).getStatus()).isEqualTo(403);
                 assertThat(upload(path, cookie, null).getContentAsString()).contains("CSRF_INVALID");
@@ -82,10 +82,8 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
         String cookie = login(staff, PASSWORD);
         String restaurant = restaurant();
         assertThat(assign(admin, staff, restaurant, role(admin, "dining.menus.manage").path("id").asString(), 0).status()).isEqualTo(200);
-        var created = write("POST", "/dining/restaurants/" + restaurant + "/menus", cookie,
-                Map.of("mutationId", UUID.randomUUID(), "name", "File menu", "format", "FILE", "mealPeriod", "LUNCH"));
-        assertThat(created.status()).isEqualTo(201);
-        String path = "/dining/menus/" + created.body().path("id").asString() + "/file";
+        // The file of a new menu uploads before the menu exists.
+        String path = "/dining/restaurants/" + restaurant + "/menu-files";
         String csrf = read("/auth/csrf", cookie).body().path("token").asString();
         var uploaded = upload(path, cookie, csrf);
         assertThat(uploaded.getStatus()).as(uploaded.getContentAsString()).isEqualTo(202);

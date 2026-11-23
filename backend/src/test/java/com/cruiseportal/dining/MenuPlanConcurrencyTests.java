@@ -111,17 +111,18 @@ class MenuPlanConcurrencyTests {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_plan_history", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_plan", Integer.class)).isEqualTo(1);
-        var fileMenu = tx.execute(status -> api.handle("POST", "/dining/restaurants/" + restaurant + "/menus", Map.of("_body", mapper.writeValueAsString(map(
-                "mutationId", UUID.randomUUID(), "name", "File lunch", "format", "FILE", "mealPeriod", "LUNCH"))), UUID.randomUUID()));
-        String fileMenuId = mapper.readTree(mapper.writeValueAsBytes(fileMenu.body())).path("id").asString();
         var bytes = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "PNG", bytes);
-        String filePath = "/dining/menus/" + fileMenuId + "/file";
+        // A new menu's file is checked first. Save to library then publishes it.
         var upload = Map.of("_body", mapper.writeValueAsString(map("mutationId", UUID.randomUUID())), "_file", java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()), "_filename", "menu.png");
-        var staged = tx.execute(status -> api.handle("POST", filePath, upload, UUID.randomUUID()));
+        var staged = tx.execute(status -> api.handle("POST", "/dining/restaurants/" + restaurant + "/menu-files", upload, UUID.randomUUID()));
         UUID fileId = UUID.fromString(mapper.readTree(mapper.writeValueAsBytes(staged.body())).path("id").asString());
         files.poll();
         assertThat(files.row(fileId).get("status")).isEqualTo("PASSED");
+        var fileMenu = tx.execute(status -> api.handle("POST", "/dining/restaurants/" + restaurant + "/menus", Map.of("_body", mapper.writeValueAsString(map(
+                "mutationId", UUID.randomUUID(), "name", "File lunch", "format", "FILE", "mealPeriod", "LUNCH", "fileId", fileId.toString()))), UUID.randomUUID()));
+        String fileMenuId = mapper.readTree(mapper.writeValueAsBytes(fileMenu.body())).path("id").asString();
+        String filePath = "/dining/menus/" + fileMenuId + "/file";
         var started = new java.util.concurrent.CountDownLatch(1);
         var finish = new java.util.concurrent.CountDownLatch(1);
         when(scanner.scan(any())).thenAnswer(invocation -> {

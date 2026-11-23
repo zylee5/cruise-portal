@@ -31,7 +31,7 @@ public final class MenuSampleWriter {
         graphics.dispose();
         ImageIO.write(image, "PNG", directory.resolve("menu.png").toFile());
         ImageIO.write(image, "JPEG", directory.resolve("menu.jpg").toFile());
-        ImageIO.write(new BufferedImage(5000, 1, BufferedImage.TYPE_INT_RGB), "PNG", directory.resolve("menu-5000px.png").toFile());
+        ImageIO.write(new BufferedImage(6001, 1, BufferedImage.TYPE_INT_RGB), "PNG", directory.resolve("menu-6001px.png").toFile());
         Files.write(directory.resolve("menu-over-5mb.pdf"), new byte[5 * 1024 * 1024 + 1]);
         Files.writeString(directory.resolve("menu-text.pdf"), "This is plain text, not a PDF.");
         String eicar = "X5O!P%@AP[4" + "\\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";

@@ -62,7 +62,9 @@ export function SessionMenuPage({ sessionId, heading, onSignedOut, backHref }: {
       {!menu ? <section className="card empty"><Icon name="menu" /><h2>No menu yet</h2></section> : <>
         {menu.name && <h2 className="theme">{menu.name}</h2>}
         {menu.notes.length > 0 && <div className="addendum" role="note"><Icon name="info" /><div><strong>Note from the restaurant</strong>
-          {menu.notes.map((note, index) => <p key={index}>{note}</p>)}</div></div>}
+          {/* One note is plain text. Two or more (session, date, menu) are a list, so each reads as its own note. */}
+          {menu.notes.length === 1 ? <p>{menu.notes[0]}</p>
+            : <ul className="notes">{menu.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>}</div></div>}
         {menu.format === 'FILE' && menu.file ? <section className="card filemenu" aria-label="Menu file">
           <span className="fthumb">{menu.file.detectedType}</span>
           <div><h2>Menu file</h2><p className="muted">{[menu.file.detectedType, size(menu.file.sizeBytes)].join(', ')}{menu.file.pages ? ` · ${menu.file.pages} ${menu.file.pages === 1 ? 'page' : 'pages'}` : ''}</p></div>

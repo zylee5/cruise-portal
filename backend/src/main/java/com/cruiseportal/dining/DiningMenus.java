@@ -55,7 +55,7 @@ class DiningMenus {
 
     boolean supports(String path) {
         return path.contains("/menus") || path.contains("/menu-plan") || path.contains("/permanent-menu")
-                || path.contains("/menu-files/") || path.endsWith("/menu");
+                || path.contains("/menu-files") || path.endsWith("/menu");
     }
 
     Response handle(String method, String path, Map<String, String> input, UUID requestId) {
@@ -81,16 +81,23 @@ class DiningMenus {
 
     private Object read(String[] parts, UUID id, UUID restaurant, Map<String, String> input) {
         if (parts[2].equals("menus")) {
+            var row = menu(id, true);
+            if (row.get("deleted_at") != null) {
+                throw new DiningProblem(404, "MENU_NOT_FOUND", "The menu does not exist.");
+            }
             return menuView(id, optionalVoyage(input));
         }
         if (parts[2].equals("menu-files")) {
-            return files.download(id);
+            // GET /menu-files/{fileId}/status reads the check result. GET /menu-files/{fileId} opens the file.
+            return parts.length > 4 ? files.summary(id) : files.download(id);
         }
         if (parts[2].equals("sessions")) {
             return sessionView(session(id));
         }
         return switch (parts[4]) {
-            case "menus" -> map("items", rows("SELECT id FROM dining_menu WHERE restaurant_id=? AND deleted_at IS NULL ORDER BY lower(name),id", restaurant)
+            // A file menu shows in the library, the plan picker, and the rotation only after its first file passes.
+            case "menus" -> map("items", rows("SELECT id FROM dining_menu WHERE restaurant_id=? AND deleted_at IS NULL"
+                    + " AND NOT (format='FILE' AND content->>'fileId' IS NULL) ORDER BY lower(name),id", restaurant)
                     .stream().map(row -> summary((UUID) row.get("id"), optionalVoyage(input))).toList());
             case "permanent-menu" -> permanent(restaurant);
             case "menu-plan" -> plan(restaurant, voyage(DiningRequest.uuid(input.get("voyageId"), "voyageId")));
@@ -122,13 +129,13 @@ class DiningMenus {
         store.restaurant(restaurant, true).orElseThrow(() -> new DiningProblem(404, "RESTAURANT_NOT_FOUND", "The restaurant does not exist."));
         Response response;
         if (parts[2].equals("menu-files")) {
-            response = new Response(200, files.cancel(id));
+            response = new Response(200, path.endsWith("/dismiss") ? files.dismiss(id, actor, requestId) : files.cancel(id));
         } else if (parts[2].equals("sessions")) {
             response = new Response(200, saveSession(session(id), request, requestId));
         } else if (parts[2].equals("menus")) {
             var current = menu(id, false);
             if (path.endsWith("/file")) {
-                response = new Response(202, files.upload(current, input, actor, requestId));
+                response = new Response(202, files.upload(restaurant, current, input, actor, requestId));
             } else if (path.endsWith("/delete")) {
                 revision(request, current.get("revision"));
                 if (!usage(id).isEmpty() || differentInUse(id, true)) {
@@ -144,6 +151,7 @@ class DiningMenus {
         } else {
             response = switch (parts[4]) {
                 case "menus" -> new Response(201, saveMenu(null, restaurant, request, requestId));
+                case "menu-files" -> new Response(202, files.upload(restaurant, null, input, actor, requestId));
                 case "permanent-menu" -> new Response(200, savePermanent(restaurant, request, requestId));
                 case "menu-plan" -> path.endsWith("/rotation")
                         ? new Response(200, rotation(restaurant, request, true, requestId))
@@ -186,18 +194,33 @@ class DiningMenus {
         if (!rows("SELECT 1 FROM dining_menu WHERE restaurant_id=? AND lower(name)=lower(?) AND id<>? AND deleted_at IS NULL", restaurant, name, id).isEmpty()) {
             throw problem("MENU_NAME_TAKEN");
         }
+        // Every screen calls the restaurant's fixed menu "the permanent menu", so a library menu cannot use that name (developer decision, 23 November 2026).
+        if (name.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT).equals("permanent menu")) {
+            throw problem("MENU_NAME_RESERVED");
+        }
+        // Save to library needs the checked file of a new file menu. Publish changes on a file menu can also publish its ready replacement file.
+        UUID readyFile = format.equals("FILE") && (current == null || body.hasNonNull("fileId")) ? DiningRequest.uuid(body.path("fileId").asString(), "fileId") : null;
+        if (readyFile != null && current != null) {
+            files.requireReady(id, readyFile);
+        }
         Object content = format.equals("DISHES") ? map("sections", MenuContent.sections(body.path("sections"), false))
-                : current == null ? map("fileId", null) : tree(current.get("content"));
+                : readyFile != null ? map("fileId", readyFile.toString()) : tree(current.get("content"));
         String note = MenuContent.note(body);
         if (current == null) {
             jdbc.update("INSERT INTO dining_menu(id,restaurant_id,name,meal_period,format,content,note,updated_by) VALUES (?,?,?,?,?,?::jsonb,?,?)",
                     id, restaurant, name, meal, format, mapper.writeValueAsString(content), note, access.currentActor().accountId());
+            if (readyFile != null) {
+                files.attach(restaurant, id, readyFile);
+            }
         } else {
             jdbc.update("UPDATE dining_menu SET name=?,meal_period=?,content=?::jsonb,note=?,revision=revision+1,updated_by=?,updated_at=clock_timestamp() WHERE id=?",
                     name, meal, mapper.writeValueAsString(content), note, access.currentActor().accountId(), id);
         }
         version(id);
         event(current == null ? "MENU_CREATE" : "MENU_CHANGE", "DINING_MENU", id, requestId);
+        if (readyFile != null) {
+            files.published(readyFile, access.currentActor(), requestId);
+        }
         return menuView(id, null);
     }
 
@@ -222,7 +245,7 @@ class DiningMenus {
     }
 
     private Object menuView(UUID id, UUID voyage) {
-        var row = menu(id, false);
+        var row = menu(id, true);
         var result = summary(id, voyage);
         result.put("sections", tree(row.get("content")).path("sections").isArray() ? tree(row.get("content")).path("sections") : List.of());
         result.put("note", row.get("note"));
@@ -230,6 +253,7 @@ class DiningMenus {
         result.put("sessionsWithChanges", affectedSessions(id));
         result.put("pendingFile", files.latest(id, "CHECKING", false));
         result.put("lastFailedFile", files.latest(id, "FAILED", true));
+        result.put("readyFile", files.latest(id, "PASSED", true));
         return result;
     }
 
@@ -313,8 +337,13 @@ class DiningMenus {
         }
         boolean served = served(restaurant, voyage, date, meal);
         var sessions = mealSessions(restaurant, voyage.id(), date, meal);
-        var changes = sessions.stream().filter(s -> !rows("SELECT 1 FROM dining_session_menu WHERE session_id=? AND (mode<>'PLANNED' OR note IS NOT NULL)", s.id()).isEmpty())
-                .map(s -> map("sessionId", s.id(), "localStart", s.settings().start().toString())).toList();
+        // Each session with its own menu says what it uses, so the plan cell can name it: changes on the base, a different menu, or a note only.
+        var changes = sessions.stream().flatMap(s -> rows("""
+                SELECT m.mode,m.menu_id,m.note IS NOT NULL AS has_note,d.name AS menu_name FROM dining_session_menu m
+                LEFT JOIN dining_menu d ON d.id=m.menu_id WHERE m.session_id=? AND (m.mode<>'PLANNED' OR m.note IS NOT NULL)
+                """, s.id()).stream().map(r -> map("sessionId", s.id(), "localStart", s.settings().start().toString(), "mode", r.get("mode"),
+                        "menuId", r.get("menu_id"), "menuName", "DIFFERENT".equals(r.get("mode")) ? r.get("menu_name") : null, "hasNote", r.get("has_note"))))
+                .toList();
         return map("menu", menu, "note", row == null ? null : row.get("note"), "revision", row == null || row.get("menu_id") == null ? null : row.get("revision"),
                 "editable", !served && !voyage.status().equals("COMPLETED"), "served", served, "hasSessions", !sessions.isEmpty(), "sessionsWithChanges", changes);
     }
@@ -343,6 +372,9 @@ class DiningMenus {
         }
         setCell(restaurant, voyage.id(), date, meal, menu, note, current);
         event(remove ? "MENU_PLAN_REMOVE" : "MENU_PLAN_SET", "DINING_MENU_PLAN", restaurant, requestId);
+        if (!java.util.Objects.equals(menu, current == null ? null : current.get("menu_id"))) {
+            clearChanges(restaurant, voyage.id(), date, meal, menu, requestId);
+        }
         return cell(restaurant, voyage, date, meal);
     }
 
@@ -394,15 +426,61 @@ class DiningMenus {
             } else if (selected.get("format").equals("FILE") && !tree(selected.get("content")).hasNonNull("fileId")) {
                 reason = selected.get("name") + " has no published file.";
             }
-            result.add(map("date", date.toString(), "menuId", selected.get("id"), "menuName", selected.get("name"), "result", reason == null ? "SET" : "SKIPPED", "reason", reason));
+            // A set date changes the base of its sessions from the permanent menu, so their own changes are removed.
+            // A session that already uses the rotation's menu follows the plan from then on.
+            var removes = reason == null ? times(changedSessions(restaurant, voyage.id(), date, meal)) : List.of();
+            var follows = reason == null ? times(sameMenuSessions(restaurant, voyage.id(), date, meal, (UUID) selected.get("id"))) : List.of();
+            result.add(map("date", date.toString(), "menuId", selected.get("id"), "menuName", selected.get("name"), "result", reason == null ? "SET" : "SKIPPED", "reason", reason,
+                    "removesChangesAt", removes, "followsPlanAt", follows));
             if (apply && reason == null) {
                 setCell(restaurant, voyage.id(), date, meal, (UUID) selected.get("id"), null, current);
+                clearChanges(restaurant, voyage.id(), date, meal, (UUID) selected.get("id"), requestId);
             }
         }
         if (apply) {
             event("MENU_ROTATION_APPLY", "DINING_MENU_PLAN", restaurant, requestId);
         }
         return map("items", result);
+    }
+
+    private List<DiningSession> changedSessions(UUID restaurant, UUID voyage, LocalDate date, String meal) {
+        return jdbc.query("""
+                SELECT s.* FROM dining_session s JOIN dining_session_menu m ON m.session_id=s.id
+                WHERE s.restaurant_id=? AND s.voyage_id=? AND s.session_date=? AND s.meal_period=? AND m.mode='CHANGED' ORDER BY s.local_start
+                """, DiningSession::read, restaurant, voyage, date, meal);
+    }
+
+    private List<String> times(List<DiningSession> sessions) {
+        return sessions.stream().map(s -> s.settings().start().toString()).toList();
+    }
+
+    /** Sessions that chose a different menu, which is the given menu. */
+    private List<DiningSession> sameMenuSessions(UUID restaurant, UUID voyage, LocalDate date, String meal, UUID menu) {
+        return menu == null ? List.of() : jdbc.query("""
+                SELECT s.* FROM dining_session s JOIN dining_session_menu m ON m.session_id=s.id
+                WHERE s.restaurant_id=? AND s.voyage_id=? AND s.session_date=? AND s.meal_period=? AND m.mode='DIFFERENT' AND m.menu_id=? ORDER BY s.local_start
+                """, DiningSession::read, restaurant, voyage, date, meal, menu);
+    }
+
+    /**
+     * Session changes name dishes of one base menu. When the plan gives the meal another base, they no longer apply, so the
+     * sessions return to the planned menu. A session that chose the new plan menu as its different menu also follows the plan
+     * from then on. A session note and another different menu stay (decisions of 23 November 2026).
+     */
+    private void clearChanges(UUID restaurant, UUID voyage, LocalDate date, String meal, UUID menu, UUID requestId) {
+        var sessions = new ArrayList<>(changedSessions(restaurant, voyage, date, meal));
+        sessions.addAll(sameMenuSessions(restaurant, voyage, date, meal, menu));
+        for (var session : sessions) {
+            jdbc.update("""
+                    UPDATE dining_session_menu SET mode='PLANNED',menu_id=NULL,changes='[]'::jsonb,revision=revision+1,updated_by=?,updated_at=clock_timestamp()
+                    WHERE session_id=? AND mode IN ('CHANGED','DIFFERENT')
+                    """, access.currentActor().accountId(), session.id());
+            jdbc.update("""
+                    INSERT INTO dining_session_menu_version(session_id,revision,mode,menu_id,changes,note,actor)
+                    SELECT session_id,revision,mode,menu_id,changes,note,updated_by FROM dining_session_menu WHERE session_id=?
+                    """, session.id());
+            event("SESSION_MENU_CHANGE", "DINING_SESSION_MENU", session.id(), requestId);
+        }
     }
 
     private void checkMenu(UUID id, UUID restaurant, String meal) {
@@ -606,6 +684,7 @@ class DiningMenus {
             case "MENU_MEAL_MISMATCH" -> "Select a menu for this meal period.";
             case "MENU_IN_USE" -> "This menu is in use.";
             case "MENU_NAME_TAKEN" -> "Use a unique menu name.";
+            case "MENU_NAME_RESERVED" -> "This name is for the permanent menu. Use another menu name.";
             case "MENU_HAS_NO_FILE" -> "This menu has no published file.";
             case "REQUEST_ID_REUSED" -> "Use a new mutation ID for a different change.";
             default -> "The voyage cannot be scheduled.";

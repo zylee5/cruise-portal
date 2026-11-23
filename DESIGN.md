@@ -267,6 +267,8 @@ A 4px-based spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px. The reference'
 
 **Staff Portal** (desktop/tablet-first, directly evidenced): a 248px fixed sidebar, sticky and independently scrollable at ≥901px, that disappears entirely at ≤900px. Main content padding 28/36/40px. Multi-column grids (stat tiles, session cards) run 4-up on wide screens and collapse to 2-up at ≤900px rather than stacking to single column. Dense tabular rows drop a secondary column at narrow widths instead of becoming cards — labels and relationships stay visible, nothing collapses into an unlabeled stack.
 
+**The Column Width Rule.** A page sets its content width once, on its column: the full main column for lists and overviews, 900px for a menu editor, and 820px for a form page. Banners, cards, forms, and loading skeletons fill the column and set no width of their own, so their edges line up. A new width belongs to the page column, never to one element (developer decision, 23 November 2026).
+
 **At 900px and below, a drawer replaces the sidebar.** A Menu button in the top bar opens it. The drawer is the same navy sidebar, sliding in from the left over a navy scrim, with a Close button at its top. At 640px and below, table rows become stacked cards.
 
 **Passenger Portal** (phone first, not evidenced in the reference): it uses the same tokens, with its own shell.
@@ -381,6 +383,7 @@ An itinerary item is a ticket stub. The left part shows the start time in Outfit
 - **Empty:** a card names what is missing in a short heading. It offers the next action when one exists.
 - **Loading:** a skeleton of rounded Hairline Mist bars in the shape of the content, with a hidden "Loading…" status for screen readers.
 - **Notice and error:** a notice uses Hover Mist with a Tideline border. An error uses Distress Tint with a Distress Red border (see The Errors Speak Rule).
+- **File error:** a file control is a field. A file that cannot be used shows one Distress Red line below the file card, as a field error does, with no tint and no border: an alert icon, then the file name and the reason in one sentence, for example "**menu.pdf can’t be used.** The file did not pass the security check." A × at the end closes it (see The Dismiss Exception). The line shows only for a file chosen during this visit.
 - **Read only:** a page that staff can see but not change starts with a Faded Tint note with a lock icon, for example "Read only. Passengers change their own reservations. You can’t change them here."
 - **No access:** the page shows no advance hint about missing permissions. When staff open a page that they cannot use, it says so in plain words, for example "You can’t add or change sessions at this restaurant.", with a link back.
 
@@ -417,6 +420,8 @@ Empty states, errors, confirmations, and dialog text that states a consequence a
 Every state that a user relies on must also exist as text, in the visible label or in the accessible name or description. A required field uses `required`. A constraint links to its field with `aria-describedby`. When the reason for a disabled action matters, put the reason in the label, or use `aria-disabled` so that the control can still take focus.
 
 A tooltip does not make a control self-explaining, because touch and keyboard users cannot rely on it. An icon without text is not self-explaining. When a clear label and a short label compete, use the clear label, because translated labels become longer.
+
+**The Dismiss Exception.** A × can close a message without a text label, because users everywhere know it. It is Channel Slate, 18px, in a 44px round target, with an accessible name that names the message, for example "Dismiss the message about menu.pdf". It only closes the message and has no other effect. Every other icon-only control still needs text (developer decision, 23 November 2026).
 
 Passenger screens serve occasional phone users who can read English as a second language. The bar for "the screen makes this clear" is higher there than on staff screens.
 

@@ -10,6 +10,9 @@ public interface StaffAccess {
     /** Returns the display name. Identity decryption stays in Staff & Access. */
     String displayName(UUID accountId);
 
+    /** Returns the staff ID for audit records of an action that a background job completes for the account. */
+    String staffId(UUID accountId);
+
     StaffActor currentActor();
     boolean hasAdministrativePermission(String permission);
     List<UUID> venuesWithPermission(VenueType type, String permission);
