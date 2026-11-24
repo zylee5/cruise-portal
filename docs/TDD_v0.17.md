@@ -306,7 +306,7 @@ Store fine-grained permissions and shared configurable venue roles in PostgreSQL
 
 Rotate session IDs after login. Use HTTPS and CSRF protection on state-changing requests. Keep passenger and staff authorization separate.
 
-Protect private objects through backend authorization. Validate uploaded type, size and content; apply appropriate malware scanning, safe names, MIME types and content-disposition headers. Never publish identity-document images publicly. Do not log PINs, cruise-card credentials, protected personal information, document contents or other secrets. Apply least-privilege service credentials and protect audit history from ordinary edits.
+Protect private objects through backend authorization. Validate uploaded type, size and content; apply appropriate malware scanning, safe names, MIME types and content-disposition headers. The fictional-data cloud deployment can disable only the malware scan of menu files; see the [F-10 contract](contracts/F-10-cloud-deployment.md) Decision 6 and [D-01-D-02 contract](contracts/D-01-D-02-dining-menus.md) Decision 9. Never publish identity-document images publicly. Do not log PINs, cruise-card credentials, protected personal information, document contents or other secrets. Apply least-privilege service credentials and protect audit history from ordinary edits.
 
 ---
 
@@ -375,6 +375,8 @@ Use one frontend scanner abstraction for simulated Phase 1 scans and future hard
 
 Use **Terraform** for VPC, EC2, EBS, network controls, IAM and S3 backup resources; protect Terraform state and secrets. Use **GitHub Actions** for build, checks and deployment and short-lived AWS OIDC authentication, not stored long-lived AWS keys. Build ARM64 backend images, publish them to ECR and deploy approved versions.
 
+The [F-10 contract](contracts/F-10-cloud-deployment.md) gives the deployment details: the tunnel, the proxy forwarding rules, configuration, Terraform stacks and workflows.
+
 Administer EC2 through **AWS Systems Manager**, without a public SSH port. Check Flyway migrations before a release and application health afterward. Keep a previous backend image for recovery; reverting an image does not undo a database migration. Measure memory use on the 2-GiB host and increase capacity if Spring Boot and PostgreSQL require it.
 
 #### 8.1.2 Local development environment
@@ -391,7 +393,7 @@ Use **CloudWatch**, the CloudWatch agent where necessary, **Spring Boot Actuator
 
 ### 8.3 Fictional-data backup and restoration
 
-This backup plan is **for the Phase 1 demonstration only**:
+This backup plan is **for the Phase 1 demonstration only**. The early cloud deployment stops the server outside its running hours and backs up on each running day; see the [F-10 contract](contracts/F-10-cloud-deployment.md) Decisions 1a and 11:
 
 1. Use PostgreSQL `pg_dump` **daily**.
 2. Encrypt the logical backup and store it in private AWS S3.
@@ -450,7 +452,7 @@ The following decisions are not authorized defaults. Record their approved outco
 | Feature contract | Final SQL schema/migrations, constraints and indexes | Affected feature implementation |
 | Feature contract | Exact REST routes/DTOs/errors, permission matrix and retry/idempotency contracts | Affected protected or write API |
 | Feature contract | Dining/Activity interval constraints, Activity attendance history storage, dashboard query shape | Affected feature implementation |
-| Infrastructure | Actual same-origin Cloudflare proxy mechanism and cookie/header forwarding | Phase 1 cloud deployment |
+| Infrastructure | Actual same-origin Cloudflare proxy mechanism and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) Decisions 2–4 (24 November 2026). U1 remains open. | Phase 1 cloud deployment |
 | Phase 2 architecture | Cross-module coordination for early disembarkation; ownership of check-in, gangway, card, OCR and reconciliation | Affected Phase 2 workflow |
 | Phase 2 architecture | Scanner device/protocol/credential format, local DNS/HTTPS and browser support | Ship-local hardware integration |
 | Phase 2 architecture | Cloud–ship transfer authentication, retries, replay protection, conflict resolution and audits | Cloud–ship synchronization |

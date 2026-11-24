@@ -1,0 +1,230 @@
+# F-10 — Early cloud deployment of the M1–M3 MVP
+
+**Status:** Approved
+**Date:** 2026-11-24
+**Sources:** [TDD v0.17 §§1.2, 6.3, 7.2, 8.1–8.3, 10](../TDD_v0.17.md), [Phase 1 plan F-03, F-10, C-02, and section 4](../IMPLEMENTATION_PLAN_Phase1.md), [D-01-D-02 contract Decision 9](D-01-D-02-dining-menus.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-09 contract](F-09-passenger-login.md), [README](../../README.md).
+**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below.
+
+## 1. Scope
+
+This contract moves F-10 and part of C-02 before M4. It deploys the accepted M1–M3 functions to the cloud with fictional data only.
+
+The work is divided into these tasks. Each task has its own branch, report, and approval. The developer works through them one step at a time.
+
+| Task | Result |
+|---|---|
+| F-10.0 | This contract and the plan, TDD, and D-01-D-02 amendments. Documents only. |
+| F-10.1 | The developer prepares the AWS and Cloudflare accounts. The developer checks the new-account credits on the AWS Billing Credits page and records the amount and end date in the report. No other repository change. |
+| F-10.2 | Terraform bootstrap: state storage and the GitHub deploy role. |
+| F-10.3 | Terraform main stack: network, server, server schedule, ECR, backup bucket, budget. |
+| F-10.4 | Backend cloud profile, the cloud-only scan setting, the server Compose file, and the ARM64 image. |
+| F-10.5 | Cloud secrets in AWS Systems Manager Parameter Store. |
+| F-10.6 | Cloudflare: R2 bucket, tunnel, proxy mechanism check (U1), Pages projects, and the API proxy. |
+| F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
+| F-10.8 | Demo-data load and reset workflow, and a smoke test of the deployed site. |
+| F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
+
+Excluded:
+
+- M4 and M5 functions and C-01. Each later feature deploys through the F-10.7 workflow after its merge.
+- The notification-failure alarm. It belongs to C-02 after N-01.
+- A custom domain, real data, ship-local deployment, and the Phase 2 and Phase 3 functions.
+- Final Phase 1 acceptance. C-03 does not change.
+
+## 2. Feature Decisions
+
+### Decision 1 — Hosting
+
+| Component | Selection |
+|---|---|
+| Passenger SPA | Cloudflare Pages project on a free `*.pages.dev` hostname |
+| Staff SPA | A separate Cloudflare Pages project on a free `*.pages.dev` hostname |
+| Backend and database | Docker Compose with Spring Boot and PostgreSQL 18 on one EC2 `t4g.small` (ARM64) in `us-east-1` |
+| Database disk | Encrypted EBS `gp3` volume |
+| Menu files | Private Cloudflare R2 bucket through the existing `MENU_STORAGE_*` settings |
+| Images | Amazon ECR |
+| Backups | Private, encrypted AWS S3 bucket |
+
+This follows TDD §8.1.1 without change. The server size stays `t4g.small` because the cloud does not run ClamAV (Decision 6). Measure memory use after F-10.8. Increase the size only with developer approval.
+
+### Decision 1a — Server running hours
+
+Developer decision, 24 November 2026, to keep the monthly cost near USD 15:
+
+- The server runs Monday to Friday, 08:30 to 20:00, in the `Asia/Kuala_Lumpur` timezone.
+- Two Amazon EventBridge Scheduler schedules start and stop the EC2 instance at these times. A scheduler role has permission to start and stop this instance only.
+- A manual GitHub Actions workflow, `Start or stop server`, starts or stops the server at other times. It needs the input `start` or `stop`.
+- The containers use a restart policy. They start again when the server starts. The tunnel connects again without action.
+- When the server is stopped, the SPAs still load from Cloudflare. API requests fail until the server starts.
+- The server uses an automatically assigned public IPv4 address. AWS releases it when the server stops, so it costs nothing while stopped. The tunnel does not need a fixed address.
+
+Expected cost at these hours, at approximate `us-east-1` on-demand prices: about USD 9 to 11 a month. The server and its IPv4 address cost about USD 5.50. The disk, metrics, alarms, and storage cost the remainder.
+
+### Decision 2 — Backend connection
+
+- A `cloudflared` container on the server runs a named Cloudflare Tunnel. The tunnel makes outbound connections only.
+- The EC2 security group has no inbound rules. Port 22 and port 8080 are closed to the internet.
+- The server keeps a public IPv4 address for outbound traffic only (TDD §8.1.1).
+- The backend container publishes no host port. Only containers on the Compose network can reach it.
+- Administrators use AWS Systems Manager. There is no SSH access.
+
+### Decision 3 — Same-origin proxy mechanism (gate of F-10)
+
+**Selected:** Each SPA calls the backend through a Cloudflare Workers VPC Service. The service connects through the tunnel to `backend:8080` on the Compose network. The backend gets no public hostname.
+
+**Unresolved U1 — blocks F-10.6 only.** Cloudflare documents Workers VPC Services for Workers. The documents do not show a binding from Pages Functions. F-10.6 must test this first. If the binding does not work from a Pages Function, stop and present these options to the developer. Do not select one without approval:
+
+| Option | Effect |
+|---|---|
+| A. Register a domain in Cloudflare (about USD 10 a year) | The tunnel gets a hostname such as `api.<domain>`. A Cloudflare Access service token permits only the Pages Functions. The SPAs stay on Pages. |
+| B. Serve each SPA from a Worker with static assets | The Worker can use the VPC Service binding. The SPAs leave Pages. This needs a TDD §8.1.1 amendment. |
+
+### Decision 4 — Proxy forwarding rules
+
+These rules apply to every mechanism in Decision 3.
+
+1. Forward only requests whose path starts with `/api/v1/`. Serve the SPA for all other paths.
+2. Forward the method, path, query, and body without change. The body limit must permit a 5 MB menu file plus the multipart overhead.
+3. Forward the `Cookie`, `Content-Type`, `Accept`, and `X-CSRF-TOKEN` request headers.
+4. Delete every `Forwarded` and `X-Forwarded-*` header that the browser sends.
+5. Set `X-Forwarded-Host` to the SPA hostname and `X-Forwarded-Proto` to `https`.
+6. Set `X-Forwarded-For` to the value of `CF-Connecting-IP` only. The login limits of F-05 and F-09 use this address.
+7. Return the backend status, body, and `Set-Cookie` headers without change. The backend sets no `Domain` attribute. Each cookie stays host-only on its own SPA hostname (TDD §6.3).
+8. The backend keeps `server.forward-headers-strategy=framework`. This is safe only because Decision 2 makes the proxy the only path to the backend.
+
+The local nginx configuration does the same job. Keep the two in agreement.
+
+### Decision 5 — Public access
+
+- Both SPAs are public. Cloudflare Access does not protect them.
+- The cloud staff build does not include `/docs`. A request to `/docs` gets the SPA or `404`. It never gets the API reference.
+- The demo uses new strong staff passwords that the developer supplies at load time (Decision 10). Do not reuse local demo passwords.
+
+### Decision 6 — Malware scan in the cloud
+
+The cloud profile disables only the ClamAV step. The size, type, and parse checks continue. The exact rule is in [D-01-D-02 Decision 9](D-01-D-02-dining-menus.md#decision-9--file-handling), amended on 24 November 2026.
+
+### Decision 7 — Configuration and secrets
+
+- The backend uses a new Spring profile, `cloud`. The `local` profile does not change.
+- Keep these values as `SecureString` parameters in Parameter Store under `/cruise-portal/prod/`:
+  - The PostgreSQL user and password.
+  - The R2 access key and secret key. The R2 token gives access to the menu bucket only.
+  - The staff identity encryption key, the staff identity matching key, and the passenger PIN lookup key.
+  - The Cloudflare Tunnel token.
+- The server reads the parameters through its instance role at deploy time. Secret files get mode `0400` and are mounted read-only, as in local Compose. No secret goes into an image, the repository, or a log.
+- GitHub keeps the AWS deploy role ARN as an environment variable and the Cloudflare API token as an environment secret, in the `production` environment.
+- The developer must authorize the generation of each secret value before it is generated (AGENTS.md).
+- Keep a copy of the three key files with the encrypted backups. A restored database cannot match staff identities or passenger PINs without them (README).
+
+### Decision 8 — Terraform
+
+- **Bootstrap stack (F-10.2).** The developer applies it once with administrator credentials. It creates:
+  - An S3 state bucket with versioning, encryption, blocked public access, and S3 native state locking.
+  - The GitHub OIDC identity provider.
+  - The deploy role. Its trust policy permits only `repo:zylee5/cruise-portal:environment:production`.
+- **Main stack (F-10.3).** It uses the bootstrap state bucket and creates:
+  - A VPC with one public subnet and an internet gateway.
+  - The security group with no inbound rules.
+  - The EC2 instance on an Amazon Linux 2023 ARM64 image, with an encrypted EBS volume.
+  - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, S3 write for the backup bucket, and CloudWatch agent.
+  - An ECR repository. Its lifecycle rule keeps at least the current and the previous backend image.
+  - The private backup bucket with encryption and a 7-day expiry rule.
+  - An AWS Budgets monthly budget of USD 15, with alerts at 80% and 100%. The budget sends email only. It does not stop spending.
+  - The two server schedules and the scheduler role of Decision 1a.
+- Terraform does not manage Cloudflare resources in this task. F-10.6 records them in its report.
+- Use exact provider versions and commit the lock file.
+
+### Decision 9 — Deploy workflow
+
+- A new GitHub Actions workflow starts only by manual dispatch, from `main`, in the `production` environment.
+- It builds the backend runtime image for `linux/arm64` from the existing Dockerfile and pushes it to ECR with the commit SHA as its tag.
+- When the server is stopped, the workflow fails before the image build and tells the developer to start the server first.
+- It deploys through Systems Manager Run Command. The server pulls the image and runs `docker compose up` with the server Compose file.
+- Flyway runs at backend start, as it does locally.
+- The workflow then checks `/api/v1/health` on the server. It fails when the check does not pass within a set time.
+- It builds both SPAs and publishes them to their Pages projects.
+- It records the previous image tag in the job summary for recovery. A revert to an earlier image does not undo a migration (TDD §8.1.1).
+- Pull-request CI does not change. F-03 now permits this separate deploy workflow.
+
+### Decision 10 — Demo data
+
+- A second manual workflow, `Reset demo data`, runs in the `production` environment. It needs the input `RESET`.
+- It stops the backend and recreates the empty database. Then it starts the backend, which runs the migrations, and it runs the staff, passenger, and M3 fixture loaders.
+- The staff passwords come from `production` environment secrets that the developer sets. The loaders must accept them without an interactive prompt in this workflow.
+- The loader output contains Staff IDs and passenger PINs. It must not go to the Actions log. The server writes it to a file with mode `0400`. The developer reads the file through a Systems Manager session.
+- The first load in F-10.8 uses the same workflow.
+
+### Decision 11 — Backups and monitoring now (C-02 subset)
+
+- A systemd timer on the server runs `pg_dump` at 19:30 `Asia/Kuala_Lumpur` on each day that the server runs at that time. The timer uploads the dump to the backup bucket with server-side encryption. The bucket deletes dumps after 7 days.
+- This changes "daily" in TDD §8.3 to "each running day". The data cannot change while the server is stopped, so no change goes without a backup for more than one running day.
+- The CloudWatch agent sends memory and disk metrics.
+- The status, disk, and memory alarms treat missing data as not breaching. A stopped server does not send an alarm.
+- Alarms send email through SNS to an address that the developer supplies in F-10.9. The alarms are:
+  - EC2 status check failure.
+  - Disk use above 80%.
+  - Memory use above 90%.
+  - No successful backup in 74 hours. This covers the weekend, from Friday 19:30 to Monday 19:30.
+- F-10.9 restores one backup into an isolated database and records the result.
+- The monthly restoration schedule and the notification-failure alarm stay in C-02.
+
+### Open items
+
+| ID | Item | Blocks |
+|---|---|---|
+| U1 | Whether a Pages Function can use the Workers VPC Service binding (Decision 3) | F-10.6 |
+| U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. | F-10.3 budget alert, F-10.9 |
+| U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. | F-10.2 to F-10.5 |
+| U4 | New AWS account credits: amount and end date. Check them in F-10.1. | Nothing. It changes only the expected cost. |
+
+## 3. Interfaces and Data
+
+### Server configuration
+
+| Setting | Cloud value or source |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `cloud` |
+| `MENU_STORAGE_ENDPOINT` | The R2 S3-compatible endpoint of the account |
+| `MENU_STORAGE_ACCESS_KEY`, `MENU_STORAGE_SECRET_KEY` | Parameter Store |
+| `MENU_MALWARE_SCAN` | `off` (D-01-D-02 Decision 9) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | Parameter Store |
+| `STAFF_IDENTITY_ENCRYPTION_KEY_FILE`, `STAFF_IDENTITY_MATCHING_KEY_FILE`, `PASSENGER_PIN_LOOKUP_KEY_FILE` | Files from Parameter Store, mounted read-only |
+| `STAFF_IDENTITY_ZONE` | The ship timezone of the fictional voyage, as in local `.env` |
+
+### Services on the server
+
+| Service | Published host port |
+|---|---|
+| `postgres` | None |
+| `backend` | None |
+| `cloudflared` | None |
+
+The cloud Compose file does not include `menu-storage`, `clamav`, the test services, or `staff-docs`.
+
+## 4. Failure and Consistency Rules
+
+- A deploy that fails its health check leaves the job failed. The developer starts the deploy workflow again with the previous image tag. A migration that already ran stays applied.
+- The reset workflow deletes all demo data. It runs only with the `RESET` input and only in the `production` environment.
+- A failed backup upload does not delete the earlier backups. The 74-hour backup alarm reports it.
+- A failed parameter read stops the deploy before the running containers change.
+
+## 5. Acceptance Checks
+
+1. `terraform plan` shows no change after `apply` for both stacks.
+2. The security group has no inbound rules. A connection to ports 22 and 8080 on the public address fails.
+3. The deploy role cannot be assumed from a branch or a pull request. It can be assumed only from the `production` environment.
+4. The deployed backend image is `linux/arm64` and its tag is the deployed commit SHA.
+5. Through each SPA hostname, these work:
+   - Staff and passenger sign-in.
+   - The session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, and host-only.
+   - A state-changing request without `X-CSRF-TOKEN` gets `403`.
+6. A passenger cookie does not authenticate a staff request, and a staff cookie does not authenticate a passenger request.
+7. A request with a false `X-Forwarded-For` header does not change the address that the login limits use.
+8. `/docs` on the staff hostname does not show the API reference.
+9. A staff member publishes a menu PDF in the cloud. The file record shows that the malware scan was skipped. A file with too many pages still fails with `TOO_MANY_PAGES`.
+10. A second deploy of the same commit runs no new migration and passes the health check.
+11. The reset workflow restores the fictional data. No Staff ID, password, or PIN appears in an Actions log.
+12. One backup restores into an isolated database.
+13. The Gitleaks and dependency scans pass for every F-10 pull request.
+14. The schedules start the server at 08:30 and stop it at 20:00 `Asia/Kuala_Lumpur` on weekdays. After a scheduled start, sign-in works without a deploy. A stopped server sends no alarm.

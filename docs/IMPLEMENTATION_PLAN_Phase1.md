@@ -27,7 +27,7 @@ Follow these rules:
 6. Do not invent a missing business rule. Stop the affected task until the required decision is approved in the correct document. Continue with independent tasks when possible.
 7. Keep the application in a working state after each accepted task. Do not weaken existing checks to make a task pass.
 8. The developer reviews the result, asks for corrections if necessary, and approves the commit or merge. Mark a task complete only after this approval.
-9. Use Docker Compose for local development and verification. Run the application components and required services in containers. Finish the functional Phase 1 tasks locally before cloud deployment. Deploy the complete MVP in M6, then verify it in the cloud before final acceptance.
+9. Use Docker Compose for local development and verification. Run the application components and required services in containers. Finish the functional Phase 1 tasks locally before cloud deployment. Deploy the complete MVP in M6, then verify it in the cloud before final acceptance. Developer amendment, 24 November 2026: deploy the accepted M1–M3 functions early, before M4, as the [early cloud deployment](#early-cloud-deployment-of-m1m3) section states. Later features deploy after their merge.
 
 **Task notation:** Each task has a checkbox, an expected result, acceptance checks, and document references. A task lists a dependency or a decision gate only when it is useful. The task order gives the normal dependency order.
 
@@ -76,7 +76,7 @@ Milestone boundaries do not authorize incomplete business behavior. For example,
 
 - [x] **Task complete** — Developer approved on 3 November 2026. See [review record](reviews/F-03.md).
 - **Result:** GitHub Actions checks the backend, both frontends, database migrations, and module boundaries.
-- **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. The `Code quality`, `Build and verify`, and `Security` checks must pass. Lint checks cover both frontends, browser tests, backend Java, workflow files, and shell scripts. Security checks redact secrets and reject every vulnerability severity, including findings without available fixes. Scanner errors must fail. Retain test, lint, browser-failure, and redacted security reports for 14 days. Report collection and cleanup must preserve failures. Use immutable scanner and action references. CI does not deploy the application to the cloud or require production secrets.
+- **Acceptance checks:** CI passes on an approved change and fails on a test failure, invalid migration, or forbidden module dependency. Database-dependent integration tests use a containerized PostgreSQL instance. The `Code quality`, `Build and verify`, and `Security` checks must pass. Lint checks cover both frontends, browser tests, backend Java, workflow files, and shell scripts. Security checks redact secrets and reject every vulnerability severity, including findings without available fixes. Scanner errors must fail. Retain test, lint, browser-failure, and redacted security reports for 14 days. Report collection and cleanup must preserve failures. Use immutable scanner and action references. CI does not deploy the application to the cloud or require production secrets. Developer amendment, 24 November 2026: pull-request CI stays the same. A separate manual deploy workflow is permitted ([F-10 contract](contracts/F-10-cloud-deployment.md) Decision 9).
 - **Merge workflow:** Use a short-lived `task/` branch and a pull request. Explicit task approval authorizes commit, publication, and squash auto-merge without a separate merge approval. Developer-approved CI policy revision, 6 November 2026: run full CI on pull requests targeting `main` and manual dispatch. Require successful `Code quality`, `Build and verify`, and `Security` checks from GitHub Actions before merging. Require an up-to-date branch and resolved conversations. Require zero independent reviewer approvals. Block force pushes and deletion. Configure no bypass actors. Enable squash auto-merge and provide the PR link. Do not poll or wait for checks or merge completion unless the developer requests it. The developer will report CI errors. CI or merge completion is not a gate for the next authorized task.
 - **Initial rollout:** After task approval, publish the workflow and establish successful GitHub runs. Activate the reviewed merge rules before enabling auto-merge. See the [F-03 rollout](reviews/F-03.md#initial-github-rollout) for settings and verification steps.
 - **References:** TDD 2.2, 8.1, 9.
@@ -389,6 +389,26 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The F-05 sign-in, CSRF, and failure-message behavior does not change. The server continues to check all values. Tests change only for the heading text and the new empty-field check.
 - **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-09 contract](contracts/F-09-passenger-login.md).
 
+## EARLY CLOUD DEPLOYMENT OF M1–M3
+
+Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to the cloud before M4. This brings F-10 and part of C-02 forward. It uses fictional data only. The [F-10 contract](contracts/F-10-cloud-deployment.md) gives the decisions, open items, and acceptance checks. The developer approves each task separately and works through them one step at a time.
+
+| Task | Result | Status |
+|---|---|---|
+| F-10.0 | Plan, contract, TDD, and D-01-D-02 amendments | [x] Approved on 24 November 2026. See [review record](reviews/F-10.0.md). |
+| F-10.1 | AWS and Cloudflare accounts prepared by the developer, and new-account credits checked | [ ] |
+| F-10.2 | Terraform bootstrap: state storage and GitHub deploy role | [ ] |
+| F-10.3 | Terraform main stack: network, server, weekday server schedule, ECR, backup bucket, budget | [ ] |
+| F-10.4 | Backend cloud profile, cloud-only scan setting, server Compose file, ARM64 image | [ ] |
+| F-10.5 | Cloud secrets in Parameter Store | [ ] |
+| F-10.6 | Cloudflare R2, tunnel, proxy mechanism check, Pages projects, API proxy | [ ] |
+| F-10.7 | Manual deploy workflow and manual server start and stop | [ ] |
+| F-10.8 | Demo-data load and reset workflow, smoke test | [ ] |
+| F-10.9 | Backups, monitoring, budget alert, one restoration test | [ ] |
+
+- **Decision gate:** The F-10 contract is approved. U1 in the contract blocks F-10.6 only.
+- **Scope limit:** Do not deploy M4 or M5 functions until they are accepted. C-01, C-03, the notification-failure alarm, and the monthly restoration schedule stay in M6.
+
 ## M4. ORDINARY ACTIVITY SERVICES
 
 Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.
@@ -550,7 +570,7 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 
 - [ ] **Task complete**
 - **Result:** The complete Phase 1 MVP is available through the approved cloud design. The deployed application uses fictional data only.
-- **Dependencies:** C-01 and accepted in-scope functional tasks from M1 to M5. The F-07 inactivity timer remains required. Deferred session viewing and individual revocation are excluded.
+- **Dependencies:** C-01 and accepted in-scope functional tasks from M1 to M5. The F-07 inactivity timer remains required. The [early cloud deployment](#early-cloud-deployment-of-m1m3) builds the cloud setup first. F-10 then checks that the complete MVP deploys with it. Deferred session viewing and individual revocation are excluded.
 - **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each Cloudflare Pages frontend uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
 - **Decision gate:** Confirm the Cloudflare same-origin proxy and header-forwarding mechanism before deployment.
 - **References:** TDD 1.2, 6.3, 8.1, 10.
@@ -589,7 +609,7 @@ Do not create another decision log. Record an approved product decision in the P
 | Dining and activity interval constraints | R-01 and A-01 | Feature contract |
 | Effect of a time change or cancellation of a booked dining session on its reservations | N-05.1 | PRD |
 | Repeat and copy of dining sessions: product rule, then batch API, skip rules, and retry behavior. Approved on 10 November 2026 (PRD 9.1, R-01.1 contract). | R-01.1 | PRD, then feature contract |
-| Same-origin Cloudflare proxy and cookie/header forwarding | F-10 | TDD or deployment contract |
+| Same-origin Cloudflare proxy and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) (24 November 2026). U1 remains open. | F-10.6 | TDD or deployment contract |
 | Dashboard query definitions | C-01 | Feature contract |
 
 **Scope note:** A feature contract is not a second execution plan. Make one when the task needs an approved technical contract. Do not specify all feature contracts before development starts.
