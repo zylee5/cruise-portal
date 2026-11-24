@@ -126,7 +126,15 @@ A library menu has one meal period. Staff can change it only when no plan cell a
 ### Decision 9 — File handling
 
 - Storage: a private S3-compatible bucket. Local Compose adds a pinned S3-compatible service (TDD §8.1.2). The bucket has no public access. Passengers and staff get files only through backend routes.
-- Malware scan: a pinned ClamAV service that the backend calls over the clamd protocol. When the scanner is not available, the file fails with reason `SCAN_UNAVAILABLE`. The system never publishes a file without a scan.
+- Malware scan: a pinned ClamAV service that the backend calls over the clamd protocol. When the scanner is not available, the file fails with reason `SCAN_UNAVAILABLE`. The system never publishes a file without a scan, except in the cloud deployment as the next item states.
+- Cloud exception (developer decision, 24 November 2026, [F-10 contract](F-10-cloud-deployment.md) Decision 6):
+  - The setting `MENU_MALWARE_SCAN` has the values `on` and `off`. The default is `on`.
+  - The backend accepts `off` only when the `cloud` profile is active. With `off` in any other profile, the backend does not start.
+  - With `off`, the backend does not call ClamAV. The size, type, and parse checks run as before. A file that passes them gets status `PASSED`.
+  - Each file that passes records its scan result: `CLEAN` after a ClamAV scan, or `SKIPPED` without one. This needs a new nullable column with a check constraint in a new migration.
+  - At start with `off`, the backend logs one warning that the malware scan is disabled.
+  - When the setting returns to `on`, new files get the scan. Files already published stay published with `SKIPPED`.
+  - Local Compose and CI always use `on`.
 - Upload: the request stages the file and returns `202` with status `CHECKING`. A worker in the backend does the checks. The file of a new menu uploads before the menu exists, with no menu. When it passes, `POST /dining/restaurants/{rid}/menus` with its `fileId` saves the menu and publishes the file. A passed replacement becomes the menu's `readyFile` and publishes only with `PUT /dining/menus/{menuId}`. When a file fails, the earlier file stays published.
 - Checks, in order: size (1 byte to 5 MB), type from the magic bytes (`%PDF-`, PNG signature, JPEG SOI), full parse (PDF page count 1–10 with no encryption, image decode with the long side ≤ 6000 px), malware scan.
 - Failure reasons: `TOO_LARGE`, `UNSUPPORTED_TYPE`, `UNREADABLE`, `TOO_MANY_PAGES`, `IMAGE_TOO_LARGE`, `MALWARE_FOUND`, `SCAN_UNAVAILABLE`.
