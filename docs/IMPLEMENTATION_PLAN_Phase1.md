@@ -397,11 +397,12 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 |---|---|---|
 | F-10.0 | Plan, contract, TDD, and D-01-D-02 amendments | [x] Approved on 24 November 2026. See [review record](reviews/F-10.0.md). |
 | F-10.1 | AWS and Cloudflare accounts prepared by the developer, and new-account credits checked | [x] Approved on 24 November 2026. See [review record](reviews/F-10.1.md). |
+| F-10.1.1 | Menu-file storage moves from Cloudflare R2 to AWS S3 (documents only) | [x] Approved on 24 November 2026. See [review record](reviews/F-10.1.1.md). |
 | F-10.2 | Terraform bootstrap: state storage and GitHub deploy role | [ ] |
-| F-10.3 | Terraform main stack: network, server, weekday server schedule, ECR, backup bucket, budget | [ ] |
-| F-10.4 | Backend cloud profile, cloud-only scan setting, server Compose file, ARM64 image | [ ] |
+| F-10.3 | Terraform main stack: network, server, weekday server schedule, ECR, menu-file bucket, backup bucket, budget | [ ] |
+| F-10.4 | Backend cloud profile, cloud-only scan setting, S3 access through the server role, server Compose file, ARM64 image | [ ] |
 | F-10.5 | Cloud secrets in Parameter Store | [ ] |
-| F-10.6 | Cloudflare R2, tunnel, proxy mechanism check, Pages projects, API proxy | [ ] |
+| F-10.6 | Cloudflare tunnel, proxy mechanism check, Pages projects, API proxy | [ ] |
 | F-10.7 | Manual deploy workflow and manual server start and stop | [ ] |
 | F-10.8 | Demo-data load and reset workflow, smoke test | [ ] |
 | F-10.9 | Backups, monitoring, budget alert, one restoration test | [ ] |

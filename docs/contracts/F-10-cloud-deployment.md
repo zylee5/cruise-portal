@@ -15,11 +15,12 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 |---|---|
 | F-10.0 | This contract and the plan, TDD, and D-01-D-02 amendments. Documents only. |
 | F-10.1 | The developer prepares the AWS and Cloudflare accounts. The developer checks the new-account credits on the AWS Billing Credits page and records the amount and end date in the report. No other repository change. |
+| F-10.1.1 | Menu-file storage moves from Cloudflare R2 to AWS S3 (Decision 6a). Documents only. |
 | F-10.2 | Terraform bootstrap: state storage and the GitHub deploy role. |
-| F-10.3 | Terraform main stack: network, server, server schedule, ECR, backup bucket, budget. |
-| F-10.4 | Backend cloud profile, the cloud-only scan setting, the server Compose file, and the ARM64 image. |
+| F-10.3 | Terraform main stack: network, server, server schedule, ECR, menu-file bucket, backup bucket, budget. |
+| F-10.4 | Backend cloud profile, the cloud-only scan setting, AWS S3 access through the server role, the server Compose file, and the ARM64 image. |
 | F-10.5 | Cloud secrets in AWS Systems Manager Parameter Store. |
-| F-10.6 | Cloudflare: R2 bucket, tunnel, proxy mechanism check (U1), Pages projects, and the API proxy. |
+| F-10.6 | Cloudflare: tunnel, proxy mechanism check (U1), Pages projects, and the API proxy. |
 | F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
 | F-10.8 | Demo-data load and reset workflow, and a smoke test of the deployed site. |
 | F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
@@ -41,7 +42,7 @@ Excluded:
 | Staff SPA | A separate Cloudflare Pages project on a free `*.pages.dev` hostname |
 | Backend and database | Docker Compose with Spring Boot and PostgreSQL 18 on one EC2 `t4g.small` (ARM64) in `ap-southeast-1` |
 | Database disk | Encrypted EBS `gp3` volume |
-| Menu files | Private Cloudflare R2 bucket through the existing `MENU_STORAGE_*` settings |
+| Menu files | Private AWS S3 bucket in the same region (Decision 6a) |
 | Images | Amazon ECR |
 | Backups | Private, encrypted AWS S3 bucket |
 
@@ -104,12 +105,25 @@ The local nginx configuration does the same job. Keep the two in agreement.
 
 The cloud profile disables only the ClamAV step. The size, type, and parse checks continue. The exact rule is in [D-01-D-02 Decision 9](D-01-D-02-dining-menus.md#decision-9--file-handling), amended on 24 November 2026.
 
+### Decision 6a — Menu-file storage in AWS S3
+
+Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket, not in Cloudflare R2.
+
+- Terraform creates the bucket in `ap-southeast-1` in the main stack (F-10.3). The bucket has encryption, blocked public access, and a policy that refuses connections without HTTPS.
+- The backend gets access through the server instance role. The role can read, write, and delete objects in this bucket only. The cloud has no storage access key.
+- The backend change (F-10.4):
+  - The storage region becomes a setting. The code no longer fixes it to `us-east-1`.
+  - When the endpoint setting is empty, the client uses the standard AWS endpoint of the region.
+  - When the access key settings are empty, the client uses the default AWS credentials of the server role.
+  - Local Compose keeps SeaweedFS, its endpoint, and its keys. Local behavior does not change.
+- The storage rules of [D-01-D-02 Decision 9](D-01-D-02-dining-menus.md#decision-9--file-handling) and TDD §7.2 do not change. Only the backend serves files. The bucket stays private.
+- Cost: less than USD 0.05 a month at demo volume.
+
 ### Decision 7 — Configuration and secrets
 
 - The backend uses a new Spring profile, `cloud`. The `local` profile does not change.
 - Keep these values as `SecureString` parameters in Parameter Store under `/cruise-portal/prod/`:
   - The PostgreSQL user and password.
-  - The R2 access key and secret key. The R2 token gives access to the menu bucket only.
   - The staff identity encryption key, the staff identity matching key, and the passenger PIN lookup key.
   - The Cloudflare Tunnel token.
 - The server reads the parameters through its instance role at deploy time. Secret files get mode `0400` and are mounted read-only, as in local Compose. No secret goes into an image, the repository, or a log.
@@ -127,8 +141,9 @@ The cloud profile disables only the ClamAV step. The size, type, and parse check
   - A VPC with one public subnet and an internet gateway.
   - The security group with no inbound rules.
   - The EC2 instance on an Amazon Linux 2023 ARM64 image, with an encrypted EBS volume.
-  - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, S3 write for the backup bucket, and CloudWatch agent.
+  - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, S3 object read, write, and delete for the menu-file bucket, S3 write for the backup bucket, and CloudWatch agent.
   - An ECR repository. Its lifecycle rule keeps at least the current and the previous backend image.
+  - The private menu-file bucket of Decision 6a.
   - The private backup bucket with encryption and a 7-day expiry rule.
   - An AWS Budgets monthly budget of USD 15, with alerts at 80% and 100%. The budget sends email only. It does not stop spending.
   - The two server schedules and the scheduler role of Decision 1a.
@@ -175,7 +190,7 @@ The cloud profile disables only the ClamAV step. The size, type, and parse check
 |---|---|---|
 | U1 | Whether a Pages Function can use the Workers VPC Service binding (Decision 3) | F-10.6 |
 | U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. | F-10.3 budget alert, F-10.9 |
-| U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. | F-10.2 to F-10.5 |
+| U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). | F-10.3 to F-10.5 |
 | U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
 ## 3. Interfaces and Data
@@ -185,8 +200,10 @@ The cloud profile disables only the ClamAV step. The size, type, and parse check
 | Setting | Cloud value or source |
 |---|---|
 | `SPRING_PROFILES_ACTIVE` | `cloud` |
-| `MENU_STORAGE_ENDPOINT` | The R2 S3-compatible endpoint of the account |
-| `MENU_STORAGE_ACCESS_KEY`, `MENU_STORAGE_SECRET_KEY` | Parameter Store |
+| `MENU_STORAGE_ENDPOINT` | Empty: the standard AWS S3 endpoint of the region |
+| `MENU_STORAGE_REGION` | `ap-southeast-1` (new setting, F-10.4) |
+| `MENU_STORAGE_BUCKET` | The menu-file bucket name from the Terraform output |
+| `MENU_STORAGE_ACCESS_KEY`, `MENU_STORAGE_SECRET_KEY` | Empty: the server role gives access |
 | `MENU_MALWARE_SCAN` | `off` (D-01-D-02 Decision 9) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | Parameter Store |
 | `STAFF_IDENTITY_ENCRYPTION_KEY_FILE`, `STAFF_IDENTITY_MATCHING_KEY_FILE`, `PASSENGER_PIN_LOOKUP_KEY_FILE` | Files from Parameter Store, mounted read-only |
