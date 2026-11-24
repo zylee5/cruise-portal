@@ -39,13 +39,13 @@ Excluded:
 |---|---|
 | Passenger SPA | Cloudflare Pages project on a free `*.pages.dev` hostname |
 | Staff SPA | A separate Cloudflare Pages project on a free `*.pages.dev` hostname |
-| Backend and database | Docker Compose with Spring Boot and PostgreSQL 18 on one EC2 `t4g.small` (ARM64) in `us-east-1` |
+| Backend and database | Docker Compose with Spring Boot and PostgreSQL 18 on one EC2 `t4g.small` (ARM64) in `ap-southeast-1` |
 | Database disk | Encrypted EBS `gp3` volume |
 | Menu files | Private Cloudflare R2 bucket through the existing `MENU_STORAGE_*` settings |
 | Images | Amazon ECR |
 | Backups | Private, encrypted AWS S3 bucket |
 
-This follows TDD §8.1.1 without change. The server size stays `t4g.small` because the cloud does not run ClamAV (Decision 6). Measure memory use after F-10.8. Increase the size only with developer approval.
+This follows TDD §8.1.1. The developer changed the region from `us-east-1` to `ap-southeast-1` on 24 November 2026 for lower latency from UTC+8. The server size stays `t4g.small` because the cloud does not run ClamAV (Decision 6). Measure memory use after F-10.8. Increase the size only with developer approval.
 
 ### Decision 1a — Server running hours
 
@@ -58,7 +58,7 @@ Developer decision, 24 November 2026, to keep the monthly cost near USD 15:
 - When the server is stopped, the SPAs still load from Cloudflare. API requests fail until the server starts.
 - The server uses an automatically assigned public IPv4 address. AWS releases it when the server stops, so it costs nothing while stopped. The tunnel does not need a fixed address.
 
-Expected cost at these hours, at approximate `us-east-1` on-demand prices: about USD 9 to 11 a month. The server and its IPv4 address cost about USD 5.50. The disk, metrics, alarms, and storage cost the remainder.
+Expected cost at these hours, at approximate `ap-southeast-1` on-demand prices: about USD 10 to 11.50 a month. The server and its IPv4 address cost about USD 6.50. The disk, metrics, alarms, and storage cost the remainder. New-account credits are expected to cover this cost until about May 2027 (F-10.1).
 
 ### Decision 2 — Backend connection
 
@@ -176,7 +176,7 @@ The cloud profile disables only the ClamAV step. The size, type, and parse check
 | U1 | Whether a Pages Function can use the Workers VPC Service binding (Decision 3) | F-10.6 |
 | U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. | F-10.3 budget alert, F-10.9 |
 | U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. | F-10.2 to F-10.5 |
-| U4 | New AWS account credits: amount and end date. Check them in F-10.1. | Nothing. It changes only the expected cost. |
+| U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
 ## 3. Interfaces and Data
 
