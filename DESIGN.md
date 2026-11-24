@@ -271,6 +271,8 @@ A 4px-based spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px. The reference'
 
 **At 900px and below, a drawer replaces the sidebar.** A Menu button in the top bar opens it. The drawer is the same navy sidebar, sliding in from the left over a navy scrim, with a Close button at its top. At 640px and below, table rows become stacked cards.
 
+**Staff sign-in matches the passenger sign-in (UI-03).** Both use the same split frame from 901px. At 900px and below, both use the passenger horizon band with the card over its lower edge. The brand panel names the portal below the wordmark, and the heading is "Sign in". A "Show password" text control sits next to the field label.
+
 **Passenger Portal** (phone first, not evidenced in the reference): it uses the same tokens, with its own shell.
 
 - **Phone:** one column with 16px side gutters and 14px between cards. The navy band and the sub-tabs span the full width. The sub-tabs stay at the top of the screen as the page scrolls.

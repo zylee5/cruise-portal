@@ -376,6 +376,19 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The 15-minute no-show grace period and 30-minute normal late-admission cutoff work as separate rules. The system does not release a place automatically at the cutoff. Late admission requires available capacity. Authorized exceptions and applicable state changes create the required audit and history records.
 - **References:** PRD 8.5, 9.4; TDD 3.2-3.3, 4.1.
 
+### UI-03 — Make the staff sign-in match the passenger sign-in
+
+- [x] **Task complete** — Developer approved on 24 November 2026. See [review record](reviews/UI-03.md).
+- **Result:** The staff sign-in uses the same layout, controls, and error presentation as the passenger sign-in.
+- **Scope:** Developer-approved scope, 15 November 2026, from the sign-in critique:
+  - Show "Staff portal" below the wordmark in the brand panel. Use "Sign in" as the page heading.
+  - Show the password control as a "Show password" text control next to the field label. The password field uses the full width.
+  - Check for empty fields before the request. Show the error summary and field messages, not the browser messages.
+  - At 900 px and below, show the passenger horizon band with the illustration. The card overlaps the band.
+  - Remove the empty space below the Sign in button.
+- **Acceptance checks:** The F-05 sign-in, CSRF, and failure-message behavior does not change. The server continues to check all values. Tests change only for the heading text and the new empty-field check.
+- **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-09 contract](contracts/F-09-passenger-login.md).
+
 ## M4. ORDINARY ACTIVITY SERVICES
 
 Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.

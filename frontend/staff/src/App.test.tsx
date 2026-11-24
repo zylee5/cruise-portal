@@ -16,6 +16,23 @@ it('capitalizes the actual Staff ID while preserving password case and supports 
   expect(password).toHaveValue('MixedCase');
   fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
   expect(password).toHaveAttribute('type', 'text');
+  expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
+});
+it('names the portal in the brand panel and reports empty fields in an error summary without a request', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+  vi.stubGlobal('fetch', fetch);
+  render(<App />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+  expect(within(screen.getByRole('banner')).getByText('Staff portal')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  const summary = await screen.findByRole('alert');
+  expect(summary).toHaveTextContent("Some details aren't valid. Check the highlighted fields.");
+  await waitFor(() => expect(summary).toHaveFocus());
+  expect(within(summary).getByRole('link', { name: 'Staff ID: Enter your Staff ID.' })).toBeInTheDocument();
+  expect(within(summary).getByRole('link', { name: 'Password: Enter your password.' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Staff ID')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Enter your password.');
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 it('signs in with CSRF and signs out using fresh CSRF state', async () => {
   const fetch = vi.fn()
@@ -149,7 +166,7 @@ it('does not draw the sign-in form while the session check runs, then shows the 
   expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
   // The frame of the sign-in page (brand panel and card) must not show either.
   expect(document.querySelector('.auth-frame')).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Staff portal' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
   expect(screen.getByText('Checking your session…')).toBeInTheDocument();
   answer({ ok: true, status: 200, json: async () => ({ staffId: 'STAFF-000001', fullName: 'Fictional Administrator', passwordChangeRequired: false, administrativePermissions: [] }) });
   await screen.findByRole('button', { name: 'Menu' });
