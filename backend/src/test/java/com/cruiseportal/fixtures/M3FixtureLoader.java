@@ -37,11 +37,11 @@ public final class M3FixtureLoader {
         }
         try (var db = DriverManager.getConnection(LOCAL_DATABASE, System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
             db.setAutoCommit(false);
-            Path destination = Path.of("/m3/m3-demo-credentials.md");
+            Path destination = Path.of("/m3/dining-scenarios.md");
             Path temporary = null;
             try {
                 String credentials = load(db, System.getenv("PASSENGER_PIN_LOOKUP_KEY_FILE"));
-                temporary = Files.createTempFile(destination.getParent(), ".m3-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                temporary = Files.createTempFile(destination.getParent(), ".dining-scenarios-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
                 Files.writeString(temporary, credentials);
                 db.commit();
                 Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -94,14 +94,15 @@ public final class M3FixtureLoader {
         }
         String tag = UUID.randomUUID().toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         Map<String, UUID> people = new LinkedHashMap<>();
-        var pinRows = new ArrayList<String>();
-        group(jdbc, db, keyFile, voyage, "M3-SAMPLE-" + tag, "Sample", List.of("Iris", "Joel", "Kai"), people, pinRows);
-        group(jdbc, db, keyFile, voyage, "M3-EXAMPLE-" + tag, "Example", List.of("Lena", "Mara", "Nils", "Omar", "Paz"), people, pinRows);
-        group(jdbc, db, keyFile, voyage, "M3-EXTRA-" + tag, "Demo", List.of("Quinn", "Rae", "Sasha", "Theo", "Uma", "Vic", "Wren", "Xavi", "Yves", "Zara", "Zed"), people, pinRows);
-        UUID sam = staff(jdbc, db, "Sam Lee", pinRows);
-        UUID menu = staff(jdbc, db, "Fictional Menu Reviewer", pinRows);
-        UUID door = staff(jdbc, db, "Fictional Door Reviewer", pinRows);
-        UUID sessions = staff(jdbc, db, "Fictional Sessions Reviewer", pinRows);
+        Map<UUID, String> pins = new LinkedHashMap<>();
+        var staffRows = new ArrayList<String>();
+        group(jdbc, db, keyFile, voyage, "M3-SAMPLE-" + tag, "Sample", List.of("Iris", "Joel", "Kai"), people, pins);
+        group(jdbc, db, keyFile, voyage, "M3-EXAMPLE-" + tag, "Example", List.of("Lena", "Mara", "Nils", "Omar", "Paz"), people, pins);
+        group(jdbc, db, keyFile, voyage, "M3-EXTRA-" + tag, "Demo", List.of("Quinn", "Rae", "Sasha", "Theo", "Uma", "Vic", "Wren", "Xavi", "Yves", "Zara", "Zed"), people, pins);
+        UUID sam = staff(jdbc, db, "Sam Lee", "Reservations, attendance and menus at Coral, Harbor and every session below. No session management.", staffRows);
+        UUID menu = staff(jdbc, db, "Fictional Menu Reviewer", "Menus at Coral only.", staffRows);
+        UUID door = staff(jdbc, db, "Fictional Door Reviewer", "Attendance at session F only.", staffRows);
+        UUID sessions = staff(jdbc, db, "Fictional Sessions Reviewer", "Sessions at Coral only.", staffRows);
         UUID samRole = role(jdbc, sam, "M3 reservations attendance menus " + tag, List.of("dining.reservations.access", "dining.attendance.scan", "dining.menus.manage"));
         UUID menuRole = role(jdbc, sam, "M3 menus " + tag, List.of("dining.menus.manage"));
         UUID doorRole = role(jdbc, sam, "M3 attendance " + tag, List.of("dining.attendance.scan"));
@@ -113,79 +114,107 @@ public final class M3FixtureLoader {
         UUID coral = jdbc.queryForObject("SELECT id FROM restaurant WHERE name='Fictional Coral Dining'", UUID.class);
         assign(jdbc, menu, menuRole, coral);
         assign(jdbc, sessions, sessionRole, coral);
-        var scenarios = new ArrayList<String>();
-        UUID a = session(jdbc, voyage, timezone, localNow, tag, "A Before start", 5, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER");
+        var sessionRows = new ArrayList<Session>();
+        var scenarios = new ArrayList<Scenario>();
+        UUID a = session(jdbc, voyage, timezone, localNow, tag, "A Before start", 5, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER", "Starts in 5 min; scan open", sessionRows);
         reserve(jdbc, a, sam, people, List.of("Lena"), null);
-        scenario(jdbc, scenarios, a, "A: starts in 5 min; scan open", "Lena", "ADMITTED · Admitted with reservation");
-        UUID b = session(jdbc, voyage, timezone, localNow, tag, "B In grace", -5, 105, 6, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("A", "Reserved", "Lena", "ADMITTED · Admitted with reservation"));
+        UUID b = session(jdbc, voyage, timezone, localNow, tag, "B In grace", -5, 105, 6, "RESERVATION_AND_WALK_IN", "DINNER", "In grace period; release not open", sessionRows);
         reserve(jdbc, b, sam, people, List.of("Iris", "Joel", "Kai"), null);
         seedEntry(jdbc, b, people.get("Kai"), sam);
-        scenario(jdbc, scenarios, b, "B: in grace; release closed", "Iris / Joel", "ADMITTED · Admitted with reservation; release: RELEASE_NOT_OPEN");
-        scenario(jdbc, scenarios, b, "B: entry exists", "Kai", "ALREADY_RECORDED · Already recorded");
-        UUID c = session(jdbc, voyage, timezone, localNow, tag, "C Late", -20, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("B", "Reserved", "Iris / Joel", "ADMITTED · Admitted with reservation; release: RELEASE_NOT_OPEN"));
+        scenarios.add(scenario("B", "Entry exists", "Kai", "ALREADY_RECORDED · Already recorded"));
+        UUID c = session(jdbc, voyage, timezone, localNow, tag, "C Late", -20, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER", "After grace, before cutoff", sessionRows);
         reserve(jdbc, c, sam, people, List.of("Mara", "Nils"), "Mara");
-        scenario(jdbc, scenarios, c, "C: after grace, before cutoff", "Mara", "CAN_ADMIT_LATE · Place released at HH:mm → Admit late → ADMITTED");
-        scenario(jdbc, scenarios, c, "C: held place", "Nils", "ADMITTED · Admitted 20 min late (increases with time)");
-        UUID d = session(jdbc, voyage, timezone, localNow, tag, "D Exception free", -40, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("C", "Place released", "Mara", "CAN_ADMIT_LATE · Place released at HH:mm → Admit late → ADMITTED"));
+        scenarios.add(scenario("C", "Place held", "Nils", "ADMITTED · Admitted 20 min late (increases with time)"));
+        UUID d = session(jdbc, voyage, timezone, localNow, tag, "D Exception free", -40, 105, 4, "RESERVATION_AND_WALK_IN", "DINNER", "After cutoff; seats free", sessionRows);
         reserve(jdbc, d, sam, people, List.of("Omar", "Paz"), "Paz");
-        scenario(jdbc, scenarios, d, "D: after cutoff; free seats", "Omar / Paz", "CAN_ADMIT_EXCEPTION · Late admission closed → Admit as exception → ADMITTED (held / released)");
-        UUID e = session(jdbc, voyage, timezone, localNow, tag, "E Exception full", -40, 105, 1, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("D", "Place held / released", "Omar / Paz", "CAN_ADMIT_EXCEPTION · Late admission closed → Admit as exception → ADMITTED"));
+        UUID e = session(jdbc, voyage, timezone, localNow, tag, "E Exception full", -40, 105, 1, "RESERVATION_AND_WALK_IN", "DINNER", "After cutoff; full", sessionRows);
         reserve(jdbc, e, sam, people, List.of("Quinn", "Rae"), "Quinn");
-        scenario(jdbc, scenarios, e, "E: after cutoff; full", "Quinn", "CANNOT_ADMIT · Cannot admit / No seats left");
-        UUID f = session(jdbc, voyage, timezone, localNow, tag, "F Walk in only", -10, 105, 6, "WALK_IN_ONLY", "DINNER");
+        scenarios.add(scenario("E", "Place released", "Quinn", "CANNOT_ADMIT · Cannot admit / No seats left"));
+        UUID f = session(jdbc, voyage, timezone, localNow, tag, "F Walk in only", -10, 105, 6, "WALK_IN_ONLY", "DINNER", "Walk-in only", sessionRows);
         assign(jdbc, door, doorRole, restaurantOf(jdbc, f));
-        scenario(jdbc, scenarios, f, "F: walk-in only", "Sasha", "CAN_ADMIT_WALK_IN · Can admit as walk-in → ADMITTED · Admitted as walk-in");
-        UUID g = session(jdbc, voyage, timezone, localNow, tag, "G Reservation only", -5, 105, 4, "RESERVATION_ONLY", "DINNER");
-        scenario(jdbc, scenarios, g, "G: reservation only", "Theo", "CANNOT_ADMIT_WALK_IN / RESERVATION_ONLY · Reservations only for this session");
-        UUID h = session(jdbc, voyage, timezone, localNow, tag, "H No walk in seats", -5, 105, 1, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("F", "Walk-in", "Sasha", "CAN_ADMIT_WALK_IN · Can admit as walk-in → ADMITTED · Admitted as walk-in"));
+        UUID g = session(jdbc, voyage, timezone, localNow, tag, "G Reservation only", -5, 105, 4, "RESERVATION_ONLY", "DINNER", "Reservation only", sessionRows);
+        scenarios.add(scenario("G", "Walk-in", "Theo", "CANNOT_ADMIT_WALK_IN / RESERVATION_ONLY · Reservations only for this session"));
+        UUID h = session(jdbc, voyage, timezone, localNow, tag, "H No walk in seats", -5, 105, 1, "RESERVATION_AND_WALK_IN", "DINNER", "Full", sessionRows);
         reserve(jdbc, h, sam, people, List.of("Uma"), null);
-        scenario(jdbc, scenarios, h, "H: full", "Vic", "CANNOT_ADMIT_WALK_IN / NO_SEATS · All 1 seats are taken");
-        UUID history = session(jdbc, voyage, timezone, localNow, tag, "I Entry history", -110, 105, 2, "RESERVATION_AND_WALK_IN", "BREAKFAST");
+        scenarios.add(scenario("H", "Walk-in", "Vic", "CANNOT_ADMIT_WALK_IN / NO_SEATS · All 1 seats are taken"));
+        UUID history = session(jdbc, voyage, timezone, localNow, tag, "I Entry history", -110, 105, 2, "RESERVATION_AND_WALK_IN", "BREAKFAST", "Ended 5 min ago; Entry history", sessionRows);
         reserve(jdbc, history, sam, people, List.of("Wren"), null);
         seedEntry(jdbc, history, people.get("Wren"), sam);
-        scenario(jdbc, scenarios, history, "I: ended 5 min ago; Entry history", "Wren", "SCAN_CLOSED · Scanning closed; history remains visible");
-        UUID soon = session(jdbc, voyage, timezone, localNow, tag, "J Ends soon", -100, 105, 2, "RESERVATION_AND_WALK_IN", "DINNER");
+        scenarios.add(scenario("I", "Reserved", "Wren", "SCAN_CLOSED · Scanning closed; history remains visible"));
+        UUID soon = session(jdbc, voyage, timezone, localNow, tag, "J Ends soon", -100, 105, 2, "RESERVATION_AND_WALK_IN", "DINNER", "Ends in 5 min", sessionRows);
         reserve(jdbc, soon, sam, people, List.of("Zed"), null);
-        scenario(jdbc, scenarios, soon, "J: ends in 5 min", "Zed", "CAN_ADMIT_EXCEPTION; after end: SCAN_CLOSED");
-        UUID later = session(jdbc, voyage, timezone, localNow, tag, "K Later meal conflict", 120, 105, 2, "RESERVATION_ONLY", "DINNER");
+        scenarios.add(scenario("J", "Reserved", "Zed", "CAN_ADMIT_EXCEPTION; after end: SCAN_CLOSED"));
+        UUID later = session(jdbc, voyage, timezone, localNow, tag, "K Later meal conflict", 120, 105, 2, "RESERVATION_ONLY", "DINNER", "Setup: Yves's later dinner", sessionRows);
         reserve(jdbc, later, sam, people, List.of("Yves"), null);
-        UUID earlier = session(jdbc, voyage, timezone, localNow, tag, "L Earlier meal conflict", -110, 105, 2, "RESERVATION_ONLY", "DINNER");
+        UUID earlier = session(jdbc, voyage, timezone, localNow, tag, "L Earlier meal conflict", -110, 105, 2, "RESERVATION_ONLY", "DINNER", "Setup: Xavi's earlier dinner", sessionRows);
         reserve(jdbc, earlier, sam, people, List.of("Xavi"), null);
-        UUID overlap = session(jdbc, voyage, timezone, localNow, tag, "M Overlap conflict", -5, 105, 2, "RESERVATION_ONLY", "LUNCH");
+        UUID overlap = session(jdbc, voyage, timezone, localNow, tag, "M Overlap conflict", -5, 105, 2, "RESERVATION_ONLY", "LUNCH", "Setup: Zara's overlapping lunch", sessionRows);
         reserve(jdbc, overlap, sam, people, List.of("Zara"), null);
-        scenario(jdbc, scenarios, f, "F: complimentary meal limit (later / earlier reservation)", "Yves / Xavi", "CANNOT_ADMIT_WALK_IN / MEAL_LIMIT · One complimentary dinner per day");
-        scenario(jdbc, scenarios, f, "F: overlap at another restaurant, different meal", "Zara", "CANNOT_ADMIT_WALK_IN / OVERLAP · Overlaps this session");
-        scenario(jdbc, scenarios, d, "D: walk-in after cutoff", "Vic", "CAN_ADMIT_WALK_IN → ADMITTED (consumes Vic’s meal limit)");
+        scenarios.add(scenario("F", "Walk-in; meal limit (K / L)", "Yves / Xavi", "CANNOT_ADMIT_WALK_IN / MEAL_LIMIT · One complimentary dinner per day"));
+        scenarios.add(scenario("F", "Walk-in; overlap (M)", "Zara", "CANNOT_ADMIT_WALK_IN / OVERLAP · Overlaps this session"));
+        scenarios.add(scenario("D", "Walk-in after cutoff", "Vic", "CAN_ADMIT_WALK_IN → ADMITTED (consumes Vic’s meal limit)"));
         var allScenarioRestaurants = jdbc.queryForList("SELECT id FROM restaurant WHERE name LIKE ?", UUID.class, "Fictional M3 % " + tag);
         for (UUID restaurant : allScenarioRestaurants) {
             assign(jdbc, sam, samRole, restaurant);
         }
         var cards = PassengerDemoSupport.issueCards(db, keyFile);
-        var output = new StringBuilder("# M3 local demo credentials\n\nFictional data only. Loaded at " + now + " (" + timezone + ").\n\n");
+        var output = new StringBuilder("# Dining scenarios\n\nFictional data only. Run code " + tag + ". Loaded at " + now + " (" + timezone + ").\n\n");
         output.append("Run the checks soon. Each phase changes with the server clock. The loader replaces active demo cards on a later run.\n\n");
-        output.append("## Staff IDs, passwords, booking references and PINs\n\n| Name / reference | ID / passenger | Password / PIN |\n|---|---|---|\n");
-        pinRows.forEach(row -> output.append(row).append('\n'));
-        output.append("\nSam Lee: reservations, attendance and menus at Coral, Harbor and all restaurants in this run. No session management.\n")
-                .append("Menu Reviewer: menus at Coral only. Door Reviewer: attendance at F only. Sessions Reviewer: sessions at Coral only.\n")
-                .append("Sign in as each restricted account. Entry elsewhere must return ACCESS_DENIED and show no Entry link.\n\n")
-                .append("## Cards\n\n| Passenger | Booking reference | Voyage status | Participation | Card |\n|---|---|---|---|---|\n");
+        output.append("## Staff\n\n| Name | Staff ID | Password | Access |\n|---|---|---|---|\n");
+        staffRows.forEach(row -> output.append(row).append('\n'));
         // List the base fictional passengers and this run's demo groups only. Earlier runs reuse the same names,
         // so their rows would point reviewers to passengers with no part in this run's scenarios.
-        for (var row : jdbc.queryForList("""
-                SELECT p.id,p.given_name,p.surname,p.participation_active,g.booking_reference,v.status FROM passenger_passenger p
-                JOIN passenger_booking_group g ON g.id=p.booking_group_id JOIN voyage_voyage v ON v.id=g.voyage_id
+        var passengers = jdbc.queryForList("""
+                SELECT p.id,p.given_name,p.surname,g.booking_reference FROM passenger_passenger p
+                JOIN passenger_booking_group g ON g.id=p.booking_group_id
                 WHERE g.booking_reference NOT LIKE 'M3-%' OR g.booking_reference LIKE ?
                 ORDER BY p.given_name,p.id
-                """, "M3-%-" + tag)) {
-            output.append("| ").append(row.get("given_name")).append(' ').append(row.get("surname")).append(" | ").append(row.get("booking_reference"))
-                    .append(" | ").append(row.get("status")).append(" | ").append(row.get("participation_active")).append(" | ")
-                    .append(cards.get((UUID) row.get("id"))).append(" |\n");
+                """, "M3-%-" + tag);
+        Map<String, String> cardOf = new LinkedHashMap<>();
+        passengers.forEach(row -> cardOf.put(row.get("given_name").toString(), cards.get((UUID) row.get("id"))));
+        // Cards that do not admit: participation ended, another voyage, and unknown input. Check them at session F.
+        // Only the standard F-04 fixtures have Cy, Dee, and Eli.
+        if (cardOf.containsKey("Cy")) {
+            scenarios.add(scenario("F", "Participation ended", "Cy", "CARD_NOT_VALID · Card not valid / Not active on this voyage"));
         }
-        output.append("\nScan Cy at F: CARD_NOT_VALID · Card not valid / Not active on this voyage. Scan Dee/Eli at F: CARD_NOT_RECOGNISED (other voyage).\n")
-                .append("If no other-voyage passenger exists, repeat setup in a fresh disposable database with the standard F-04 fixtures. Run this loader, then scan Dee or Eli.\n")
-                .append("Unknown or malformed input: CARD_NOT_RECOGNISED · Card not recognised / No passenger on this voyage / Scan the card again.\n\n")
-                .append("## Scenarios (sign in as Sam Lee)\n\n| Restaurant / session | Phase | Card (use table above) | Expected code and frontend text |\n|---|---|---|---|\n");
-        scenarios.forEach(row -> output.append(row).append('\n'));
+        if (cardOf.containsKey("Dee") && cardOf.containsKey("Eli")) {
+            scenarios.add(scenario("F", "Other voyage", "Dee / Eli", "CARD_NOT_RECOGNISED"));
+        }
+        scenarios.add(new Scenario("F", "Unknown or malformed input", List.of(), "CARD_NOT_RECOGNISED · Card not recognised / No passenger on this voyage / Scan the card again"));
+        Map<String, String> sessionOf = new LinkedHashMap<>();
+        scenarios.forEach(s -> s.holders().forEach(name -> sessionOf.merge(name, s.session(), (x, y) -> x.contains(y) ? x : x + ", " + y)));
+        output.append("\nSign in as each restricted account. Entry elsewhere must return ACCESS_DENIED and show no Entry link.\n\n")
+                .append("## Passengers\n\nUse the PIN to sign in to the passenger portal. Cards scanned at a session are listed under that session.\n\n")
+                .append("| Passenger | Booking reference | PIN | Card |\n|---|---|---|---|\n");
+        for (var row : passengers) {
+            String given = row.get("given_name").toString();
+            output.append("| ").append(given).append(' ').append(row.get("surname")).append(" | ").append(row.get("booking_reference"))
+                    .append(" | ").append(pins.getOrDefault((UUID) row.get("id"), "See demo-credentials.md"))
+                    .append(" | ").append(sessionOf.containsKey(given) ? "Session " + sessionOf.get(given) : cardOf.get(given)).append(" |\n");
+        }
+        output.append("\n## Entry checks\n\nSign in as Sam Lee. Open the Entry page of each session and scan the card.\n");
+        for (Session session : sessionRows) {
+            output.append("\n### ").append(session.letter()).append(" · ").append(session.restaurant()).append("\n\n")
+                    .append(session.phase()).append(". Session ID ").append(session.id()).append(".\n");
+            var rows = scenarios.stream().filter(s -> s.session().equals(session.letter())).toList();
+            if (rows.isEmpty()) {
+                continue;
+            }
+            output.append("\n| Scan | Case | Expected code and frontend text |\n|---|---|---|\n");
+            for (Scenario s : rows) {
+                String scan = s.holders().isEmpty() ? "Any other text"
+                        : String.join(" / ", s.holders().stream().map(name -> name + " · " + cardOf.get(name)).toList());
+                output.append("| ").append(scan).append(" | ").append(s.scenario()).append(" | ").append(s.expected()).append(" |\n");
+            }
+            if (session.letter().equals("F")) {
+                output.append("\nIf no other-voyage passenger exists, repeat setup in a fresh disposable database with the standard F-04 fixtures. Run this loader, then scan Dee or Eli.\n");
+            }
+        }
         output.append("\n## Menu checks\n\nRun `bash tests/local/load-menu-data.sh` once. Run `bash tests/local/make-menu-samples.sh`. Use Sam Lee.\n\n")
                 .append("| Check | Action and expected result |\n|---|---|\n")
                 .append("| Plan | Coral: set the lunch gap on today + 2. Save and reload. |\n| Rotation | Preview and apply a rotation. Existing dates remain. |\n")
@@ -213,7 +242,7 @@ public final class M3FixtureLoader {
     }
 
     private static void group(JdbcTemplate jdbc, Connection db, String key, UUID voyage, String reference, String surname,
-            List<String> names, Map<String, UUID> people, List<String> output) {
+            List<String> names, Map<String, UUID> people, Map<UUID, String> pins) {
         UUID primary = jdbc.queryForObject("SELECT uuidv7()", UUID.class);
         UUID group = jdbc.queryForObject("INSERT INTO passenger_booking_group(voyage_id,booking_reference,primary_passenger_id) VALUES (?,?,?) RETURNING id", UUID.class, voyage, reference, primary);
         for (String name : names) {
@@ -224,13 +253,10 @@ public final class M3FixtureLoader {
             people.put(name, id);
         }
         jdbc.update("UPDATE passenger_booking_group SET primary_passenger_id=? WHERE id=?", people.get(names.getFirst()), group);
-        PassengerDemoSupport.issuePins(db, group, key).forEach((id, pin) -> {
-            String name = jdbc.queryForObject("SELECT given_name || ' ' || surname FROM passenger_passenger WHERE id=?", String.class, id);
-            output.add("| " + reference + " | " + name + " (" + id + ") | " + pin + " |");
-        });
+        pins.putAll(PassengerDemoSupport.issuePins(db, group, key));
     }
 
-    private static UUID staff(JdbcTemplate jdbc, Connection db, String name, List<String> output) {
+    private static UUID staff(JdbcTemplate jdbc, Connection db, String name, String access, List<String> output) {
         var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING id,staff_id");
         UUID id = (UUID) row.get("id");
         String staffId = row.get("staff_id").toString();
@@ -238,7 +264,7 @@ public final class M3FixtureLoader {
         String password = "M3-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(RANDOM.generateSeed(24));
         jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash,kind) VALUES (?,?,'PERMANENT')", id,
                 new Argon2PasswordEncoder(16, 32, 1, 65536, 3).encode(password));
-        output.add("| " + name + " | " + staffId + " | " + password + " |");
+        output.add("| " + name + " | " + staffId + " | " + password + " | " + access + " |");
         return id;
     }
 
@@ -260,8 +286,10 @@ public final class M3FixtureLoader {
         return jdbc.queryForObject("SELECT restaurant_id FROM dining_session WHERE id=?", UUID.class, session);
     }
 
-    private static UUID session(JdbcTemplate jdbc, UUID voyage, String timezone, LocalDateTime now, String tag, String name, int offset, int length, int seats, String admission, String meal) {
-        UUID restaurant = jdbc.queryForObject("INSERT INTO restaurant(name,default_seats,default_admission_type) VALUES (?,?,?) RETURNING id", UUID.class, "Fictional M3 " + name + " " + tag, seats, admission);
+    private static UUID session(JdbcTemplate jdbc, UUID voyage, String timezone, LocalDateTime now, String tag, String name, int offset, int length,
+            int seats, String admission, String meal, String phase, List<Session> rows) {
+        String restaurantName = "Fictional M3 " + name + " " + tag;
+        UUID restaurant = jdbc.queryForObject("INSERT INTO restaurant(name,default_seats,default_admission_type) VALUES (?,?,?) RETURNING id", UUID.class, restaurantName, seats, admission);
         jdbc.update("INSERT INTO dining_restaurant_version(restaurant_id,revision,snapshot) SELECT id,revision,to_jsonb(r) FROM restaurant r WHERE id=?", restaurant);
         var start = now.plusMinutes(offset);
         var end = start.plusMinutes(length);
@@ -270,6 +298,7 @@ public final class M3FixtureLoader {
                 VALUES (?,?,?,?,?,?,?,?,?) RETURNING id
                 """, UUID.class, restaurant, voyage, timezone, start.toLocalDate(), meal, start.toLocalTime(), end.toLocalTime(), seats, admission);
         jdbc.update("INSERT INTO dining_session_version(session_id,revision,snapshot,deleted) SELECT id,revision,to_jsonb(s),false FROM dining_session s WHERE id=?", session);
+        rows.add(new Session(name.substring(0, 1), restaurantName, session, phase));
         return session;
     }
 
@@ -297,10 +326,14 @@ public final class M3FixtureLoader {
                 """, session, passenger, staff, session, passenger);
     }
 
-    private static void scenario(JdbcTemplate jdbc, List<String> rows, UUID session, String phase, String card, String expected) {
-        String restaurant = jdbc.queryForObject("SELECT r.name FROM restaurant r JOIN dining_session s ON s.restaurant_id=r.id WHERE s.id=?", String.class, session);
-        rows.add("| " + restaurant + " / " + session + " | " + phase + " | " + card + " | " + expected + " |");
+    /** One scan check. Holders are given names, separated by " / " when two passengers give the same result. */
+    private static Scenario scenario(String session, String scenario, String holders, String expected) {
+        return new Scenario(session, scenario, List.of(holders.split(" / ")), expected);
     }
+
+    private record Session(String letter, String restaurant, UUID id, String phase) {}
+
+    private record Scenario(String session, String scenario, List<String> holders, String expected) {}
 
     static final class ReloadRefused extends RuntimeException {
         ReloadRefused(String message) { super(message); }

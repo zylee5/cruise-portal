@@ -92,6 +92,7 @@ The loader adds two fictional restaurants and two fictional activity venues.
 The ordinary staff account can manage sessions and view their reservations at Fictional Coral Dining.
 It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
 Use a printed Staff ID and its supplied password to sign in.
+To keep the printed Staff IDs for later, save them in `.local/demo-credentials.md`.
 
 For existing demo accounts, build the current `staff-loader` and run this explicit update with their original Staff IDs:
 
@@ -145,7 +146,7 @@ The loader gives each fictional passenger a random 6-digit PIN and shows the PIN
 The loader requires the current fictional passenger records. It stops if passenger PINs already exist.
 Ada, Ben, Faye, and Gus can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
 Sign in at the passenger portal with the booking reference and a printed PIN.
-To keep the printed PINs for later, save them in `.local/demo-passenger-pins.md`. Git ignores `.local/`. Never commit PINs.
+To keep the printed PINs for later, save them in `.local/demo-credentials.md`. Git ignores `.local/`. Never commit PINs.
 
 #### Dining sessions
 
@@ -169,7 +170,7 @@ The samples include invalid files and the harmless EICAR antivirus test string. 
 
 After the foundation, staff, passenger PIN, and dining loaders, run `bash tests/local/load-m3-data.sh`.
 The loader creates fictional passengers, cards, staff accounts, reservations, and sessions relative to load time.
-It writes credentials and the scenario table to `.local/m3-demo-credentials.md` with mode `600`. It prints only that path.
+It writes credentials and the scenario tables to `.local/dining-scenarios.md` with mode `600`. It prints only that path.
 Use Sam Lee for entry and menu checks. The file includes the menu-loader commands and sample-file results.
 Run the checks promptly because session phases change with the server clock.
 The loader refuses sessions that cross midnight or a reload before the previous scenarios end. It prints the next permitted time.

@@ -36,8 +36,10 @@ class M3FixtureTests extends DiningEntryTestSupport {
         for (var row : jdbc.queryForList("SELECT id,given_name FROM passenger_passenger")) {
             String given = row.get("given_name").toString();
             UUID id = (UUID) row.get("id");
-            var cardLine = credentials.lines().filter(line -> line.startsWith("| " + given + " ") && line.contains("CC-")).findFirst().orElseThrow();
-            String credential = cardLine.substring(cardLine.indexOf("CC-"), cardLine.lastIndexOf(" |"));
+            // A scanned card is under its session as "Name · CC-…". Any other card is in the Passengers table.
+            var match = java.util.regex.Pattern.compile("(?:" + given + " · |\\| " + given + " \\S+ \\| [^|]+ \\| [^|]+ \\| )(CC-[0-9A-Z]{16})").matcher(credentials);
+            assertThat(match.find()).as(given).isTrue();
+            String credential = match.group(1);
             assertThat(credential).matches("CC-[0-9A-HJKMNP-TV-Z]{16}");
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(new byte[32], "HmacSHA256"));
@@ -93,11 +95,38 @@ class M3FixtureTests extends DiningEntryTestSupport {
         var key = directory.resolve("disposable.key");
         Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
         String credentials = new TransactionTemplate(manager).execute(status -> jdbc.execute((ConnectionCallback<String>) db -> M3FixtureLoader.load(db, key.toString())));
-        String cards = credentials.substring(credentials.indexOf("## Cards"), credentials.indexOf("## Scenarios"));
+        String cards = credentials.substring(credentials.indexOf("## Passengers"), credentials.indexOf("## Entry checks"));
         assertThat(cards).doesNotContain("M3-EXTRA-0LD0RUN0");
         assertThat(cards.lines().filter(line -> line.startsWith("| Theo Demo |"))).hasSize(1);
         String tag = credentials.substring(credentials.indexOf("M3-EXTRA-") + "M3-EXTRA-".length()).substring(0, 8);
         assertThat(cards.lines().filter(line -> line.contains("| M3-")).allMatch(line -> line.contains("-" + tag + " |"))).isTrue();
+    }
+
+    @Test
+    void scenarioFileListsEachPassengerAndSessionOnce() throws Exception {
+        prepare();
+        var key = directory.resolve("disposable.key");
+        Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
+        String file = new TransactionTemplate(manager).execute(status -> jdbc.execute((ConnectionCallback<String>) db -> M3FixtureLoader.load(db, key.toString())));
+        assertThat(file).startsWith("# Dining scenarios").contains("## Staff", "## Passengers", "## Entry checks", "## Menu checks")
+                .doesNotContain("## Cards", "## Sessions");
+        // One Passengers row for each passenger. A scanned passenger's row points to the session instead of repeating the card.
+        for (String name : jdbc.queryForList("SELECT given_name || ' ' || surname FROM passenger_passenger", String.class)) {
+            assertThat(file.lines().filter(line -> line.startsWith("| " + name + " |"))).hasSize(1);
+        }
+        assertThat(file.lines().filter(line -> line.startsWith("| Iris Sample |")).findFirst().orElseThrow()).containsPattern("\\| [0-9]{6} \\| Session B \\|$");
+        assertThat(file.lines().filter(line -> line.startsWith("| Vic Demo |")).findFirst().orElseThrow()).endsWith("| Session H, D |");
+        // Each session has one section, and its restaurant name and ID appear one time.
+        for (var row : jdbc.queryForList("SELECT s.id,r.name FROM dining_session s JOIN restaurant r ON r.id=s.restaurant_id WHERE r.name LIKE 'Fictional M3 %'")) {
+            assertThat(file.split(row.get("id").toString(), -1)).hasSize(2);
+            assertThat(file.split(java.util.regex.Pattern.quote(row.get("name").toString()), -1)).hasSize(2);
+        }
+        // The F section holds the unknown-input check. Every listed scan has a card.
+        String f = file.substring(file.indexOf("### F "), file.indexOf("### G "));
+        assertThat(f).contains("| Any other text |", "| Sasha · CC-", "| Yves · CC-");
+        assertThat(file).doesNotContain("null");
+        // Passenger IDs are not listed.
+        assertThat(file).doesNotContain(jdbc.queryForObject("SELECT id FROM passenger_passenger WHERE given_name='Iris'", UUID.class).toString());
     }
 
     @Test

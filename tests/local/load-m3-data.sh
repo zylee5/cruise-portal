@@ -20,4 +20,4 @@ docker compose ${env_options[@]+"${env_options[@]}"} --project-directory "$PWD" 
   -e PASSENGER_PIN_LOOKUP_KEY_FILE=/run/secrets/passenger-pin-lookup.key \
   -v "$PWD/.local:/m3" staff-loader sh -ec \
   'mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=/tmp/m3-classpath >/dev/null 2>&1; exec java -cp "target/test-classes:target/classes:$(cat /tmp/m3-classpath)" com.cruiseportal.fixtures.M3FixtureLoader'
-printf '%s\n' "$PWD/.local/m3-demo-credentials.md"
+printf '%s\n' "$PWD/.local/dining-scenarios.md"
