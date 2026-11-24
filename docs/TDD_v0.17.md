@@ -369,7 +369,7 @@ Use one frontend scanner abstraction for simulated Phase 1 scans and future hard
 | Region/network | `ap-southeast-1` (developer decision, 24 November 2026; previously `us-east-1`), initially public IPv4 |
 | Application/database | Docker Compose: Spring Boot and self-managed PostgreSQL 18 |
 | Database persistence | EBS disk |
-| Object storage | Private Cloudflare R2 bucket through S3-compatible API |
+| Object storage | Private AWS S3 bucket in the same region, through the S3 API (developer decision, 24 November 2026; previously Cloudflare R2) |
 | Backend image registry | Amazon ECR |
 | Demo backup storage | Private, encrypted AWS S3 |
 
