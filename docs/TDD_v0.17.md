@@ -366,7 +366,7 @@ Use one frontend scanner abstraction for simulated Phase 1 scans and future hard
 | Staff SPA | Separate Cloudflare Pages deployment |
 | Same-origin API | Each SPA proxies `/api/v1/...` to the backend |
 | Backend host | AWS EC2 `t4g.small`, **2 vCPU / 2 GiB**, ARM64 |
-| Region/network | `us-east-1`, initially public IPv4 |
+| Region/network | `ap-southeast-1` (developer decision, 24 November 2026; previously `us-east-1`), initially public IPv4 |
 | Application/database | Docker Compose: Spring Boot and self-managed PostgreSQL 18 |
 | Database persistence | EBS disk |
 | Object storage | Private Cloudflare R2 bucket through S3-compatible API |

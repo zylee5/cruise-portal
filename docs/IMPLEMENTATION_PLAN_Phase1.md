@@ -396,7 +396,7 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | Task | Result | Status |
 |---|---|---|
 | F-10.0 | Plan, contract, TDD, and D-01-D-02 amendments | [x] Approved on 24 November 2026. See [review record](reviews/F-10.0.md). |
-| F-10.1 | AWS and Cloudflare accounts prepared by the developer, and new-account credits checked | [ ] |
+| F-10.1 | AWS and Cloudflare accounts prepared by the developer, and new-account credits checked | [x] Approved on 24 November 2026. See [review record](reviews/F-10.1.md). |
 | F-10.2 | Terraform bootstrap: state storage and GitHub deploy role | [ ] |
 | F-10.3 | Terraform main stack: network, server, weekday server schedule, ECR, backup bucket, budget | [ ] |
 | F-10.4 | Backend cloud profile, cloud-only scan setting, server Compose file, ARM64 image | [ ] |
