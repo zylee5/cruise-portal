@@ -6,11 +6,15 @@ import type { StaffSection } from './PortalFrame';
 import { Roles } from './Roles';
 import { Restaurants } from './Restaurants';
 import { staffApi } from './staffApi';
+import { FieldError, FormFeedback, fieldAttributes } from './FormValidation';
+import type { FieldErrors, FieldInfo } from './FormValidation';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
 const hashSection = (): StaffSection | null => window.location.hash.startsWith('#/roles') ? 'roles'
   : window.location.hash.startsWith('#/accounts') ? 'accounts' : window.location.hash.startsWith('#/restaurants') ? 'restaurants' : null;
+const signInFields: FieldInfo = { staffId: { id: 'staff-id', label: 'Staff ID' }, password: { id: 'password', label: 'Password' } };
+const invalidDetails = "Some details aren't valid. Check the highlighted fields.";
 
 export function App() {
   const [staffId, setStaffId] = useState('');
@@ -31,6 +35,9 @@ export function App() {
   const [diningFor, setDiningFor] = useState<{ staffId: string; visible: boolean } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const fieldErrorCount = Object.keys(fieldErrors).length;
+  const errorSummary = useRef<HTMLDivElement>(null);
   const authenticationRequired = useCallback(() => {
     setActor(null);
     setPermissions([]);
@@ -85,6 +92,22 @@ export function App() {
     }).finally(() => { window.clearTimeout(timeout); if (active) setChecking(false); });
     return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
   }, []);
+
+  /** Checks for empty fields before the request, as the passenger sign-in does. The server still checks everything. */
+  function signIn() {
+    if (pending) return;
+    const invalid: FieldErrors = {};
+    if (!staffId.trim()) invalid.staffId = 'Enter your Staff ID.';
+    if (!password) invalid.password = 'Enter your password.';
+    setFieldErrors(invalid);
+    if (Object.keys(invalid).length > 0) {
+      setMessage('');
+      setSuccess('');
+      window.setTimeout(() => errorSummary.current?.focus(), 0);
+      return;
+    }
+    void submit();
+  }
 
   async function submit(logout = false) {
     if (pending) return;
@@ -175,32 +198,34 @@ export function App() {
   // While the session check runs, draw no sign-in page at all: not the form, and not its frame.
   if (checking) return <div className="session-check"><p role="status" className="sr-only">Checking your session…</p></div>;
   return <AuthFrame session={actor ? { staffId: actor, signingOut: pending, onSignOut: () => void submit(true) } : undefined}>
-    <h1 aria-live="polite" ref={heading} tabIndex={-1}>{actor ? 'Change password' : 'Staff portal'}</h1>
+    <h1 aria-live="polite" ref={heading} tabIndex={-1}>{actor ? 'Change password' : 'Sign in'}</h1>
     {actor ? <PasswordChange onComplete={() => {
       setActor(null);
       setName(null);
       setPasswordChange(false);
       setSuccess('Sign in with your new password. If the change was interrupted, use the password that is currently valid.');
       window.setTimeout(() => heading.current?.focus(), 0);
-    }} /> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <p className="intro">Sign in with your Staff ID and password.</p>
+    }} /> : <form noValidate onSubmit={event => { event.preventDefault(); signIn(); }}>
+      <p className="intro">Use your Staff ID and password.</p>
+      <FormFeedback message={fieldErrorCount ? invalidDetails : ''} errors={fieldErrors} fields={signInFields} summaryRef={errorSummary} />
       <label htmlFor="staff-id">Staff ID</label>
       <input id="staff-id" name="username" autoComplete="username" autoCapitalize="characters" spellCheck={false}
-        required value={staffId} onChange={event => {
+        value={staffId} {...fieldAttributes('staffId', 'staff-id', fieldErrors)} onChange={event => {
           const input = event.currentTarget;
           const start = input.selectionStart;
           const end = input.selectionEnd;
           setStaffId(input.value.replace(/[a-z]/g, letter => letter.toUpperCase()));
           requestAnimationFrame(() => input.setSelectionRange(start, end));
         }} />
-      <label htmlFor="password">Password</label>
-      <div className="password-field">
-        <input id="password" name="password" autoComplete="current-password" required type={visible ? 'text' : 'password'}
-          value={password} onChange={event => setPassword(event.target.value)} />
-        <button type="button" className="visibility" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
-          {visible ? 'Hide password' : 'Show password'}
-        </button>
+      <FieldError field="staffId" id="staff-id" errors={fieldErrors} />
+      <div className="field-label">
+        <label htmlFor="password">Password</label>
+        <button type="button" className="text-toggle" aria-pressed={visible} aria-controls="password" onClick={() => setVisible(value => !value)}>
+          {visible ? 'Hide password' : 'Show password'}</button>
       </div>
+      <input id="password" name="password" autoComplete="current-password" type={visible ? 'text' : 'password'}
+        value={password} {...fieldAttributes('password', 'password', fieldErrors)} onChange={event => setPassword(event.target.value)} />
+      <FieldError field="password" id="password" errors={fieldErrors} />
       <button type="submit" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
     </form>}
     {status}

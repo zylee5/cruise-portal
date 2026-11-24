@@ -14,7 +14,7 @@ export function AuthFrame({ session, children }: {
 }) {
   return <div className="auth-frame">
     <header className="auth-brand">
-      <span className="auth-brand-name">Moon Voyager</span>
+      <div><span className="auth-brand-name">Moon Voyager</span><span className="auth-brand-portal">Staff portal</span></div>
       <HorizonArt className="auth-art" />
     </header>
     <main className="auth-main"><div className="auth-card">

@@ -65,6 +65,7 @@ Do not add `Co-authored-by` trailers or other AI attribution to commit messages,
 
 - Run relevant [local checks](README.md#run-checks-locally). Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Do not run concurrent copies.
 - Use `verify.sh --local` for backend, database, and frontend component tests. Required PR CI runs full verification, except for documentation-only pull requests (see README).
+- When a source change is complete, rebuild only the changed services in the running local stack. Do not start a stack that is not running.
 - Run full `verify.sh` locally when browser tests, proxy checks, fixture loaders, their configuration, or verification tooling changes.
 - Run both security scripts locally when dependencies, security tooling, or security configuration change. Required PR CI runs both scripts for every PR.
 - Reject every vulnerability severity, including findings without fixes. Missing reports, incomplete coverage, and scanner errors must fail.

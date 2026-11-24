@@ -81,8 +81,8 @@ button:hover { background: var(--bridge-navy); border-color: var(--bridge-navy);
 button:disabled { opacity: .4; cursor: default; }
 button:disabled:hover { background: var(--deep-channel); border-color: var(--deep-channel); }
 .compact { width: auto; }
-.secondary, .visibility { color: var(--bridge-navy); background: var(--deck-white); border-color: var(--tideline); }
-.secondary:hover, .visibility:hover, .secondary:disabled:hover { background: var(--hover-mist); border-color: var(--tideline); }
+.secondary { color: var(--bridge-navy); background: var(--deck-white); border-color: var(--tideline); }
+.secondary:hover, .secondary:disabled:hover { background: var(--hover-mist); border-color: var(--tideline); }
 .danger { background: var(--distress-red); border-color: var(--distress-red); }
 .danger:hover, .danger:disabled:hover { background: var(--distress-deep); border-color: var(--distress-deep); }
 form > button:not(.compact) { margin-top: 1.75rem; }
@@ -90,17 +90,25 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 /* Sign-in frame */
 .auth-frame { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; min-height: 100dvh; }
 .auth-brand { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: 40px 40px 0; background: var(--bridge-navy); color: var(--deck-white); }
-.auth-brand-name { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.auth-brand-name { display: block; font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.auth-brand-portal { display: block; margin-top: 4px; font-size: .875rem; color: var(--nav-muted); }
 .auth-art { display: block; width: calc(100% + 80px); max-width: 640px; margin: 2rem -40px 0; align-self: center; }
 .auth-main { display: grid; place-items: center; padding: 48px 24px; }
 .auth-card { width: min(440px, 100%); padding: 32px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.auth-card h1 { font-size: 2.125rem; line-height: 1.1; margin-bottom: 1rem; }
 .auth-card .intro { color: var(--channel-slate); margin-bottom: .5rem; }
+.auth-card .error-summary { margin: 1rem 0 0; }
+.auth-card .feedback { min-height: 0; }
+.auth-card .feedback:empty { margin: 0; }
 .auth-session { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding-bottom: 1.25rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--hairline-mist); font-size: .875rem; }
 .auth-session p { margin: 0; color: var(--channel-slate); }
 .auth-session strong { color: var(--bridge-navy); }
-.password-field { display: flex; align-items: stretch; gap: .5rem; }
-.password-field input { min-width: 0; }
-.visibility { flex: none; width: auto; padding: .55rem .875rem; font-size: .875rem; white-space: nowrap; }
+/* A label with a text control on its right, as on the passenger sign-in. */
+.field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 1.25rem 0 .4rem; }
+.field-label label { margin: 0; }
+.text-toggle { width: auto; min-height: 0; padding: .25rem .375rem; margin: -.25rem -.375rem; color: var(--deep-channel); background: transparent; border: 0; border-radius: 6px;
+  font-size: .8125rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.text-toggle:hover:not(:disabled) { color: var(--bridge-navy); background: transparent; }
 .session-check { min-height: 100dvh; }
 .feedback { min-height: 3rem; margin: 1rem 0 0; color: var(--channel-slate); }
 .feedback[role=alert]:not(:empty) { min-height: 0; padding: .75rem 1rem; color: var(--distress-red); font-weight: 600; background: var(--distress-tint); border: 1px solid var(--distress-red); border-radius: var(--radius-md); }
@@ -369,11 +377,16 @@ tbody tr:hover { background: var(--hover-mist); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 @media (max-width: 900px) {
-  .auth-frame { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .auth-brand { padding: 18px 16px; }
-  .auth-brand-name { font-size: 1.25rem; }
-  .auth-art { display: none; }
-  .auth-main { place-items: start center; padding: 24px 16px 40px; }
+  /* Phone and tablet sign-in: the passenger portal's horizon band, with the card overlapping its edge. */
+  .auth-frame { display: flex; flex-direction: column; }
+  .auth-brand { display: block; padding: 22px 20px 0; }
+  .auth-brand-name { font-size: 1.375rem; }
+  .auth-brand-portal { margin-top: 0; font-size: .8125rem; }
+  .auth-art { width: 236px; height: auto; margin: -14px auto 0; }
+  .auth-main { position: relative; display: block; padding: 0 16px 32px; margin-top: -10px; }
+  .auth-card { margin: 0 auto; }
+  .auth-card h1 { font-size: 1.75rem; margin-bottom: .5rem; }
+  .auth-card .intro { margin-bottom: .25rem; }
 
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(300px, 86vw); height: 100dvh;
@@ -393,7 +406,7 @@ tbody tr:hover { background: var(--hover-mist); }
   .user-id { color: var(--nav-muted); }
 }
 @media (max-width: 640px) {
-  .auth-card { padding: 24px 20px; }
+  .auth-card { padding: 24px 20px 20px; }
   .field-grid, .identity-details, .history-meta { grid-template-columns: 1fr; }
   .list-toolbar, .list-empty { padding-left: 20px; padding-right: 20px; }
   .account-search .search-field, .account-search .search-status { flex: 1 1 100%; }
