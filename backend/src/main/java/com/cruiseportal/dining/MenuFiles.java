@@ -287,8 +287,10 @@ class MenuFiles {
                 jdbc.update("UPDATE dining_menu_file SET status='CANCELLED',checked_at=clock_timestamp() WHERE id=?", row.get("id"));
                 return;
             }
-            jdbc.update("UPDATE dining_menu_file SET status=?,failure_reason=?,detected_type=?,pages=?,checked_at=clock_timestamp() WHERE id=?",
-                    failure == null ? "PASSED" : "FAILED", failure, checked.type(), checked.pages(), row.get("id"));
+            // A passed file records whether ClamAV scanned it (D-01-D-02 contract, Decision 9).
+            String scanResult = failure != null ? null : scanner.skipsMalwareScan() ? "SKIPPED" : "CLEAN";
+            jdbc.update("UPDATE dining_menu_file SET status=?,failure_reason=?,detected_type=?,pages=?,scan_result=?,checked_at=clock_timestamp() WHERE id=?",
+                    failure == null ? "PASSED" : "FAILED", failure, checked.type(), checked.pages(), scanResult, row.get("id"));
             // A passed file only becomes ready. Staff publish it with Save to library or Publish changes (developer decision, 23 November 2026).
             if (failure != null) {
                 event("MENU_FILE_REJECT", (UUID) row.get("id"), (UUID) row.get("actor"), (String) row.get("actor_staff_id"), UUID.randomUUID(), failure);
