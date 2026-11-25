@@ -3,7 +3,7 @@
 **Status:** Approved
 **Date:** 2026-11-24
 **Sources:** [TDD v0.17 §§1.2, 6.3, 7.2, 8.1–8.3, 10](../TDD_v0.17.md), [Phase 1 plan F-03, F-10, C-02, and section 4](../IMPLEMENTATION_PLAN_Phase1.md), [D-01-D-02 contract Decision 9](D-01-D-02-dining-menus.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-09 contract](F-09-passenger-login.md), [README](../../README.md).
-**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below.
+**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026.
 
 ## 1. Scope
 
@@ -150,6 +150,23 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
 - Terraform does not manage Cloudflare resources in this task. F-10.6 records them in its report.
 - Use exact provider versions and commit the lock file.
 
+### Decision 8a — Main stack details
+
+Developer decisions, 25 November 2026 (F-10.3):
+
+- The developer applies the main stack from a workstation with administrator credentials. GitHub Actions does not run Terraform.
+- The main stack keeps its state in the bootstrap state bucket, under its own key.
+- The server disk is the root volume: encrypted `gp3`, 20 GiB. The database uses this disk.
+- A first-boot script installs only Docker and a pinned Docker Compose plugin. The script checks the plugin checksum. Later tasks install all other software.
+- Terraform reads the latest Amazon Linux 2023 ARM64 image when it creates the server. Terraform ignores later image and first-boot script changes. A new image release must not replace the server or delete the database.
+- The server requires IMDSv2 with a hop limit of 2, so that containers can use the server role.
+- The server has termination protection.
+- The instance role can also list the menu-file bucket. The backend checks the bucket at startup, and this check needs the list permission.
+- The budget measures cost before credits. With credits included, the cost is zero and no alert is sent.
+- The deploy role gets its permissions in F-10.7, when the workflows exist. The main stack holds these permissions.
+- CI runs `terraform fmt -check` and `terraform validate` for each stack in `infra/`.
+- The developer supplies the alert email address in an ignored `terraform.tfvars` file (U2). The address does not go into the repository.
+
 ### Decision 9 — Deploy workflow
 
 - A new GitHub Actions workflow starts only by manual dispatch, from `main`, in the `production` environment.
@@ -189,8 +206,8 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
 | ID | Item | Blocks |
 |---|---|---|
 | U1 | Whether a Pages Function can use the Workers VPC Service binding (Decision 3) | F-10.6 |
-| U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. | F-10.3 budget alert, F-10.9 |
-| U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). | F-10.3 to F-10.5 |
+| U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. F-10.3: the developer keeps it in an ignored `terraform.tfvars` file (Decision 8a). | F-10.3 budget alert, F-10.9 |
+| U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). F-10.3: Claude (developer decision, 25 November 2026). | F-10.3 to F-10.5 |
 | U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
 ## 3. Interfaces and Data

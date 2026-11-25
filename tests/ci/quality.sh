@@ -8,7 +8,16 @@ mkdir -p reports/quality
 
 docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color 2>&1 | tee reports/quality/actionlint.log
 docker run --rm --entrypoint sh -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" \
-  -c 'shellcheck --external-sources --source-path=/repo tests/ci/*.sh tests/local/*.sh' 2>&1 | tee reports/quality/shellcheck.log
+  -c 'shellcheck --external-sources --source-path=/repo tests/ci/*.sh tests/local/*.sh infra/*/*.sh' 2>&1 | tee reports/quality/shellcheck.log
+# Terraform: format of all stacks, then validate each stack without its state backend.
+# The repository mount is read-only. TF_DATA_DIR keeps the provider download out of the repository.
+docker run --rm -v "$PWD:/repo:ro" -w /repo "$TERRAFORM_IMAGE" fmt -check -recursive -diff infra 2>&1 | tee reports/quality/terraform-fmt.log
+for stack in infra/*/; do
+  docker run --rm -v "$PWD:/repo:ro" -w "/repo/$stack" -e TF_DATA_DIR=/tmp/terraform -e TF_IN_AUTOMATION=1 \
+    --entrypoint sh "$TERRAFORM_IMAGE" \
+    -c 'terraform init -backend=false -input=false -lockfile=readonly >/dev/null && terraform validate -no-color' 2>&1 \
+    | tee -a reports/quality/terraform-validate.log
+done
 docker build -t cruise-portal-quality tests/quality
 docker run --rm -v "$PWD:/repo:ro" cruise-portal-quality frontend tests tools/swagger-ui 2>&1 | tee reports/quality/eslint.log
 "${compose[@]}" build backend-test
