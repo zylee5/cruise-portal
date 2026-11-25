@@ -55,3 +55,11 @@ crash.*.log
 
 # Local development TLS material
 .local/
+
+# Terraform working files and state; commit .terraform.lock.hcl
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
