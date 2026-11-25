@@ -50,13 +50,13 @@ data "aws_iam_policy_document" "server" {
   }
 
   statement {
-    sid = "EcrPullBackendImage"
+    sid = "EcrPullAppImages"
     actions = [
       "ecr:BatchCheckLayerAvailability",
       "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer",
     ]
-    resources = [aws_ecr_repository.backend.arn]
+    resources = [for repository in aws_ecr_repository.app : repository.arn]
   }
 
   statement {

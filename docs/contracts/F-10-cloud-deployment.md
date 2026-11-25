@@ -211,7 +211,7 @@ Developer decisions, 25 November 2026 (F-10.3):
 
 Developer decision, 25 November 2026:
 
-- The project uses one domain. The developer chooses the name in F-10.6 and registers it with Cloudflare Registrar for one year. The developer decides about renewal before the domain expires.
+- The project uses one domain: `moonvoyager.dev`. The developer registered it with Cloudflare Registrar for one year on 25 November 2026. The developer decides about renewal before the domain expires.
 - Cloudflare DNS holds the domain. The tunnel creates the `passenger` and `staff` records.
 - Cloudflare gives HTTPS to both hostnames. HTTP requests redirect to HTTPS.
 - Each SPA keeps its own hostname, so each session cookie stays host-only (TDD §6.3).
@@ -225,7 +225,7 @@ Developer decision, 25 November 2026:
 | U1 | Closed on 25 November 2026. The SPAs no longer use Cloudflare Pages (Decision 3). | Nothing. |
 | U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. F-10.3: the developer keeps it in an ignored `terraform.tfvars` file (Decision 8a). | F-10.3 budget alert, F-10.9 |
 | U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). F-10.3: Claude (developer decision, 25 November 2026). | F-10.3 to F-10.5 |
-| U5 | The domain name. The developer chooses and registers it in F-10.6 (Decision 12). | F-10.6 |
+| U5 | Closed on 25 November 2026. The developer registered `moonvoyager.dev` (Decision 12). | Nothing. |
 | U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
 ## 3. Interfaces and Data

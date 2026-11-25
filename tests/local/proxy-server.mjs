@@ -9,6 +9,11 @@ createServer(async (request, response) => {
     'SESSION=fixture; Path=/; HttpOnly; SameSite=Lax',
     'XSRF-TOKEN=fixture-csrf; Path=/; SameSite=Lax',
   ]);
+  // Cloud proxy checks (F-10.6): return every received header and the body size.
+  if (request.headers['x-cloud-check']) {
+    response.end(JSON.stringify({ path: request.url, method: request.method, headers: request.headers, bodyLength: body.length }));
+    return;
+  }
   response.end(JSON.stringify({
     path: request.url,
     method: request.method,

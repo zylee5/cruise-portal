@@ -6,6 +6,8 @@
 #       Creates the database user, the database password, and the three keys (F-10.5).
 #   AWS_PROFILE=cruise-admin bash infra/secrets/put-prod-parameters.sh tunnel-token
 #       Asks for the Cloudflare Tunnel token without showing it, and stores it (F-10.6).
+#       Paste the token, or a whole command that the Cloudflare dashboard copies, such as
+#       "cloudflared tunnel run --token eyJ...". The script keeps only the token.
 #   AWS_PROFILE=cruise-admin bash infra/secrets/put-prod-parameters.sh list
 #       Shows the parameter names, types, and versions. It never shows a value.
 #
@@ -54,6 +56,11 @@ trap 'rm -rf -- "$WORK_DIR"' EXIT
 put_from_stdin() {
   local request="$WORK_DIR/request.json" status=0
   cat >"$request"
+  # An empty request means that the value check failed. Do not call AWS.
+  if [[ ! -s "$request" ]]; then
+    rm -f -- "$request"
+    return 1
+  fi
   aws ssm put-parameter --region "$REGION" --cli-input-json "file://$request" --query Version --output text >/dev/null || status=$?
   rm -f -- "$request"
   return "$status"
@@ -62,7 +69,7 @@ put_from_stdin() {
 # Builds the request JSON. The value comes from the generator or from standard input, never from an argument.
 request_json() {
   python3 -I -c '
-import base64, json, secrets, sys
+import base64, json, re, secrets, sys
 name, kind, user = sys.argv[1:4]
 if kind == "user":
     value = user
@@ -70,10 +77,11 @@ elif kind == "password":
     value = secrets.token_urlsafe(32)
 elif kind == "key":
     value = base64.b64encode(secrets.token_bytes(32)).decode()
-elif kind == "stdin":
-    value = sys.stdin.read().strip()
-    if not value:
-        sys.exit("ERROR: The value is empty.")
+elif kind == "tunnel":
+    words = sys.stdin.read().split()
+    value = words[-1] if words else ""
+    if not re.fullmatch(r"eyJ[A-Za-z0-9_=.+/-]{20,}", value):
+        sys.exit("ERROR: This does not look like a Cloudflare Tunnel token. Nothing changed.")
 else:
     sys.exit("ERROR: Unknown value kind.")
 json.dump({"Name": name, "Value": value, "Type": "SecureString", "Tier": "Standard",
@@ -111,9 +119,9 @@ tunnel_token() {
   if parameter_exists cloudflare-tunnel-token; then
     fail "$PREFIX/cloudflare-tunnel-token already exists. Nothing changed."
   fi
-  read -r -s -p 'Paste the Cloudflare Tunnel token, then press Return (it is not shown): ' token
+  read -r -s -p 'Paste the token or the copied cloudflared command, then press Return (it is not shown): ' token
   echo
-  printf '%s' "$token" | request_json cloudflare-tunnel-token stdin | put_from_stdin
+  printf '%s' "$token" | request_json cloudflare-tunnel-token tunnel | put_from_stdin
   token=''
   echo "Created $PREFIX/cloudflare-tunnel-token"
 }

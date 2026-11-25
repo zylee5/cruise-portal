@@ -2,11 +2,12 @@
 #
 # The deploy workflow (F-10.7) writes the env file and the secret files from Parameter Store, then runs:
 #   docker compose --env-file <env file> -f compose.cloud.yaml up -d
-# The env file supplies BACKEND_IMAGE, MENU_STORAGE_BUCKET, POSTGRES_USER, POSTGRES_PASSWORD,
-# STAFF_IDENTITY_ZONE, BACKEND_SECRETS_DIR, and TUNNEL_SECRETS_DIR.
+# The env file supplies BACKEND_IMAGE, PASSENGER_IMAGE, STAFF_IMAGE, MENU_STORAGE_BUCKET, POSTGRES_USER,
+# POSTGRES_PASSWORD, STAFF_IDENTITY_ZONE, BACKEND_SECRETS_DIR, and TUNNEL_SECRETS_DIR.
 # Each secret file has mode 0400 and the owner of its container user.
 #
-# No service publishes a host port. The tunnel reaches the backend on the Compose network.
+# No service publishes a host port. The tunnel sends passenger.<domain> to passenger:8080 and staff.<domain>
+# to staff:8080 (F-10 contract, Decision 2). Each SPA nginx forwards /api/v1/ to the backend (Decision 3).
 # The backend uses the server role for AWS S3. The cloud has no storage access key.
 
 # A different project name from compose.yaml, so that the two never share containers or volumes.
@@ -58,6 +59,21 @@ services:
       postgres:
         condition: service_healthy
 
+  # The cloud-runtime images of frontend/Dockerfile, built for linux/arm64 (F-10.7).
+  passenger:
+    image: ${PASSENGER_IMAGE:?Set PASSENGER_IMAGE}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - backend
+
+  staff:
+    image: ${STAFF_IMAGE:?Set STAFF_IMAGE}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - backend
+
   cloudflared:
     image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
     restart: unless-stopped
@@ -68,7 +84,8 @@ services:
     volumes:
       - ${TUNNEL_SECRETS_DIR:?Set TUNNEL_SECRETS_DIR}:/run/tunnel:ro
     depends_on:
-      - backend
+      - passenger
+      - staff
 
 volumes:
   postgres-data:
