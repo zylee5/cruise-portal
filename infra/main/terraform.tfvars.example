@@ -1,0 +1,3 @@
+# Copy this file to terraform.tfvars and put your own address in the copy.
+# Git ignores terraform.tfvars. Do not commit your address.
+alert_email = "you@example.com"
