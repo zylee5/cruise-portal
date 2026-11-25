@@ -1,8 +1,14 @@
-# Backend image repository (F-10 contract, Decisions 8 and 9).
+# Image repositories (F-10 contract, Decisions 3, 8, and 9): the backend and the two SPA images.
 # The deploy workflow tags each image with its commit SHA. A tag cannot change.
 
-resource "aws_ecr_repository" "backend" {
-  name                 = "cruise-portal-backend"
+locals {
+  image_repositories = toset(["backend", "passenger", "staff"])
+}
+
+resource "aws_ecr_repository" "app" {
+  for_each = local.image_repositories
+
+  name                 = "cruise-portal-${each.key}"
   image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
@@ -15,8 +21,10 @@ resource "aws_ecr_repository" "backend" {
 }
 
 # Keep the 5 newest images. This keeps at least the current and the previous image.
-resource "aws_ecr_lifecycle_policy" "backend" {
-  repository = aws_ecr_repository.backend.name
+resource "aws_ecr_lifecycle_policy" "app" {
+  for_each = aws_ecr_repository.app
+
+  repository = each.value.name
 
   policy = jsonencode({
     rules = [

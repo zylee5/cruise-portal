@@ -8,9 +8,9 @@ output "server_role_name" {
   value       = aws_iam_role.server.name
 }
 
-output "backend_repository_url" {
-  description = "ECR repository URL of the backend image. It contains the account ID. Do not commit it."
-  value       = aws_ecr_repository.backend.repository_url
+output "image_repository_urls" {
+  description = "ECR repository URLs of the backend, passenger, and staff images. They contain the account ID. Do not commit them."
+  value       = { for name, repository in aws_ecr_repository.app : name => repository.repository_url }
 }
 
 output "menu_bucket_name" {
