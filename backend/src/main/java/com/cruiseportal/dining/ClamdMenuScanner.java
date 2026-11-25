@@ -4,16 +4,11 @@ import java.io.DataOutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
-@Component
 class ClamdMenuScanner implements MenuScanner {
     private final String host;
     private final int port;
 
-    ClamdMenuScanner(@Value("${dining.files.scanner-host:clamav}") String host,
-            @Value("${dining.files.scanner-port:3310}") int port) {
+    ClamdMenuScanner(String host, int port) {
         this.host = host;
         this.port = port;
     }

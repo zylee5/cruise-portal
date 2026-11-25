@@ -239,6 +239,7 @@ The scripts under `tests/ci/` define check implementation details.
 | [docs/design/](docs/design/) | Feature-specific interface designs |
 | [docs/reviews/](docs/reviews/) | Task results, verification evidence, review notes, and approval status |
 | `compose.yaml` | Local services, database storage, and optional test services |
+| `compose.cloud.yaml` | Cloud server services: database, backend, and tunnel |
 | `.env.example` | Local configuration template |
 | `PRODUCT.md`, `DESIGN.md` | Product context and approved visual design decisions |
 | `AGENTS.md` | Project instructions for coding agents |

@@ -18,8 +18,8 @@ class MenuStorageIntegrationTests {
         String endpoint = System.getenv("MENU_STORAGE_ENDPOINT");
         String access = System.getenv("MENU_STORAGE_ACCESS_KEY");
         String secret = System.getenv("MENU_STORAGE_SECRET_KEY");
-        try (var storage = new S3MenuStorage(endpoint, access, secret, "cruise-menu-files");
-                var second = new S3MenuStorage(endpoint, access, secret, "cruise-menu-files");
+        try (var storage = new S3MenuStorage(endpoint, "us-east-1", access, secret, "cruise-menu-files");
+                var second = new S3MenuStorage(endpoint, "us-east-1", access, secret, "cruise-menu-files");
                 var http = HttpClient.newHttpClient()) {
             for (byte[] bytes : java.util.List.of("Fictional private object".getBytes(StandardCharsets.UTF_8), new byte[] {1, 2, 3}, new byte[] {0, (byte) 255, 127, 0})) {
                 String key = UUID.randomUUID().toString();

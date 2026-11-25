@@ -1,0 +1,74 @@
+# Cloud server only (F-10 contract, Decisions 1, 2, 6, 6a, and 7). Local development uses compose.yaml.
+#
+# The deploy workflow (F-10.7) writes the env file and the secret files from Parameter Store, then runs:
+#   docker compose --env-file <env file> -f compose.cloud.yaml up -d
+# The env file supplies BACKEND_IMAGE, MENU_STORAGE_BUCKET, POSTGRES_USER, POSTGRES_PASSWORD,
+# STAFF_IDENTITY_ZONE, BACKEND_SECRETS_DIR, and TUNNEL_SECRETS_DIR.
+# Each secret file has mode 0400 and the owner of its container user.
+#
+# No service publishes a host port. The tunnel reaches the backend on the Compose network.
+# The backend uses the server role for AWS S3. The cloud has no storage access key.
+
+# A different project name from compose.yaml, so that the two never share containers or volumes.
+name: cruise-portal-cloud
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: cruise_portal
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d cruise_portal']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    # The ECR image of the deployed commit, built for linux/arm64 (F-10.7).
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      MENU_STORAGE_REGION: ap-southeast-1
+      MENU_STORAGE_BUCKET: ${MENU_STORAGE_BUCKET:?Set MENU_STORAGE_BUCKET}
+      # Cloud only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
+      MENU_MALWARE_SCAN: "off"
+      PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
+      STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
+      STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
+    volumes:
+      - ${BACKEND_SECRETS_DIR:?Set BACKEND_SECRETS_DIR}:/run/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    restart: unless-stopped
+    logging: *logging
+    command: [tunnel, --no-autoupdate, run]
+    environment:
+      TUNNEL_TOKEN_FILE: /run/tunnel/token
+    volumes:
+      - ${TUNNEL_SECRETS_DIR:?Set TUNNEL_SECRETS_DIR}:/run/tunnel:ro
+    depends_on:
+      - backend
+
+volumes:
+  postgres-data:

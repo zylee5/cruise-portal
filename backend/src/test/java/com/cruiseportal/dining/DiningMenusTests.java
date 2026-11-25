@@ -47,6 +47,7 @@ class DiningMenusTests {
     StaffAccess access;
     DiningMenus menus;
     MenuFiles files;
+    MenuStorage storage;
     UUID restaurant;
     UUID voyage;
     LocalDate today;
@@ -69,7 +70,7 @@ class DiningMenusTests {
                 INSERT INTO voyage_voyage(ship_id,name,start_date,end_date,status,ship_timezone)
                 SELECT id,'Menu test voyage',?,?,'PLANNED','Asia/Kuala_Lumpur' FROM voyage_ship RETURNING id
                 """, UUID.class, today.minusDays(1), today.plusDays(5));
-        MenuStorage storage = new MenuStorage() {
+        storage = new MenuStorage() {
             public void put(String key, byte[] data) { objects.put(key, data); }
             public byte[] get(String key) { return objects.get(key); }
             public void delete(String key) {
@@ -447,6 +448,34 @@ class DiningMenusTests {
         assertThat(files.row(unwanted).get("object_deleted_at")).isNotNull();
         assertThat(files.row(next).get("object_deleted_at")).isNull();
         assertThat(files.row(first).get("object_deleted_at")).isNull();
+    }
+
+    @Test
+    void aPassedFileRecordsWhetherClamavScannedIt() throws Exception {
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        byte[] tooManyPages = Files.readAllBytes(samples.resolve("menu-eleven-pages.pdf"));
+        // ClamAV scanned the file.
+        UUID clean = checked(good);
+        assertThat(files.row(clean).get("scan_result")).isEqualTo("CLEAN");
+        // A failed file records no scan result.
+        scan.set("MALWARE_FOUND");
+        UUID failed = checked(good);
+        assertThat(files.row(failed).get("scan_result")).isNull();
+        scan.set(null);
+        // The cloud profile skips ClamAV only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
+        var cloud = new MenuFiles(jdbc, mapper, access, audit, storage, MenuScannerConfiguration.select("off", true, "clamav", 3310), manager);
+        UUID skipped = stage(good);
+        cloud.check(cloud.row(skipped));
+        assertThat(cloud.row(skipped).get("status")).isEqualTo("PASSED");
+        assertThat(cloud.row(skipped).get("scan_result")).isEqualTo("SKIPPED");
+        UUID rejected = stage(tooManyPages);
+        cloud.check(cloud.row(rejected));
+        assertThat(cloud.row(rejected).get("failure_reason")).isEqualTo("TOO_MANY_PAGES");
+        assertThat(cloud.row(rejected).get("scan_result")).isNull();
+        // Only a passed file can have a scan result.
+        assertThatThrownBy(() -> jdbc.update("UPDATE dining_menu_file SET scan_result='CLEAN' WHERE id=?", failed))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     @Test
