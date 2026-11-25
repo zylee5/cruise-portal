@@ -3,7 +3,7 @@
 **Status:** Approved
 **Date:** 2026-11-24
 **Sources:** [TDD v0.17 §§1.2, 6.3, 7.2, 8.1–8.3, 10](../TDD_v0.17.md), [Phase 1 plan F-03, F-10, C-02, and section 4](../IMPLEMENTATION_PLAN_Phase1.md), [D-01-D-02 contract Decision 9](D-01-D-02-dining-menus.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-09 contract](F-09-passenger-login.md), [README](../../README.md).
-**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026.
+**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026. The developer selected the custom-domain route in chat on 25 November 2026 and asked to commit this revision as the first part of F-10.6 (Decisions 1, 2, 3, and 12).
 
 ## 1. Scope
 
@@ -20,7 +20,7 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 | F-10.3 | Terraform main stack: network, server, server schedule, ECR, menu-file bucket, backup bucket, budget. |
 | F-10.4 | Backend cloud profile, the cloud-only scan setting, AWS S3 access through the server role, the server Compose file, and the ARM64 image. |
 | F-10.5 | Cloud secrets in AWS Systems Manager Parameter Store. |
-| F-10.6 | Cloudflare: tunnel, proxy mechanism check (U1), Pages projects, and the API proxy. |
+| F-10.6 | The hosting moves from Cloudflare Pages to the server behind a custom domain (Decisions 1, 2, 3, and 12). Cloudflare and the frontends: the domain, the tunnel with two public hostnames, the frontend containers on the server, and the nginx API proxy. |
 | F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
 | F-10.8 | Demo-data load and reset workflow, and a smoke test of the deployed site. |
 | F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
@@ -29,7 +29,7 @@ Excluded:
 
 - M4 and M5 functions and C-01. Each later feature deploys through the F-10.7 workflow after its merge.
 - The notification-failure alarm. It belongs to C-02 after N-01.
-- A custom domain, real data, ship-local deployment, and the Phase 2 and Phase 3 functions.
+- Real data, ship-local deployment, and the Phase 2 and Phase 3 functions.
 - Final Phase 1 acceptance. C-03 does not change.
 
 ## 2. Feature Decisions
@@ -38,15 +38,15 @@ Excluded:
 
 | Component | Selection |
 |---|---|
-| Passenger SPA | Cloudflare Pages project on a free `*.pages.dev` hostname |
-| Staff SPA | A separate Cloudflare Pages project on a free `*.pages.dev` hostname |
+| Passenger SPA | An nginx container on the server, at `passenger.<domain>` through the tunnel (Decision 12) |
+| Staff SPA | A separate nginx container on the server, at `staff.<domain>` through the tunnel |
 | Backend and database | Docker Compose with Spring Boot and PostgreSQL 18 on one EC2 `t4g.small` (ARM64) in `ap-southeast-1` |
 | Database disk | Encrypted EBS `gp3` volume |
 | Menu files | Private AWS S3 bucket in the same region (Decision 6a) |
 | Images | Amazon ECR |
 | Backups | Private, encrypted AWS S3 bucket |
 
-This follows TDD §8.1.1. The developer changed the region from `us-east-1` to `ap-southeast-1` on 24 November 2026 for lower latency from UTC+8. The server size stays `t4g.small` because the cloud does not run ClamAV (Decision 6). Measure memory use after F-10.8. Increase the size only with developer approval.
+This follows TDD §8.1.1. On 25 November 2026, the developer moved the SPAs from Cloudflare Pages to the server (Decision 3). The developer changed the region from `us-east-1` to `ap-southeast-1` on 24 November 2026 for lower latency from UTC+8. The server size stays `t4g.small` because the cloud does not run ClamAV (Decision 6). Measure memory use after F-10.8. Increase the size only with developer approval.
 
 ### Decision 1a — Server running hours
 
@@ -56,14 +56,18 @@ Developer decision, 24 November 2026, to keep the monthly cost near USD 15:
 - Two Amazon EventBridge Scheduler schedules start and stop the EC2 instance at these times. A scheduler role has permission to start and stop this instance only.
 - A manual GitHub Actions workflow, `Start or stop server`, starts or stops the server at other times. It needs the input `start` or `stop`.
 - The containers use a restart policy. They start again when the server starts. The tunnel connects again without action.
-- When the server is stopped, the SPAs still load from Cloudflare. API requests fail until the server starts.
+- When the server is stopped, both hostnames show a Cloudflare error page. Nothing loads until the server starts.
 - The server uses an automatically assigned public IPv4 address. AWS releases it when the server stops, so it costs nothing while stopped. The tunnel does not need a fixed address.
 
-Expected cost at these hours, at approximate `ap-southeast-1` on-demand prices: about USD 10 to 11.50 a month. The server and its IPv4 address cost about USD 6.50. The disk, metrics, alarms, and storage cost the remainder. New-account credits are expected to cover this cost until about May 2027 (F-10.1).
+Expected cost at these hours, at approximate `ap-southeast-1` on-demand prices: about USD 10 to 11.50 a month. The domain costs about USD 10 a year in addition (Decision 12). The server and its IPv4 address cost about USD 6.50. The disk, metrics, alarms, and storage cost the remainder. New-account credits are expected to cover this cost until about May 2027 (F-10.1).
 
 ### Decision 2 — Backend connection
 
 - A `cloudflared` container on the server runs a named Cloudflare Tunnel. The tunnel makes outbound connections only.
+- The tunnel has two public hostnames:
+  - `passenger.<domain>` goes to `http://passenger:8080` on the Compose network.
+  - `staff.<domain>` goes to `http://staff:8080` on the Compose network.
+- The backend and PostgreSQL get no public hostname.
 - The EC2 security group has no inbound rules. Port 22 and port 8080 are closed to the internet.
 - The server keeps a public IPv4 address for outbound traffic only (TDD §8.1.1).
 - The backend container publishes no host port. Only containers on the Compose network can reach it.
@@ -71,34 +75,35 @@ Expected cost at these hours, at approximate `ap-southeast-1` on-demand prices: 
 
 ### Decision 3 — Same-origin proxy mechanism (gate of F-10)
 
-**Selected:** Each SPA calls the backend through a Cloudflare Workers VPC Service. The service connects through the tunnel to `backend:8080` on the Compose network. The backend gets no public hostname.
+**Selected (developer decision, 25 November 2026):** Each SPA nginx container serves the SPA and forwards `/api/v1/` to `backend:8080` on the Compose network, as local Compose does. Each SPA and its API use one hostname.
 
-**Unresolved U1 — blocks F-10.6 only.** Cloudflare documents Workers VPC Services for Workers. The documents do not show a binding from Pages Functions. F-10.6 must test this first. If the binding does not work from a Pages Function, stop and present these options to the developer. Do not select one without approval:
+The developer replaced the earlier selection: Cloudflare Pages with a Workers VPC Service binding. Reasons:
 
-| Option | Effect |
-|---|---|
-| A. Register a domain in Cloudflare (about USD 10 a year) | The tunnel gets a hostname such as `api.<domain>`. A Cloudflare Access service token permits only the Pages Functions. The SPAs stay on Pages. |
-| B. Serve each SPA from a Worker with static assets | The Worker can use the VPC Service binding. The SPAs leave Pages. This needs a TDD §8.1.1 amendment. |
+- Cloudflare does not document a Workers VPC Service binding for Pages Functions (U1). The earlier route needed a test and possibly a workaround.
+- With a domain, the tunnel can serve the hostnames directly. This route has no beta service and no unresolved item.
+- The route reuses the nginx proxy that local Compose already tests. Domains, DNS, TLS, and reverse proxies are common practice.
+
+U1 is closed. It is no longer necessary.
 
 ### Decision 4 — Proxy forwarding rules
 
-These rules apply to every mechanism in Decision 3.
+These rules apply to the cloud nginx configuration of each SPA (Decision 3).
 
 1. Forward only requests whose path starts with `/api/v1/`. Serve the SPA for all other paths.
 2. Forward the method, path, query, and body without change. The body limit must permit a 5 MB menu file plus the multipart overhead.
 3. Forward the `Cookie`, `Content-Type`, `Accept`, and `X-CSRF-TOKEN` request headers.
 4. Delete every `Forwarded` and `X-Forwarded-*` header that the browser sends.
-5. Set `X-Forwarded-Host` to the SPA hostname and `X-Forwarded-Proto` to `https`.
-6. Set `X-Forwarded-For` to the value of `CF-Connecting-IP` only. The login limits of F-05 and F-09 use this address.
+5. Set `X-Forwarded-Host` to the SPA hostname and `X-Forwarded-Proto` to `https`. Cloudflare ends HTTPS at its edge. The tunnel carries the request to nginx.
+6. Set `X-Forwarded-For` to the value of `CF-Connecting-IP` only. The login limits of F-05 and F-09 use this address. Cloudflare sets `CF-Connecting-IP` at its edge, and only `cloudflared` can reach nginx.
 7. Return the backend status, body, and `Set-Cookie` headers without change. The backend sets no `Domain` attribute. Each cookie stays host-only on its own SPA hostname (TDD §6.3).
-8. The backend keeps `server.forward-headers-strategy=framework`. This is safe only because Decision 2 makes the proxy the only path to the backend.
+8. The backend keeps `server.forward-headers-strategy=framework`. This is safe only because Decision 2 makes nginx the only path to the backend.
 
-The local nginx configuration does the same job. Keep the two in agreement.
+The local nginx configuration does the same job, except rule 6: locally, no Cloudflare edge exists. Keep the two configurations in agreement for all other rules.
 
 ### Decision 5 — Public access
 
 - Both SPAs are public. Cloudflare Access does not protect them.
-- The cloud staff build does not include `/docs`. A request to `/docs` gets the SPA or `404`. It never gets the API reference.
+- The cloud staff nginx configuration has no `/docs` route. A request to `/docs` gets the SPA or `404`. It never gets the API reference (Swagger UI).
 - The demo uses new strong staff passwords that the developer supplies at load time (Decision 10). Do not reuse local demo passwords.
 
 ### Decision 6 — Malware scan in the cloud
@@ -127,7 +132,7 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
   - The staff identity encryption key, the staff identity matching key, and the passenger PIN lookup key.
   - The Cloudflare Tunnel token.
 - The server reads the parameters through its instance role at deploy time. Secret files get mode `0400` and are mounted read-only, as in local Compose. No secret goes into an image, the repository, or a log.
-- GitHub keeps the AWS deploy role ARN as an environment variable and the Cloudflare API token as an environment secret, in the `production` environment.
+- GitHub keeps the AWS deploy role ARN as an environment variable in the `production` environment. GitHub needs no Cloudflare token.
 - The developer must authorize the generation of each secret value before it is generated (AGENTS.md).
 - Keep a copy of the three key files with the encrypted backups. A restored database cannot match staff identities or passenger PINs without them (README).
 
@@ -143,6 +148,7 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
   - The EC2 instance on an Amazon Linux 2023 ARM64 image, with an encrypted EBS volume.
   - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, S3 object read, write, and delete for the menu-file bucket, S3 write for the backup bucket, and CloudWatch agent.
   - An ECR repository. Its lifecycle rule keeps at least the current and the previous backend image.
+  - F-10.6 adds an ECR repository for each SPA image, with the same rules. The instance role can pull from these repositories too.
   - The private menu-file bucket of Decision 6a.
   - The private backup bucket with encryption and a 7-day expiry rule.
   - An AWS Budgets monthly budget of USD 15, with alerts at 80% and 100%. The budget sends email only. It does not stop spending.
@@ -175,7 +181,7 @@ Developer decisions, 25 November 2026 (F-10.3):
 - It deploys through Systems Manager Run Command. The server pulls the image and runs `docker compose up` with the server Compose file.
 - Flyway runs at backend start, as it does locally.
 - The workflow then checks `/api/v1/health` on the server. It fails when the check does not pass within a set time.
-- It builds both SPAs and publishes them to their Pages projects.
+- It builds the passenger and staff runtime images for `linux/arm64` and pushes them to ECR with the commit SHA as their tag. The server runs them with the backend.
 - It records the previous image tag in the job summary for recovery. A revert to an earlier image does not undo a migration (TDD §8.1.1).
 - Pull-request CI does not change. F-03 now permits this separate deploy workflow.
 
@@ -201,13 +207,25 @@ Developer decisions, 25 November 2026 (F-10.3):
 - F-10.9 restores one backup into an isolated database and records the result.
 - The monthly restoration schedule and the notification-failure alarm stay in C-02.
 
+### Decision 12 — Domain
+
+Developer decision, 25 November 2026:
+
+- The project uses one domain. The developer chooses the name in F-10.6 and registers it with Cloudflare Registrar for one year. The developer decides about renewal before the domain expires.
+- Cloudflare DNS holds the domain. The tunnel creates the `passenger` and `staff` records.
+- Cloudflare gives HTTPS to both hostnames. HTTP requests redirect to HTTPS.
+- Each SPA keeps its own hostname, so each session cookie stays host-only (TDD §6.3).
+- The domain is not a secret. It can go into the repository after registration.
+- When the domain expires, both hostnames stop working. The AWS resources continue to run and cost money until the developer stops them.
+
 ### Open items
 
 | ID | Item | Blocks |
 |---|---|---|
-| U1 | Whether a Pages Function can use the Workers VPC Service binding (Decision 3) | F-10.6 |
+| U1 | Closed on 25 November 2026. The SPAs no longer use Cloudflare Pages (Decision 3). | Nothing. |
 | U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. F-10.3: the developer keeps it in an ignored `terraform.tfvars` file (Decision 8a). | F-10.3 budget alert, F-10.9 |
 | U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). F-10.3: Claude (developer decision, 25 November 2026). | F-10.3 to F-10.5 |
+| U5 | The domain name. The developer chooses and registers it in F-10.6 (Decision 12). | F-10.6 |
 | U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
 ## 3. Interfaces and Data
@@ -232,9 +250,11 @@ Developer decisions, 25 November 2026 (F-10.3):
 |---|---|
 | `postgres` | None |
 | `backend` | None |
+| `passenger` | None |
+| `staff` | None |
 | `cloudflared` | None |
 
-The cloud Compose file does not include `menu-storage`, `clamav`, the test services, or `staff-docs`.
+F-10.6 adds the `passenger` and `staff` services. The cloud Compose file does not include `menu-storage`, `clamav`, the test services, or `staff-docs`.
 
 ## 4. Failure and Consistency Rules
 
@@ -249,7 +269,7 @@ The cloud Compose file does not include `menu-storage`, `clamav`, the test servi
 2. The security group has no inbound rules. A connection to ports 22 and 8080 on the public address fails.
 3. The deploy role cannot be assumed from a branch or a pull request. It can be assumed only from the `production` environment.
 4. The deployed backend image is `linux/arm64` and its tag is the deployed commit SHA.
-5. Through each SPA hostname, these work:
+5. Through each SPA hostname, over HTTPS, these work:
    - Staff and passenger sign-in.
    - The session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, and host-only.
    - A state-changing request without `X-CSRF-TOKEN` gets `403`.
@@ -261,4 +281,5 @@ The cloud Compose file does not include `menu-storage`, `clamav`, the test servi
 11. The reset workflow restores the fictional data. No Staff ID, password, or PIN appears in an Actions log.
 12. One backup restores into an isolated database.
 13. The Gitleaks and dependency scans pass for every F-10 pull request.
-14. The schedules start the server at 08:30 and stop it at 20:00 `Asia/Kuala_Lumpur` on weekdays. After a scheduled start, sign-in works without a deploy. A stopped server sends no alarm.
+14. An HTTP request to each hostname redirects to HTTPS. The backend and PostgreSQL have no public hostname.
+15. The schedules start the server at 08:30 and stop it at 20:00 `Asia/Kuala_Lumpur` on weekdays. After a scheduled start, sign-in works without a deploy. A stopped server sends no alarm.

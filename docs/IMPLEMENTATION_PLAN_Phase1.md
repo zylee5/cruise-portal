@@ -402,12 +402,12 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | F-10.3 | Terraform main stack: network, server, weekday server schedule, ECR, menu-file bucket, backup bucket, budget | [x] Approved on 25 November 2026. Apply deferred to before F-10.7. See [review record](reviews/F-10.3.md). |
 | F-10.4 | Backend cloud profile, cloud-only scan setting, S3 access through the server role, server Compose file, ARM64 image | [x] Approved on 25 November 2026. See [review record](reviews/F-10.4.md). |
 | F-10.5 | Cloud secrets in Parameter Store | [x] Approved on 25 November 2026. See [review record](reviews/F-10.5.md). |
-| F-10.6 | Cloudflare tunnel, proxy mechanism check, Pages projects, API proxy | [ ] |
+| F-10.6 | Hosting moves from Cloudflare Pages to the server behind a custom domain. Domain, Cloudflare tunnel with two public hostnames, frontend containers on the server, nginx API proxy | [ ] In progress. Contract revised. |
 | F-10.7 | Manual deploy workflow and manual server start and stop | [ ] |
 | F-10.8 | Demo-data load and reset workflow, smoke test | [ ] |
 | F-10.9 | Backups, monitoring, budget alert, one restoration test | [ ] |
 
-- **Decision gate:** The F-10 contract is approved. U1 in the contract blocks F-10.6 only.
+- **Decision gate:** The F-10 contract is approved. U1 is closed (25 November 2026). U5, the domain name, blocks F-10.6 only.
 - **Scope limit:** Do not deploy M4 or M5 functions until they are accepted. C-01, C-03, the notification-failure alarm, and the monthly restoration schedule stay in M6.
 
 ## M4. ORDINARY ACTIVITY SERVICES
@@ -572,8 +572,8 @@ Supervised children's activities are outside Phase 1. Do not enable them without
 - [ ] **Task complete**
 - **Result:** The complete Phase 1 MVP is available through the approved cloud design. The deployed application uses fictional data only.
 - **Dependencies:** C-01 and accepted in-scope functional tasks from M1 to M5. The F-07 inactivity timer remains required. The [early cloud deployment](#early-cloud-deployment-of-m1m3) builds the cloud setup first. F-10 then checks that the complete MVP deploys with it. Deferred session viewing and individual revocation are excluded.
-- **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each Cloudflare Pages frontend uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
-- **Decision gate:** Confirm the Cloudflare same-origin proxy and header-forwarding mechanism before deployment.
+- **Acceptance checks:** Terraform provisions the approved AWS resources. GitHub Actions builds and deploys an ARM64 image through ECR with AWS OIDC. Each frontend hostname uses a working same-origin `/api/v1` proxy. HTTPS, cookie behavior, CSRF checks, migrations, and health checks work after deployment. The cloud deployment uses the tested container builds and environment-specific configuration. EC2 has no public SSH port.
+- **Decision gate:** The same-origin proxy and header-forwarding mechanism is approved in the F-10 contract (Decisions 3 and 4, revised on 25 November 2026).
 - **References:** TDD 1.2, 6.3, 8.1, 10.
 
 ### C-02 — Verify cloud operations and recovery
@@ -610,7 +610,7 @@ Do not create another decision log. Record an approved product decision in the P
 | Dining and activity interval constraints | R-01 and A-01 | Feature contract |
 | Effect of a time change or cancellation of a booked dining session on its reservations | N-05.1 | PRD |
 | Repeat and copy of dining sessions: product rule, then batch API, skip rules, and retry behavior. Approved on 10 November 2026 (PRD 9.1, R-01.1 contract). | R-01.1 | PRD, then feature contract |
-| Same-origin Cloudflare proxy and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) (24 November 2026). U1 remains open. | F-10.6 | TDD or deployment contract |
+| Same-origin proxy and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) (24 November 2026). Revised on 25 November 2026: nginx on the server behind a custom domain. U1 is closed. | F-10.6 | TDD or deployment contract |
 | Dashboard query definitions | C-01 | Feature contract |
 
 **Scope note:** A feature contract is not a second execution plan. Make one when the task needs an approved technical contract. Do not specify all feature contracts before development starts.

@@ -362,9 +362,9 @@ Use one frontend scanner abstraction for simulated Phase 1 scans and future hard
 
 | Component | Selected implementation |
 |---|---|
-| Passenger SPA | Cloudflare Pages |
-| Staff SPA | Separate Cloudflare Pages deployment |
-| Same-origin API | Each SPA proxies `/api/v1/...` to the backend |
+| Passenger SPA | nginx container on the backend host, at its own hostname on the project domain through a Cloudflare Tunnel (developer decision, 25 November 2026; previously Cloudflare Pages) |
+| Staff SPA | Separate nginx container on the backend host, at its own hostname on the project domain |
+| Same-origin API | Each SPA's nginx proxies `/api/v1/...` to the backend |
 | Backend host | AWS EC2 `t4g.small`, **2 vCPU / 2 GiB**, ARM64 |
 | Region/network | `ap-southeast-1` (developer decision, 24 November 2026; previously `us-east-1`), initially public IPv4 |
 | Application/database | Docker Compose: Spring Boot and self-managed PostgreSQL 18 |
@@ -452,7 +452,7 @@ The following decisions are not authorized defaults. Record their approved outco
 | Feature contract | Final SQL schema/migrations, constraints and indexes | Affected feature implementation |
 | Feature contract | Exact REST routes/DTOs/errors, permission matrix and retry/idempotency contracts | Affected protected or write API |
 | Feature contract | Dining/Activity interval constraints, Activity attendance history storage, dashboard query shape | Affected feature implementation |
-| Infrastructure | Actual same-origin Cloudflare proxy mechanism and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) Decisions 2–4 (24 November 2026). U1 remains open. | Phase 1 cloud deployment |
+| Infrastructure | Actual same-origin proxy mechanism and cookie/header forwarding. Approved in the [F-10 contract](contracts/F-10-cloud-deployment.md) Decisions 2–4 (24 November 2026). Revised on 25 November 2026: nginx on the server behind tunnel hostnames on a custom domain (Decision 12). U1 is closed. | Phase 1 cloud deployment |
 | Phase 2 architecture | Cross-module coordination for early disembarkation; ownership of check-in, gangway, card, OCR and reconciliation | Affected Phase 2 workflow |
 | Phase 2 architecture | Scanner device/protocol/credential format, local DNS/HTTPS and browser support | Ship-local hardware integration |
 | Phase 2 architecture | Cloud–ship transfer authentication, retries, replay protection, conflict resolution and audits | Cloud–ship synchronization |
