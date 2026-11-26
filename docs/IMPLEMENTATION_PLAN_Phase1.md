@@ -389,6 +389,17 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The F-05 sign-in, CSRF, and failure-message behavior does not change. The server continues to check all values. Tests change only for the heading text and the new empty-field check.
 - **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-09 contract](contracts/F-09-passenger-login.md).
 
+### UI-04 — Remove the personal status lines from the dining rows
+
+- [ ] **Task complete**
+- **Result:** Each passenger dining row shows only facts about the sitting: admission type, booking deadline, menu link, seats left, and the action button.
+- **Scope:** Developer-approved scope, 26 November 2026, from the dining row critique:
+  - Remove the row line that says who has seats or who manages the reservation.
+  - Remove the row line about the passenger's own meal-limit or overlap conflict.
+  - Keep "My reservation" on booked rows, the reason on the passenger's unavailable row in the reserve sheet, and the manager on the reservation page.
+- **Acceptance checks:** The API does not change. The R-03 and R-04 reservation rules and sheet behavior do not change. Tests change only for the removed row lines.
+- **References:** DESIGN.md; [R-03 contract](contracts/R-03-individual-dining-reservation.md) Amendment UI-04; [R-04 contract](contracts/R-04-group-dining-reservation.md).
+
 ## EARLY CLOUD DEPLOYMENT OF M1–M3
 
 Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to the cloud before M4. This brings F-10 and part of C-02 forward. It uses fictional data only. The [F-10 contract](contracts/F-10-cloud-deployment.md) gives the decisions, open items, and acceptance checks. The developer approves each task separately and works through them one step at a time.
