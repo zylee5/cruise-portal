@@ -7,7 +7,11 @@ locals {
   state_bucket_name  = "cruise-portal-tfstate-ba4468"
   github_repository  = "zylee5/cruise-portal"
   github_environment = "production"
-  github_oidc_host   = "token.actions.githubusercontent.com"
+  # The repository uses GitHub immutable subject claims: "<owner>@<owner ID>/<repository>@<repository ID>".
+  # A renamed, deleted, or re-created repository with the same name cannot match these IDs.
+  # Read them with: gh api repos/zylee5/cruise-portal/actions/oidc/customization/sub
+  github_subject_repository = "zylee5@76907194/cruise-portal@1436882683"
+  github_oidc_host          = "token.actions.githubusercontent.com"
 }
 
 # ---------------------------------------------------------------------------
@@ -147,7 +151,7 @@ data "aws_iam_policy_document" "deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "${local.github_oidc_host}:sub"
-      values   = ["repo:${local.github_repository}:environment:${local.github_environment}"]
+      values   = ["repo:${local.github_subject_repository}:environment:${local.github_environment}"]
     }
   }
 }

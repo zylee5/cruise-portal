@@ -404,8 +404,9 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | F-10.5 | Cloud secrets in Parameter Store | [x] Approved on 25 November 2026. See [review record](reviews/F-10.5.md). |
 | F-10.6 | Hosting moves from Cloudflare Pages to the server behind a custom domain. Domain, Cloudflare tunnel with two public hostnames, frontend containers on the server, nginx API proxy | [x] Approved on 25 November 2026. See [review record](reviews/F-10.6.md). |
 | F-10.7 | Manual deploy workflow and manual server start and stop | [x] Approved on 26 November 2026. See [review record](reviews/F-10.7.md). |
-| F-10.8 | Demo-data load and reset workflow, smoke test | [ ] |
+| F-10.8 | Public demo: one demo seeder, published accounts with a guard, scheduled and manual reset, README demo guide, smoke test | [ ] In progress. Contract revised. |
 | F-10.9 | Backups, monitoring, budget alert, one restoration test | [ ] |
+| F-10.10 | Public repository after a full-history secret and personal-data scan | [ ] |
 
 - **Decision gate:** The F-10 contract is approved. U1 is closed (25 November 2026). U5, the domain name, blocks F-10.6 only.
 - **Scope limit:** Do not deploy M4 or M5 functions until they are accepted. C-01, C-03, the notification-failure alarm, and the monthly restoration schedule stay in M6.

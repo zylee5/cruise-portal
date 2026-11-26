@@ -3,7 +3,7 @@
 **Status:** Approved
 **Date:** 2026-11-24
 **Sources:** [TDD v0.17 §§1.2, 6.3, 7.2, 8.1–8.3, 10](../TDD_v0.17.md), [Phase 1 plan F-03, F-10, C-02, and section 4](../IMPLEMENTATION_PLAN_Phase1.md), [D-01-D-02 contract Decision 9](D-01-D-02-dining-menus.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-09 contract](F-09-passenger-login.md), [README](../../README.md).
-**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026. The developer selected the custom-domain route in chat on 25 November 2026 and asked to commit this revision as the first part of F-10.6 (Decisions 1, 2, 3, and 12).
+**Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026. The developer selected the custom-domain route in chat on 25 November 2026 and asked to commit this revision as the first part of F-10.6 (Decisions 1, 2, 3, and 12). On 26 November 2026, the developer approved in chat the public demo design for F-10.8 (Decisions 5, 10, and 13, and F-10.10) and the corrected trust subject of Decision 8.
 
 ## 1. Scope
 
@@ -22,8 +22,9 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 | F-10.5 | Cloud secrets in AWS Systems Manager Parameter Store. |
 | F-10.6 | The hosting moves from Cloudflare Pages to the server behind a custom domain (Decisions 1, 2, 3, and 12). Cloudflare and the frontends: the domain, the tunnel with two public hostnames, the frontend containers on the server, and the nginx API proxy. |
 | F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
-| F-10.8 | Demo-data load and reset workflow, and a smoke test of the deployed site. |
+| F-10.8 | One demo seeder for local and cloud, the published demo accounts and their guard, the scheduled and manual reset, the README demo guide, and a smoke test of the deployed site (Decisions 5, 10, and 13). |
 | F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
+| F-10.10 | The repository becomes public after a full-history secret and personal-data scan. The developer changes the setting. |
 
 Excluded:
 
@@ -104,7 +105,10 @@ The local nginx configuration does the same job, except rule 6: locally, no Clou
 
 - Both SPAs are public. Cloudflare Access does not protect them.
 - The cloud staff nginx configuration has no `/docs` route. A request to `/docs` gets the SPA or `404`. It never gets the API reference (Swagger UI).
-- The demo uses new strong staff passwords that the developer supplies at load time (Decision 10). Do not reuse local demo passwords.
+- Developer decision, 26 November 2026: anyone who reads the public GitHub README can use the demo. The README publishes the demo credentials of Decision 10. These credentials are fictional and give access to fictional data only. They are not secrets.
+- The published accounts have the guard of Decision 13.
+- The README states that the demo is shared, that visitors can see the changes of other visitors, the server running hours (Decision 1a), and the reset times (Decision 10).
+- When the server is stopped, Cloudflare shows a page that gives the running hours, if the Cloudflare Free plan permits a custom page for this error. If it does not, the README is the only notice.
 
 ### Decision 6 — Malware scan in the cloud
 
@@ -141,7 +145,7 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
 - **Bootstrap stack (F-10.2).** The developer applies it once with administrator credentials. It creates:
   - An S3 state bucket with versioning, encryption, blocked public access, and S3 native state locking.
   - The GitHub OIDC identity provider.
-  - The deploy role. Its trust policy permits only `repo:zylee5/cruise-portal:environment:production`.
+  - The deploy role. Its trust policy permits only the `production` environment of this repository. The repository uses GitHub immutable subject claims, so the subject is `repo:zylee5@76907194/cruise-portal@1436882683:environment:production` (corrected on 26 November 2026, F-10.8).
 - **Main stack (F-10.3).** It uses the bootstrap state bucket and creates:
   - A VPC with one public subnet and an internet gateway.
   - The security group with no inbound rules.
@@ -187,11 +191,29 @@ Developer decisions, 25 November 2026 (F-10.3):
 
 ### Decision 10 — Demo data
 
-- A second manual workflow, `Reset demo data`, runs in the `production` environment. It needs the input `RESET`.
-- It stops the backend and recreates the empty database. Then it starts the backend, which runs the migrations, and it runs the staff, passenger, and M3 fixture loaders.
-- The staff passwords come from `production` environment secrets that the developer sets. The loaders must accept them without an interactive prompt in this workflow.
-- The loader output contains Staff IDs and passenger PINs. It must not go to the Actions log. The server writes it to a file with mode `0400`. The developer reads the file through a Systems Manager session.
-- The first load in F-10.8 uses the same workflow.
+Developer decision, 26 November 2026. This decision replaces the earlier fixture-loader workflow.
+
+- **One demo seeder.** A single `DemoSeeder` builds one coherent fictional dataset. Local development and the cloud use the same seeder. It replaces these local loaders, which F-10.8 removes: the staff, passenger PIN, foundation, dining, menu, and M3 loaders, their SQL fixtures, and their scripts.
+- **The seeder is not in the backend runtime image** (plan F-04: test-only data is not published to production). It is in a separate `fixtures` image, built by the Deploy workflow for `linux/arm64` with the same tag as the deployed images, in a fourth ECR repository.
+- **Content:**
+  - One ship and one voyage that is always active: from the day before the reset to three days after it, in ship-local dates.
+  - Two published account sets (developer decision, 26 November 2026: a second set avoids a wait when a login limit restricts an account). Staff IDs, passwords, booking references, and PINs are fixed and documented in the README. Each set has:
+    - An administrator: `audit.read`, `staff.accounts.manage`, `staff.roles.manage`, `staff.assignments.manage`, and `dining.restaurants.manage`.
+    - A restaurant manager: `dining.sessions.manage`, `dining.menus.manage`, and `dining.reservations.access` at one restaurant.
+    - An entry host: `dining.attendance.scan` and `dining.reservations.access` at one restaurant.
+    - Its own booking group with two adults and one minor who cannot reserve alone.
+  - Practice staff accounts that are not published and have no guard. Visitors can edit, disable, and reassign them.
+  - One published ineligible passenger who cannot sign in, to show the sign-in rule of F-09 (developer decision, 26 November 2026).
+  - Other booking groups.
+- **Names (developer decision, 26 November 2026):** people have Malaysian names in a natural mix of Chinese, Malay, and Indian names, with some Western names. Names of people, the ship, restaurants, and venues do not contain words such as "Demo", "Test", or "Fictional". All data stays fictional. The README states this. Do not use the names of known real persons.
+- The staff portal has no audit screen. The administrator keeps `audit.read`, and no published account has `audit.read` only.
+  - Dining sessions across the whole day (breakfast, lunch, dinner, and a late session), so that entry check-in is possible at any time while the server runs.
+  - Reservations in every state, menus, and background data, so that every screen has content.
+- **Behavior:** the seeder deletes all application data and builds the dataset in one transaction. A failed run changes nothing.
+- **Reset schedule:** a systemd timer on the server runs the seeder at 08:35, 12:35, and 16:35 `Asia/Kuala_Lumpur` on running days. The README publishes these times. A reset ends all sessions.
+- **Manual reset:** the workflow `Reset demo data` runs only from `main`, in the `production` environment, with the input `RESET`. It runs the same server script through Systems Manager.
+- **Logs:** published credentials can appear in the README only. The seeder output contains no password or PIN.
+- The developer reviews the published credential values in F-10.8 before they go into the README.
 
 ### Decision 11 — Backups and monitoring now (C-02 subset)
 
@@ -218,6 +240,21 @@ Developer decision, 25 November 2026:
 - The domain is not a secret. It can go into the repository after registration.
 - When the domain expires, both hostnames stop working. The AWS resources continue to run and cost money until the developer stops them.
 
+### Decision 13 — Guard for the published demo accounts
+
+Developer decision, 26 November 2026. This rule applies only in the cloud demo, with the setting `DEMO_ACCOUNT_GUARD=on`.
+
+- The backend accepts `on` only when the `cloud` profile is active. With `on` in any other profile, the backend does not start. The default is `off`.
+- The seeder marks each published staff account as guarded.
+- For a guarded account, the backend refuses these actions with a clear error, and records the refusal in the audit log:
+  - A password change by the account holder.
+  - Disable, reactivation, or a temporary password issued by an administrator.
+  - A change to the identity details, roles, permissions, or venue assignments of the account (U6, closed).
+  - A menu file upload by the account.
+- All other actions stay available. Visitors can still edit shared data. The scheduled reset repairs it.
+- Tests prove that the guard never applies with `off`, and that `on` fails outside the `cloud` profile.
+- Login limits do not change (F-05 and F-09). The second account set lets a visitor continue when an account is restricted.
+
 ### Open items
 
 | ID | Item | Blocks |
@@ -225,6 +262,7 @@ Developer decision, 25 November 2026:
 | U1 | Closed on 25 November 2026. The SPAs no longer use Cloudflare Pages (Decision 3). | Nothing. |
 | U2 | Budget and alarm email address. The developer supplies it. Keep it out of the repository. F-10.3: the developer keeps it in an ignored `terraform.tfvars` file (Decision 8a). | F-10.3 budget alert, F-10.9 |
 | U3 | Which agent writes the Terraform and the backend changes. The developer decides at each step. F-10.2: Claude (developer decision, 24 November 2026). F-10.3: Claude (developer decision, 25 November 2026). | F-10.3 to F-10.5 |
+| U6 | Closed on 26 November 2026. The guard also refuses identity, role, permission, and venue-assignment changes to the published accounts. Practice accounts stay editable (Decision 10). | Nothing. |
 | U5 | Closed on 25 November 2026. The developer registered `moonvoyager.dev` (Decision 12). | Nothing. |
 | U4 | Closed on 24 November 2026. New-account credits are expected to cover the demo cost until about May 2027. See the [F-10.1 report](../reviews/F-10.1.md). | Nothing. |
 
@@ -278,8 +316,9 @@ F-10.6 adds the `passenger` and `staff` services. The cloud Compose file does no
 8. `/docs` on the staff hostname does not show the API reference.
 9. A staff member publishes a menu PDF in the cloud. The file record shows that the malware scan was skipped. A file with too many pages still fails with `TOO_MANY_PAGES`.
 10. A second deploy of the same commit runs no new migration and passes the health check.
-11. The reset workflow restores the fictional data. No Staff ID, password, or PIN appears in an Actions log.
+11. The reset workflow and the scheduled reset restore the fictional data. No password or PIN appears in an Actions log or in the server output.
 12. One backup restores into an isolated database.
 13. The Gitleaks and dependency scans pass for every F-10 pull request.
 14. An HTTP request to each hostname redirects to HTTPS. The backend and PostgreSQL have no public hostname.
-15. The schedules start the server at 08:30 and stop it at 20:00 `Asia/Kuala_Lumpur` on weekdays. After a scheduled start, sign-in works without a deploy. A stopped server sends no alarm.
+15. Each published account can sign in through its hostname. A guarded action fails with the guard error, and the same action succeeds locally without the guard.
+16. The schedules start the server at 08:30 and stop it at 20:00 `Asia/Kuala_Lumpur` on weekdays. After a scheduled start, sign-in works without a deploy. A stopped server sends no alarm.
