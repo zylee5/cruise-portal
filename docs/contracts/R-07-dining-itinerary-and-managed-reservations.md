@@ -24,7 +24,8 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 - The itinerary holds each active reservation in which the viewer is an active attendee. It holds nothing else.
 - It holds all dates of the voyage. Items are grouped by ship-local date.
 - Order: today first, then later dates, then a "Past" section with the most recent date first. Within a date, items run by start time. An item that ended today moves to Past. Past items show "Ended".
-- Each item: restaurant, meal period, local times, the active attendees ("You, Faye and Gus"), and the manager ("Ada manages", "You manage") when the manager is another person or the viewer manages a group.
+- Each item: the restaurant as the title, the meal period below it, the local times, and the status pill.
+- Amendment UI-04 (developer decision, approved in chat on 26 November 2026): the item shows no attendees and no manager. The reservation page shows them. The earlier item line was "<restaurant> · You, Faye and Gus · Ada manages" (or "You manage"). The Managed tab does not change.
 - A cancelled reservation or a removed place leaves the itinerary at once.
 
 - R-07.2 (developer request, 11 November 2026): when no item is upcoming, the "Past" heading starts the list without its top divider. The divider only separates Past from upcoming items.
@@ -103,9 +104,9 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 ## 5. Acceptance Checks
 
 1. Ada's itinerary holds the reservations that Ada attends. A lunch that Ada manages without attending is absent.
-2. A reservation that Faye manages and Ada attends is in Ada's itinerary with "Faye manages".
+2. A reservation that Faye manages and Ada attends is in Ada's itinerary. Its reservation page shows Faye as the manager (Amendment UI-04).
 3. Ada's Managed list holds the reservations that Ada manages, attending or not. A reservation that Ada attends but Faye manages is absent.
-4. Gus has no Managed tab. Gus's itinerary shows his seats with "Ada manages".
+4. Gus has no Managed tab. Gus's itinerary shows his seats (Amendment UI-04: without the manager).
 5. After cancellation or removal, the item leaves the itinerary.
 6. A passenger in another booking group cannot see Ada's reservations through any route.
 7. Staff without `dining.reservations.access` at the restaurant get `403`. With it, they see the session reservations read-only.

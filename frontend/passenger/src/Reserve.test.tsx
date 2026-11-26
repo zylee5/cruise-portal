@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
-import { DiningPage, conflictLine, mineLine } from './Dining';
+import { DiningPage, conflictLine } from './Dining';
 import { ReservationPage } from './Reservation';
 import { ReservedResult, problemFrom } from './Reserve';
 import { PassengerApiError } from './passengerApi';
@@ -68,7 +68,7 @@ describe('R-03 reserve one seat', () => {
     expect(posts(fetch)).toEqual([{ mutationId: expect.any(String), sessionId: 's-lunch', attendeeIds: ['p-ada'] }]);
     fireEvent.click(within(result).getByRole('button', { name: 'Done' }));
     expect(await screen.findByRole('link', { name: 'My reservation' })).toHaveAttribute('href', '#/reservations/res-1');
-    expect(screen.getByText('You have a seat.')).toBeInTheDocument();
+    expect(screen.queryByText('You have a seat.')).not.toBeInTheDocument();
   });
 
   it('reuses the mutation ID after a lost response and uses a new one after a server answer', async () => {
@@ -116,12 +116,12 @@ describe('R-03 reserve one seat', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You have a lunch reservation at 12:30, Fictional Harbor Grill.');
   });
 
-  it('marks the own conflict in the list and in the sheet', async () => {
+  it('shows the own conflict only in the sheet, not in the list (R-03 Amendment UI-04)', async () => {
     const conflict = { reason: 'MEAL_LIMIT', restaurantName: 'Fictional Harbor Grill', mealPeriod: 'LUNCH', localStart: '12:30', sessionDate: '2026-11-10' };
     server({ 'GET /dining/sessions': [{ status: 200, body: windowOf([{ ...lunch, ownConflict: conflict }]) }] });
     showDining();
-    expect(await screen.findByText('You already have a lunch reservation today, at 12:30.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Reserve lunch/u }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Reserve lunch/u }));
+    expect(screen.queryByText(/You already have/u)).not.toBeInTheDocument();
     const own = await screen.findByRole('checkbox', { name: /Ada Fictional/u });
     expect(own).toBeDisabled();
     expect(own).toHaveAccessibleDescription(/You have a lunch reservation/u);
@@ -139,13 +139,12 @@ describe('R-03 reserve one seat', () => {
     expect(await screen.findByText('An adult in your booking group can reserve for you.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reserve/u })).not.toBeInTheDocument();
     expect(screen.getByText('Booking open')).toBeInTheDocument();
-    expect(screen.getByText('You have a seat. Ada manages it.')).toBeInTheDocument();
+    // The row shows "My reservation" and no line about seats or the manager (R-03 Amendment UI-04).
+    expect(screen.getByRole('link', { name: 'My reservation' })).toHaveAttribute('href', '#/reservations/res-2');
+    expect(screen.queryByText(/manages it|have seats|You have a seat/u)).not.toBeInTheDocument();
   });
 
-  it('writes the who-has-seats and conflict lines', () => {
-    const mine = { reservationId: 'r', manager: true, attending: true, attendeeNames: ['Faye', 'Gus'], managerGivenName: 'Ada' };
-    expect(mineLine(mine)).toBe('You, Faye and Gus have seats.');
-    expect(mineLine({ ...mine, attending: false })).toBe('You manage seats for Faye and Gus.');
+  it('writes the conflict reason for the reserve sheet', () => {
     const conflict = { reason: 'OVERLAP', restaurantName: 'Fictional Harbor Grill', mealPeriod: 'DINNER', localStart: '18:30', sessionDate: '2026-11-11' };
     expect(conflictLine({ ...lunch, sessionDate: '2026-11-11', ownConflict: conflict }, '2026-11-10')).toBe('You already have a reservation at 18:30, Fictional Harbor Grill.');
   });

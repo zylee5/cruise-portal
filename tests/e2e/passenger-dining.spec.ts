@@ -97,7 +97,8 @@ test('R-03: an adult reserves one seat and opens the reservation', async ({ page
   await expect(result).toContainText('Ada Fictional (you)');
   await result.getByRole('button', { name: 'Done' }).click();
 
-  await expect(row.getByText('You have a seat.')).toBeVisible();
+  await expect(row.getByRole('link', { name: 'My reservation' })).toBeVisible();
+  await expect(row.getByText('You have a seat.')).toHaveCount(0);
   await expect(row.locator('.left')).toHaveText(`${before - 1} seats left`);
   await row.getByRole('link', { name: 'My reservation' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Reservation' })).toBeFocused();
@@ -132,7 +133,9 @@ test('R-04: an adult reserves for herself and a minor in the same booking group'
   const result = page.getByRole('dialog', { name: '2 seats reserved' });
   await expect(result).toContainText('Ada Fictional (you), Gus Fictional');
   await result.getByRole('button', { name: 'Done' }).click();
-  await expect(row.getByText('You and Gus have seats.')).toBeVisible();
+  // The row shows "My reservation" and no line about seats (R-03 Amendment UI-04).
+  await expect(row.getByRole('link', { name: 'My reservation' })).toBeVisible();
+  await expect(row.getByText(/have seats/u)).toHaveCount(0);
 });
 
 test('R-05: a manager transfers management to an adult attendee', async ({ page }) => {
@@ -203,7 +206,9 @@ test('R-07: My plans shows own seats in the itinerary and managed reservations s
   await expect(page.getByRole('heading', { name: shipDay(1), exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: shipDay(2), exact: true })).toBeVisible();
   await expect(items).toHaveCount(2);
-  await expect(items.filter({ hasText: 'You and Gus' })).toHaveCount(1);
+  // R-07 Amendment UI-04: each card shows the restaurant as its title and no attendees or manager.
+  await expect(items.first().locator('.title')).toHaveText('Fictional Coral Dining');
+  await expect(items.filter({ hasText: /Gus|manage/u })).toHaveCount(0);
   await page.screenshot({ path: `test-results/passenger-itinerary-${test.info().project.name}.png`, fullPage: true });
 
   await page.getByRole('navigation', { name: 'My plans' }).getByRole('link', { name: /^Managed/u }).click();
@@ -223,6 +228,8 @@ test('R-07: a minor sees own seats with the manager and has no Managed tab', asy
   await page.getByLabel('PIN', { exact: true }).fill(pins.gus);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'My itinerary' })).toBeFocused();
-  await expect(page.locator('a.stub').filter({ hasText: 'Ada manages' }).first()).toBeVisible();
+  // R-07 Amendment UI-04: the card shows the place and time. The reservation page shows the manager.
+  await expect(page.locator('a.stub').first()).toBeVisible();
+  await expect(page.locator('a.stub').filter({ hasText: 'manages' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'My plans' }).getByRole('link', { name: /^Managed/u })).toHaveCount(0);
 });
