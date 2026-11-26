@@ -18,4 +18,7 @@ public interface StaffAccess {
     List<UUID> venuesWithPermission(VenueType type, String permission);
     StaffActor requireAdministrativePermission(String permission);
     StaffActor requireVenuePermission(VenueRef venue, String permission);
+
+    /** F-10 contract, Decision 13: true when the cloud demo guard refuses a menu file upload by the current actor. */
+    boolean refuseDemoGuardedUpload(String targetId, UUID requestId);
 }

@@ -44,25 +44,39 @@ fi
 "${compose[@]}" cp backend:/app/app.jar "$artifact/backend.jar"
 "${compose[@]}" run --rm --no-deps -v "$artifact:/artifact:ro" backend-test sh -eu -c '
   jar tf /artifact/backend.jar > /tmp/jar-entries
-  if grep -Eq "fixtures/|F04__fictional|FoundationTests" /tmp/jar-entries; then
+  if grep -Eq "fixtures/|F04__fictional|FoundationTests|cruiseportal/demo/|DemoSeeder" /tmp/jar-entries; then
     echo "ERROR: Runtime artifact contains test fixtures or tests" >&2
     exit 1
   fi
   grep -q BOOT-INF/classes/db/migration/V2__create_voyage_and_passenger_foundation.sql /tmp/jar-entries
 '
 
-# Invoke the actual loader against the isolated local Compose database.
-bash tests/local/load-fictional-data.sh
-[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 7 ]]
-if bash tests/local/load-fictional-data.sh >"$artifact/reload.log" 2>&1; then
-  echo 'ERROR: The loader accepted a nonempty dataset' >&2
+# Invoke the demo seeder against the isolated local Compose database (F-10 contract, Decision 10).
+"${compose[@]}" build demo-seeder
+counts() {
+  query "SELECT (SELECT count(*) FROM staff_account) || '/' || (SELECT count(*) FROM passenger_passenger) || '/' ||
+    (SELECT count(*) FROM dining_session) || '/' || (SELECT count(*) FROM dining_reservation)"
+}
+DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh >"$artifact/seed.log"
+grep -q '^Seeded ' "$artifact/seed.log"
+first=$(counts)
+[[ "$(query "SELECT string_agg(staff_id, ',' ORDER BY staff_id) FROM staff_account WHERE staff_id <= 'STAFF-000006'")" \
+  == STAFF-000001,STAFF-000002,STAFF-000003,STAFF-000004,STAFF-000005,STAFF-000006 ]]
+# A second run replaces the data with the same counts and the same published Staff IDs.
+DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh >"$artifact/reseed.log"
+[[ "$(counts)" == "$first" ]]
+[[ "$(query "SELECT count(*) FROM staff_account WHERE staff_id = 'STAFF-000001'")" == 1 ]]
+if grep -Eq 'RoyalMariner-|[0-9]{6}' "$artifact/seed.log" "$artifact/reseed.log"; then
+  echo 'ERROR: The seeder output contains a password or a PIN' >&2
   exit 1
 fi
-grep -q 'empty foundation dataset' "$artifact/reload.log"
-[[ "$(query 'SELECT count(*) FROM passenger_passenger')" == 7 ]]
-if bash tests/local/load-fictional-data.sh external-database >"$artifact/argument.log" 2>&1; then
-  echo 'ERROR: The loader accepted an external database argument' >&2
+if bash tests/local/load-demo-data.sh </dev/null >"$artifact/unconfirmed.log" 2>&1; then
+  echo 'ERROR: The loader ran without confirmation' >&2
+  exit 1
+fi
+if DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh external-database >"$artifact/argument.log" 2>&1; then
+  echo 'ERROR: The loader accepted an argument' >&2
   exit 1
 fi
 grep -q 'accepts no arguments' "$artifact/argument.log"
-echo 'PASS: empty startup, runtime fixture exclusion, explicit local loading, reload refusal, and argument refusal'
+echo 'PASS: empty startup, runtime exclusion of fixtures and the seeder, demo seeding, repeat seeding, no secrets in output, and confirmation and argument refusal'

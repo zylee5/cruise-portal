@@ -137,31 +137,23 @@ services:
       - sh
       - -ec
       - 'mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=/tmp/staff-classpath >/dev/null; exec java -cp "target/test-classes:target/classes:$$(cat /tmp/staff-classpath)" com.cruiseportal.fixtures.StaffFixtureLoader'
-  passenger-loader:
+  # Builds the demo dataset: bash tests/local/load-demo-data.sh (F-10 contract, Decision 10).
+  demo-seeder:
     profiles: [tools]
     build:
       context: ./backend
-      target: passenger-loader
+      target: fixtures
     user: "${LOCAL_UID:?Set LOCAL_UID to id -u}:${LOCAL_GID:?Set LOCAL_GID to id -g}"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cruise_portal
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
+      STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
+      STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
       PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
     volumes:
-      - type: bind
-        source: ${STAFF_SECRETS_DIR:-./.local/secrets}/passenger-pin-lookup.key
-        target: /run/secrets/passenger-pin-lookup.key
-        read_only: true
-        bind:
-          create_host_path: false
-    stdin_open: true
-    tty: true
-    logging:
-      driver: "none"
-    depends_on:
-      backend:
-        condition: service_started
+      - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
   postgres-test:
     profiles: [test]
     image: postgres:18.6

@@ -193,7 +193,9 @@ Developer decisions, 25 November 2026 (F-10.3):
 
 Developer decision, 26 November 2026. This decision replaces the earlier fixture-loader workflow.
 
-- **One demo seeder.** A single `DemoSeeder` builds one coherent fictional dataset. Local development and the cloud use the same seeder. It replaces these local loaders, which F-10.8 removes: the staff, passenger PIN, foundation, dining, menu, and M3 loaders, their SQL fixtures, and their scripts.
+- **One demo seeder.** A single `DemoSeeder` builds one coherent fictional dataset. Local development and the cloud use the same seeder. Developer decision, 26 November 2026 (option A):
+  - F-10.8 removes the parts that exist only for the local demo: `load-staff-data.sh`, `load-fictional-data.sh`, `load-dining-data.sh`, `load-m3-data.sh`, `complete-staff-data.sh`, the M3 fixture loader and its test, the `passenger-loader` service and Dockerfile target, and the README sections that load demo data. One `load-demo-data.sh` runs the seeder locally.
+  - The SQL fixtures and the staff and passenger PIN fixture code that automated tests use stay as test fixtures. They are not demo data. A later task can move the tests to the seeder.
 - **The seeder is not in the backend runtime image** (plan F-04: test-only data is not published to production). It is in a separate `fixtures` image, built by the Deploy workflow for `linux/arm64` with the same tag as the deployed images, in a fourth ECR repository.
 - **Content:**
   - One ship and one voyage that is always active: from the day before the reset to three days after it, in ship-local dates.
@@ -205,11 +207,11 @@ Developer decision, 26 November 2026. This decision replaces the earlier fixture
   - Practice staff accounts that are not published and have no guard. Visitors can edit, disable, and reassign them.
   - One published ineligible passenger who cannot sign in, to show the sign-in rule of F-09 (developer decision, 26 November 2026).
   - Other booking groups.
-- **Names (developer decision, 26 November 2026):** people have Malaysian names in a natural mix of Chinese, Malay, and Indian names, with some Western names. Names of people, the ship, restaurants, and venues do not contain words such as "Demo", "Test", or "Fictional". All data stays fictional. The README states this. Do not use the names of known real persons.
+- **Names (developer decision, 26 November 2026):** the developer approved the names in chat. Names of people, the ship, restaurants, and venues are natural names. They do not contain words such as "Demo", "Test", or "Fictional". All data stays fictional. The README states this. Do not use the names of known real persons.
 - The staff portal has no audit screen. The administrator keeps `audit.read`, and no published account has `audit.read` only.
   - Dining sessions across the whole day (breakfast, lunch, dinner, and a late session), so that entry check-in is possible at any time while the server runs.
   - Reservations in every state, menus, and background data, so that every screen has content.
-- **Behavior:** the seeder deletes all application data and builds the dataset in one transaction. A failed run changes nothing.
+- **Behavior:** the seeder deletes all application data and builds the dataset in one transaction. A failed run changes nothing. The audit log and the history tables are append-only, and their triggers refuse deletion. Only the seeder sets `session_replication_role = replica` for its own transaction, so that it can empty these tables. The application never does this (developer decision, 26 November 2026). The seeder also restarts the Staff ID sequence, so the published Staff IDs stay the same after each reset.
 - **Reset schedule:** a systemd timer on the server runs the seeder at 08:35, 12:35, and 16:35 `Asia/Kuala_Lumpur` on running days. The README publishes these times. A reset ends all sessions.
 - **Manual reset:** the workflow `Reset demo data` runs only from `main`, in the `production` environment, with the input `RESET`. It runs the same server script through Systems Manager.
 - **Logs:** published credentials can appear in the README only. The seeder output contains no password or PIN.
@@ -250,7 +252,10 @@ Developer decision, 26 November 2026. This rule applies only in the cloud demo, 
   - A password change by the account holder.
   - Disable, reactivation, or a temporary password issued by an administrator.
   - A change to the identity details, roles, permissions, or venue assignments of the account (U6, closed).
+  - A change to, or the deletion of, a role that a published account holds. Role previews stay available. Practice accounts have their own roles.
   - A menu file upload by the account.
+- A password change by the account holder is possible only for a temporary password (F-05 and F-06). The published accounts have permanent passwords, so the guard does not need a separate rule for it.
+- The refusal uses the error code `DEMO_ACCOUNT_PROTECTED` (HTTP 403). The audit log records it with the action `DEMO_ACCOUNT_GUARD`. The upload refusal record is written in a separate transaction, so that it stays when the request rolls back.
 - All other actions stay available. Visitors can still edit shared data. The scheduled reset repairs it.
 - Tests prove that the guard never applies with `off`, and that `on` fails outside the `cloud` profile.
 - Login limits do not change (F-05 and F-09). The second account set lets a visitor continue when an account is restricted.

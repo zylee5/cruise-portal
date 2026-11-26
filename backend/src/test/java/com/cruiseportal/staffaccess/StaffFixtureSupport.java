@@ -17,6 +17,11 @@ public final class StaffFixtureSupport {
         completeNamed(connection, accountId, staffId, "Fictional " + label, grantAdmin);
     }
     public static void completeNamed(Connection connection, UUID accountId, String staffId, String name, boolean grantAdmin) {
+        completeIdentity(connection, accountId, staffId, name, "1990-01-01", "FICTIONAL-" + accountId, grantAdmin);
+    }
+    /** Adds the first encrypted identity with the given details, and optionally the administrator permissions. */
+    public static void completeIdentity(Connection connection, UUID accountId, String staffId, String name, String dateOfBirth,
+            String documentNumber, boolean grantAdmin) {
         var mapper = new ObjectMapper();
         var protection = new StaffIdentityProtection(mapper, System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
                 System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE"));
@@ -24,8 +29,8 @@ public final class StaffFixtureSupport {
         var accounts = new StaffAccountManagement(jdbc, null, protection, new Argon2PasswordEncoder(16, 32, 1, 65536, 3), mapper);
         var account = jdbc.queryForMap("SELECT * FROM staff_account WHERE id=? FOR UPDATE", accountId);
         if (account.get("current_identity_id") == null) {
-            var identity = mapper.valueToTree(Map.of("fullName", name, "dateOfBirth", "1990-01-01", "documentType", "PASSPORT",
-                    "issuingCountry", "MY", "documentNumber", "FICTIONAL-" + accountId, "expirationDate", "2030-12-31"));
+            var identity = mapper.valueToTree(Map.of("fullName", name, "dateOfBirth", dateOfBirth, "documentType", "PASSPORT",
+                    "issuingCountry", "MY", "documentNumber", documentNumber, "expirationDate", "2030-12-31"));
             accounts.appendIdentity(account, protection.identity(identity), new StaffActor(accountId, staffId), mapper.createObjectNode());
             jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
             audit(jdbc, "STAFF_LOCAL_IDENTITY_COMPLETE", staffId);
@@ -39,6 +44,11 @@ public final class StaffFixtureSupport {
                 }
             }
         }
+    }
+    /** Applies the staff password creation rules (PRD 15.7): length and the bundled blocklist. */
+    public static void checkPassword(String password) {
+        new StaffIdentityProtection(new ObjectMapper(), System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
+                System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE")).password(password);
     }
     /** Replaces the credential of an existing account with a generated temporary password. Returns the one-time password. */
     public static String resetPassword(Connection connection, String staffId) {
