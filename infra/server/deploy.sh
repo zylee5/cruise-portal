@@ -136,6 +136,7 @@ echo 'Health: the backend answers through the passenger nginx.'
 "${compose[@]}" ps --format '{{.Service}} {{.State}} {{.Image}}'
 
 # 5. The demo reset timer. Times are ship time. A stopped server misses a run, and the next run repairs the data.
+# systemd lists each time field separately: hours 08, 12, and 16, at minute 35, in Asia/Kuala_Lumpur.
 cat >/etc/systemd/system/cruise-portal-demo-reset.service <<UNIT
 [Unit]
 Description=Reset the Cruise Portal demo data
@@ -151,7 +152,7 @@ cat >/etc/systemd/system/cruise-portal-demo-reset.timer <<'UNIT'
 Description=Reset the Cruise Portal demo data at fixed times
 
 [Timer]
-OnCalendar=*-*-* 08:35,12:35,16:35 Asia/Kuala_Lumpur
+OnCalendar=*-*-* 08,12,16:35:00 Asia/Kuala_Lumpur
 Persistent=false
 
 [Install]
