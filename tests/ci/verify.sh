@@ -98,6 +98,8 @@ if [[ "$mode" == full ]]; then
   bash tests/local/make-menu-samples.sh >reports/build/menu-samples.log 2>&1
   run_service browser browser-test /tests/test-results
   "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
+  # F-10.7: the cloud server deploy script, as root on Amazon Linux 2023, with fake aws and docker commands.
+  bash tests/local/server-deploy.test.sh 2>&1 | tee reports/build/server-deploy-tests.log
 
   # Prove failure screenshots, traces, HTML, and JUnit survive container removal.
   result=0

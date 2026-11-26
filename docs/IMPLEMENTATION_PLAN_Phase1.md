@@ -403,7 +403,7 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | F-10.4 | Backend cloud profile, cloud-only scan setting, S3 access through the server role, server Compose file, ARM64 image | [x] Approved on 25 November 2026. See [review record](reviews/F-10.4.md). |
 | F-10.5 | Cloud secrets in Parameter Store | [x] Approved on 25 November 2026. See [review record](reviews/F-10.5.md). |
 | F-10.6 | Hosting moves from Cloudflare Pages to the server behind a custom domain. Domain, Cloudflare tunnel with two public hostnames, frontend containers on the server, nginx API proxy | [x] Approved on 25 November 2026. See [review record](reviews/F-10.6.md). |
-| F-10.7 | Manual deploy workflow and manual server start and stop | [ ] |
+| F-10.7 | Manual deploy workflow and manual server start and stop | [x] Approved on 26 November 2026. See [review record](reviews/F-10.7.md). |
 | F-10.8 | Demo-data load and reset workflow, smoke test | [ ] |
 | F-10.9 | Backups, monitoring, budget alert, one restoration test | [ ] |
 

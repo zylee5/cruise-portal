@@ -235,6 +235,7 @@ The scripts under `tests/ci/` define check implementation details.
 | `tests/local/` | Local loaders, disposable verification stack, and proxy tests |
 | `tests/ci/`, `.github/workflows/` | Docker-based checks and GitHub workflow |
 | `infra/bootstrap/`, `infra/main/` | Terraform for the AWS cloud deployment |
+| `infra/secrets/`, `infra/server/` | Cloud secret setup and the server deploy scripts |
 | [docs/](docs/) | Requirements, technical design, implementation plan, and feature contracts |
 | [docs/design/](docs/design/) | Feature-specific interface designs |
 | [docs/reviews/](docs/reviews/) | Task results, verification evidence, review notes, and approval status |

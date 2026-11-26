@@ -22,3 +22,8 @@ output "backup_bucket_name" {
   description = "Bucket for database backups (F-10.9)."
   value       = aws_s3_bucket.private["backups"].bucket
 }
+
+output "github_deploy_role_arn" {
+  description = "Set this value as the AWS_DEPLOY_ROLE_ARN variable of the production GitHub environment. Do not commit it."
+  value       = data.aws_iam_role.github_deploy.arn
+}

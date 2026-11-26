@@ -1,0 +1,70 @@
+name: Start or stop server
+
+# Manual only (F-10 contract, Decision 1a). The weekday schedule starts the server at 08:30 and stops it at 20:00
+# Asia/Kuala_Lumpur. Use this workflow at other times.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Start or stop the server.
+        required: true
+        type: choice
+        options: [start, stop]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: production-server
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  SERVER_NAME: cruise-portal-server
+
+jobs:
+  power:
+    name: ${{ inputs.action }} the server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    env:
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Permit main only
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run this workflow only from main. This run is on $GITHUB_REF."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Start or stop
+        run: |
+          instance_id=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=$SERVER_NAME" \
+            "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          if [[ "$ACTION" == start ]]; then
+            aws ec2 start-instances --instance-ids "$instance_id" >/dev/null
+            aws ec2 wait instance-running --instance-ids "$instance_id"
+          else
+            aws ec2 stop-instances --instance-ids "$instance_id" >/dev/null
+            aws ec2 wait instance-stopped --instance-ids "$instance_id"
+          fi
+          state=$(aws ec2 describe-instances --instance-ids "$instance_id" --query 'Reservations[].Instances[].State.Name' --output text)
+          echo "The server is $state." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Wait for the site
+        if: inputs.action == 'start'
+        run: |
+          # The containers start again with their restart policy. The tunnel connects again without a deploy.
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 10 -o /dev/null https://staff.moonvoyager.dev/api/v1/health; then
+              echo "The site answers. https://staff.moonvoyager.dev/api/v1/health passed." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::The site did not answer in 5 minutes. If the server has never had a deploy, this is expected."

@@ -1,0 +1,190 @@
+name: Deploy
+
+# Manual only (F-10 contract, Decision 9). A merge or a push never starts this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: To roll back, enter an earlier deployed commit SHA. Leave empty to build and deploy this commit.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+# One production change at a time. The start-or-stop workflow uses the same group.
+concurrency:
+  group: production-server
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  SERVER_NAME: cruise-portal-server
+
+jobs:
+  check:
+    name: Check the server and the image tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    outputs:
+      instance_id: ${{ steps.server.outputs.instance_id }}
+      registry: ${{ steps.server.outputs.registry }}
+      tag: ${{ steps.tag.outputs.tag }}
+      build: ${{ steps.tag.outputs.build }}
+    steps:
+      - name: Permit main only
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Deploy only from main. This run is on $GITHUB_REF."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Find the running server
+        id: server
+        run: |
+          instance_id=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=$SERVER_NAME" \
+            "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          state=$(aws ec2 describe-instances --instance-ids "$instance_id" --query 'Reservations[].Instances[].State.Name' --output text)
+          if [[ "$state" != running ]]; then
+            echo "::error::The server is $state. Start it with the 'Start or stop server' workflow, then run this deploy again."
+            exit 1
+          fi
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "instance_id=$instance_id" >>"$GITHUB_OUTPUT"
+          echo "registry=$account.dkr.ecr.$AWS_REGION.amazonaws.com" >>"$GITHUB_OUTPUT"
+      - name: Select the image tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [[ -z "$INPUT_TAG" ]]; then
+            echo "tag=$GITHUB_SHA" >>"$GITHUB_OUTPUT"
+            echo "build=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$INPUT_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::image_tag must be a full 40-character commit SHA."
+            exit 1
+          fi
+          for image in backend passenger staff; do
+            if ! aws ecr describe-images --repository-name "cruise-portal-$image" --image-ids "imageTag=$INPUT_TAG" >/dev/null 2>&1; then
+              echo "::error::ECR has no cruise-portal-$image image with tag $INPUT_TAG."
+              exit 1
+            fi
+          done
+          echo "tag=$INPUT_TAG" >>"$GITHUB_OUTPUT"
+          echo "build=false" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.image }} for linux/arm64
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    environment: production
+    strategy:
+      matrix:
+        image: [backend, passenger, staff]
+    env:
+      IMAGE: ${{ needs.check.outputs.registry }}/cruise-portal-${{ matrix.image }}:${{ needs.check.outputs.tag }}
+      REPOSITORY: cruise-portal-${{ matrix.image }}
+      TAG: ${{ needs.check.outputs.tag }}
+      APP: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Skip an image that already exists
+        id: existing
+        run: |
+          # Tags are immutable. A second deploy of the same commit reuses the pushed image.
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >>"$GITHUB_OUTPUT"
+            echo "$REPOSITORY:$TAG already exists. It is not built again." >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "exists=false" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.existing.outputs.exists == 'false'
+        run: |
+          if [[ "$APP" == backend ]]; then
+            docker build --platform linux/arm64 --target runtime -t "$IMAGE" backend
+          else
+            docker build --platform linux/arm64 --target cloud-runtime --build-arg "APP=$APP" -t "$IMAGE" frontend
+          fi
+          architecture=$(docker image inspect "$IMAGE" --format '{{.Architecture}}')
+          if [[ "$architecture" != arm64 ]]; then
+            echo "::error::$IMAGE is $architecture, not arm64."
+            exit 1
+          fi
+      - name: Push
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          REGISTRY: ${{ needs.check.outputs.registry }}
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          docker push "$IMAGE"
+          docker logout "$REGISTRY"
+
+  deploy:
+    name: Deploy to the server
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    env:
+      INSTANCE_ID: ${{ needs.check.outputs.instance_id }}
+      REGISTRY: ${{ needs.check.outputs.registry }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Run the deploy script on the server
+        id: run
+        run: bash infra/server/send-deploy.sh
+      - name: Check the public health endpoints
+        run: |
+          for host in staff.moonvoyager.dev passenger.moonvoyager.dev; do
+            for _ in $(seq 1 30); do
+              if curl -fsS --max-time 10 -o /dev/null "https://$host/api/v1/health"; then
+                echo "https://$host/api/v1/health passed."
+                continue 2
+              fi
+              sleep 10
+            done
+            echo "::error::https://$host/api/v1/health did not pass in 5 minutes."
+            exit 1
+          done
+      - name: Write the summary
+        if: always()
+        env:
+          PREVIOUS_TAG: ${{ steps.run.outputs.previous_tag }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "## Deploy $RESULT"
+            echo
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Deployed image tag | \`$TAG\` |"
+            echo "| Previous image tag | \`${PREVIOUS_TAG:-unknown}\` |"
+            echo
+            echo "To roll back, run this workflow from main with image_tag set to the previous tag."
+            echo "A rollback does not undo a database migration."
+          } >>"$GITHUB_STEP_SUMMARY"
