@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Deploy on the cloud server (F-10 contract, Decisions 7 and 9). The Deploy workflow runs this script as root
+# through Systems Manager Run Command. The workflow first writes this script and compose.cloud.yaml to APP_DIR.
+#
+# Required environment:
+#   DEPLOY_TAG  The image tag: the full commit SHA of the deployed commit.
+#   REGISTRY    The ECR registry host, for example <account>.dkr.ecr.ap-southeast-1.amazonaws.com.
+#
+# Order of work:
+#   1. Read all six parameters into a new private folder. Any failure stops the script before a container changes.
+#   2. Sign in to ECR, pull the three images with the new env file, and sign out. A failure stops the script.
+#   3. Move the new env file and secret files into place, and start the services.
+#   4. Wait until the backend health check passes through the passenger nginx.
+# The script never prints a parameter value.
+set -euo pipefail
+umask 077
+
+readonly REGION='ap-southeast-1'
+readonly PREFIX='/cruise-portal/prod'
+readonly APP_DIR="${APP_DIR:-/opt/cruise-portal}"
+readonly MENU_STORAGE_BUCKET='cruise-portal-menus-ba4468'
+readonly STAFF_IDENTITY_ZONE='Asia/Kuala_Lumpur'
+readonly BACKEND_UID=10001     # USER of backend/Dockerfile
+readonly CLOUDFLARED_UID=65532 # USER of the pinned cloudflared image
+readonly HEALTH_WAIT_SECONDS="${HEALTH_WAIT_SECONDS:-240}"
+
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+[[ "${DEPLOY_TAG:-}" =~ ^[0-9a-f]{40}$ ]] || fail 'DEPLOY_TAG must be a full commit SHA.'
+[[ "${REGISTRY:-}" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com$ ]] || fail 'REGISTRY must be the ECR registry host.'
+[[ -f "$APP_DIR/compose.cloud.yaml" ]] || fail "$APP_DIR/compose.cloud.yaml is missing."
+
+env_file="$APP_DIR/cloud.env"
+compose_with() { # env file, then compose arguments
+  local file=$1
+  shift
+  docker compose --env-file "$file" -f "$APP_DIR/compose.cloud.yaml" "$@"
+}
+
+previous_tag=''
+if [[ -f "$env_file" ]]; then
+  previous_tag=$(sed -n 's|^BACKEND_IMAGE=.*:\([0-9a-f]\{40\}\)$|\1|p' "$env_file")
+fi
+echo "PREVIOUS_TAG=${previous_tag:-none}"
+echo "DEPLOY_TAG=$DEPLOY_TAG"
+
+# 1. Read the parameters. The values stay in files with mode 0400 and never go to the output.
+staging=$(mktemp -d "$APP_DIR/.staging.XXXXXX")
+trap 'rm -rf -- "$staging"' EXIT
+if ! aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX" --with-decryption \
+    --query 'Parameters[].[Name,Value]' --output text >"$staging/parameters" 2>"$staging/error"; then
+  fail 'Cannot read the parameters from Parameter Store. Nothing changed.'
+fi
+
+declare -A value=()
+while IFS=$'\t' read -r name content; do
+  value["${name#"$PREFIX"/}"]=$content
+done <"$staging/parameters"
+rm -f -- "$staging/parameters" "$staging/error"
+
+missing=()
+for name in postgres-user postgres-password staff-encryption-key staff-matching-key passenger-pin-lookup-key cloudflare-tunnel-token; do
+  [[ -n "${value[$name]:-}" ]] || missing+=("$name")
+done
+(( ${#missing[@]} == 0 )) || fail "Missing parameters: ${missing[*]}. Nothing changed."
+
+mkdir -p "$staging/backend" "$staging/tunnel"
+write_secret() { # file, owner uid, value
+  printf '%s\n' "$3" >"$1"
+  chown "$2:$2" "$1"
+  chmod 0400 "$1"
+}
+write_secret "$staging/backend/staff-encryption.key" "$BACKEND_UID" "${value[staff-encryption-key]}"
+write_secret "$staging/backend/staff-matching.key" "$BACKEND_UID" "${value[staff-matching-key]}"
+write_secret "$staging/backend/passenger-pin-lookup.key" "$BACKEND_UID" "${value[passenger-pin-lookup-key]}"
+write_secret "$staging/tunnel/token" "$CLOUDFLARED_UID" "${value[cloudflare-tunnel-token]}"
+chmod 0500 "$staging/backend" "$staging/tunnel"
+chown "$BACKEND_UID:$BACKEND_UID" "$staging/backend"
+chown "$CLOUDFLARED_UID:$CLOUDFLARED_UID" "$staging/tunnel"
+
+cat >"$staging/cloud.env" <<ENV
+BACKEND_IMAGE=$REGISTRY/cruise-portal-backend:$DEPLOY_TAG
+PASSENGER_IMAGE=$REGISTRY/cruise-portal-passenger:$DEPLOY_TAG
+STAFF_IMAGE=$REGISTRY/cruise-portal-staff:$DEPLOY_TAG
+MENU_STORAGE_BUCKET=$MENU_STORAGE_BUCKET
+POSTGRES_USER=${value[postgres-user]}
+POSTGRES_PASSWORD=${value[postgres-password]}
+STAFF_IDENTITY_ZONE=$STAFF_IDENTITY_ZONE
+BACKEND_SECRETS_DIR=$APP_DIR/secrets/backend
+TUNNEL_SECRETS_DIR=$APP_DIR/secrets/tunnel
+ENV
+chmod 0400 "$staging/cloud.env"
+unset value
+
+echo 'Parameters: six read, files written with mode 0400.'
+
+# 2. Pull with the new env file. The ECR sign-in is removed after the pull.
+aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
+pull_status=0
+compose_with "$staging/cloud.env" pull --quiet || pull_status=$?
+docker logout "$REGISTRY" >/dev/null
+(( pull_status == 0 )) || fail 'Cannot pull the images. Nothing changed.'
+
+# 3. Move the new files into place and start the services.
+mkdir -p "$APP_DIR/secrets"
+chmod 0711 "$APP_DIR" "$APP_DIR/secrets"
+rm -rf -- "$APP_DIR/secrets/backend" "$APP_DIR/secrets/tunnel"
+mv "$staging/backend" "$APP_DIR/secrets/backend"
+mv "$staging/tunnel" "$APP_DIR/secrets/tunnel"
+mv -f "$staging/cloud.env" "$env_file"
+compose=(docker compose --env-file "$env_file" -f "$APP_DIR/compose.cloud.yaml")
+"${compose[@]}" up -d --remove-orphans
+docker image prune -f >/dev/null
+
+# 4. Wait for the backend through the passenger nginx, on the Compose network.
+deadline=$((SECONDS + HEALTH_WAIT_SECONDS))
+until "${compose[@]}" exec -T passenger wget -q -O /dev/null http://backend:8080/api/v1/health 2>/dev/null; do
+  if (( SECONDS >= deadline )); then
+    "${compose[@]}" ps
+    "${compose[@]}" logs --no-color --tail=40 backend
+    fail "The backend health check did not pass in $HEALTH_WAIT_SECONDS seconds."
+  fi
+  sleep 5
+done
+echo 'Health: the backend answers through the passenger nginx.'
+"${compose[@]}" logs --no-color backend 2>/dev/null | grep -E 'Successfully applied|is up to date|Schema .* is up to date' | tail -n 2 || true
+"${compose[@]}" ps --format '{{.Service}} {{.State}} {{.Image}}'
+echo 'DEPLOY_RESULT=success'

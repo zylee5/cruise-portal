@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Runs in the Deploy workflow (F-10 contract, Decision 9). It sends compose.cloud.yaml and infra/server/deploy.sh
+# to the server inside one Systems Manager Run Command, waits for the result, and prints the server output.
+#
+# Required environment: INSTANCE_ID, REGISTRY, TAG, AWS_REGION, and GITHUB_OUTPUT.
+# Output: previous_tag in GITHUB_OUTPUT.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+: "${INSTANCE_ID:?}" "${REGISTRY:?}" "${TAG:?}" "${AWS_REGION:?}" "${GITHUB_OUTPUT:?}"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# The command writes the two files from base64, so no quoting can change them, then runs the deploy script.
+python3 - "$work/parameters.json" <<'PY'
+import base64, json, os, sys
+def encoded(path):
+    with open(path, "rb") as source:
+        return base64.b64encode(source.read()).decode()
+app = "/opt/cruise-portal"
+commands = [
+    "set -e",
+    f"mkdir -p {app}",
+    f"chmod 0711 {app}",
+    f"echo '{encoded('compose.cloud.yaml')}' | base64 -d > {app}/compose.cloud.yaml",
+    f"echo '{encoded('infra/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
+    f"chmod 0500 {app}/deploy.sh",
+    f"DEPLOY_TAG='{os.environ['TAG']}' REGISTRY='{os.environ['REGISTRY']}' bash {app}/deploy.sh",
+]
+with open(sys.argv[1], "w") as target:
+    json.dump({"commands": commands, "executionTimeout": ["900"]}, target)
+PY
+
+command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+  --comment "Deploy ${TAG:0:12}" --timeout-seconds 600 \
+  --parameters "file://$work/parameters.json" --query Command.CommandId --output text)
+echo "Systems Manager command: $command_id"
+
+status=Pending
+for _ in $(seq 1 120); do
+  sleep 10
+  status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+    --query Status --output text 2>/dev/null || echo Pending)
+  case "$status" in
+    Pending | InProgress | Delayed) continue ;;
+    *) break ;;
+  esac
+done
+
+aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+  --query '[StandardOutputContent, StandardErrorContent]' --output text >"$work/output" 2>/dev/null || true
+echo '--- Server output ---'
+cat "$work/output"
+echo '---------------------'
+
+previous=$(sed -n 's/^PREVIOUS_TAG=//p' "$work/output" | head -n 1)
+echo "previous_tag=${previous:-unknown}" >>"$GITHUB_OUTPUT"
+
+if [[ "$status" != Success ]] || ! grep -q '^DEPLOY_RESULT=success$' "$work/output"; then
+  echo "::error::The deploy on the server ended with status $status."
+  exit 1
+fi

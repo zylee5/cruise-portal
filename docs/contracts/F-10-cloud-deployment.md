@@ -176,13 +176,13 @@ Developer decisions, 25 November 2026 (F-10.3):
 ### Decision 9 — Deploy workflow
 
 - A new GitHub Actions workflow starts only by manual dispatch, from `main`, in the `production` environment.
-- It builds the backend runtime image for `linux/arm64` from the existing Dockerfile and pushes it to ECR with the commit SHA as its tag.
+- It builds the backend runtime image for `linux/arm64` from the existing Dockerfile on a GitHub `ubuntu-24.04-arm` runner and pushes it to ECR with the full commit SHA as its tag. An image tag that already exists is not built again.
 - When the server is stopped, the workflow fails before the image build and tells the developer to start the server first.
-- It deploys through Systems Manager Run Command. The server pulls the image and runs `docker compose up` with the server Compose file.
+- It deploys through Systems Manager Run Command. The command carries `compose.cloud.yaml` and `infra/server/deploy.sh` from the deployed commit. The script reads the parameters, pulls the images, and runs `docker compose up`. It changes nothing when a parameter read or an image pull fails.
 - Flyway runs at backend start, as it does locally.
-- The workflow then checks `/api/v1/health` on the server. It fails when the check does not pass within a set time.
+- The script checks `/api/v1/health` on the Compose network. The workflow then checks it through both public hostnames. The workflow fails when a check does not pass within a set time.
 - It builds the passenger and staff runtime images for `linux/arm64` and pushes them to ECR with the commit SHA as their tag. The server runs them with the backend.
-- It records the previous image tag in the job summary for recovery. A revert to an earlier image does not undo a migration (TDD §8.1.1).
+- An optional `image_tag` input deploys an earlier image again without a build. It records the previous image tag in the job summary for recovery. A revert to an earlier image does not undo a migration (TDD §8.1.1).
 - Pull-request CI does not change. F-03 now permits this separate deploy workflow.
 
 ### Decision 10 — Demo data
