@@ -73,7 +73,7 @@ done
 grep -q "docker logout $registry" /tmp/fake/calls || fail "ECR sign-out"
 grep -qx "FIXTURES_IMAGE=$registry/cruise-portal-fixtures:$first" "$env" || fail "fixtures image"
 grep -q "docker pull -q $registry/cruise-portal-fixtures:$first" /tmp/fake/calls || fail "fixtures pull"
-grep -qx "OnCalendar=\*-\*-\* 08:35,12:35,16:35 Asia/Kuala_Lumpur" /etc/systemd/system/cruise-portal-demo-reset.timer || fail "reset timer"
+grep -qx "OnCalendar=\*-\*-\* 08,12,16:35:00 Asia/Kuala_Lumpur" /etc/systemd/system/cruise-portal-demo-reset.timer || fail "reset timer"
 grep -q "systemctl enable --now cruise-portal-demo-reset.timer" /tmp/fake/calls || fail "timer enabled"
 ! compgen -G "/opt/cruise-portal/.staging.*" >/dev/null || fail "staging folder left"
 pass "first deploy writes 0400 files with the right owners, keeps values out of the output, signs out of ECR, pulls the fixtures image, and installs the reset timer"
@@ -100,6 +100,15 @@ pass "a parameter error, a missing parameter, and a pull failure change nothing"
 if DEPLOY_TAG=main REGISTRY=$registry bash /checks/deploy.sh >/tmp/out 2>&1; then fail "short tag accepted"; fi
 if DEPLOY_TAG=$first REGISTRY=evil.example bash /checks/deploy.sh >/tmp/out 2>&1; then fail "other registry accepted"; fi
 pass "a tag that is not a full SHA and a registry outside ECR are refused"
+
+# 4a. The real systemd of the server parses the generated schedule (systemd 252 on Amazon Linux 2023).
+dnf install -y -q systemd >/dev/null 2>&1 || fail "systemd install"
+schedule=$(sed -n "s/^OnCalendar=//p" /etc/systemd/system/cruise-portal-demo-reset.timer)
+systemd-analyze calendar --iterations=3 "$schedule" >/tmp/calendar 2>&1 || { cat /tmp/calendar; fail "systemd rejects the schedule"; }
+# 08:35, 12:35, and 16:35 Asia/Kuala_Lumpur are 00:35, 04:35, and 08:35 UTC.
+[[ "$(grep -oE "[0-9]{2}:[0-9]{2}:00 UTC" /tmp/calendar | sort -u | tr "\n" " ")" == "00:35:00 UTC 04:35:00 UTC 08:35:00 UTC " ]] \
+  || { cat /tmp/calendar; fail "schedule times"; }
+pass "the real systemd parses the reset schedule as 08:35, 12:35, and 16:35 Asia/Kuala_Lumpur"
 
 # 5. The reset script runs the deployed fixtures image with a private env file.
 : >/tmp/fake/calls
