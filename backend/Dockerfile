@@ -10,9 +10,17 @@ COPY test-entrypoint.sh /usr/local/bin/staff-test-entrypoint
 ENTRYPOINT ["sh", "/usr/local/bin/staff-test-entrypoint"]
 CMD ["mvn", "-B", "verify"]
 
-FROM source AS passenger-loader
-RUN mvn -B test-compile dependency:copy-dependencies -DoutputDirectory=/opt/passenger-libs
-ENTRYPOINT ["java", "-cp", "target/test-classes:target/classes:/opt/passenger-libs/*", "com.cruiseportal.passenger.PassengerFixtureLoader"]
+# The demo seeder (F-10 contract, Decision 10). Test code only. The runtime image does not contain it.
+FROM source AS fixtures-build
+RUN mvn -B test-compile dependency:copy-dependencies -DoutputDirectory=/opt/fixture-libs
+
+FROM eclipse-temurin:25-jre AS fixtures
+WORKDIR /app
+COPY --from=fixtures-build /workspace/target/test-classes test-classes
+COPY --from=fixtures-build /workspace/target/classes classes
+COPY --from=fixtures-build /opt/fixture-libs libs
+USER 10001:10001
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=25", "-cp", "test-classes:classes:libs/*", "com.cruiseportal.demo.DemoSeeder"]
 
 FROM source AS build
 RUN mvn -B -DskipTests package

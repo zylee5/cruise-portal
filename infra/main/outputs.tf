@@ -9,7 +9,7 @@ output "server_role_name" {
 }
 
 output "image_repository_urls" {
-  description = "ECR repository URLs of the backend, passenger, and staff images. They contain the account ID. Do not commit them."
+  description = "ECR repository URLs of the backend, passenger, staff, and fixtures images. They contain the account ID. Do not commit them."
   value       = { for name, repository in aws_ecr_repository.app : name => repository.repository_url }
 }
 

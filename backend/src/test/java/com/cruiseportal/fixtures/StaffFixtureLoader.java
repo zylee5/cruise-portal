@@ -24,11 +24,6 @@ public class StaffFixtureLoader {
             resetPassword(resetId);
             return;
         }
-        String setupAdmin = System.getenv("STAFF_SETUP_ADMIN_ID");
-        if (setupAdmin != null) {
-            completeExisting(setupAdmin, System.getenv("STAFF_SETUP_ORDINARY_ID"));
-            return;
-        }
         var input = new BufferedReader(new InputStreamReader(System.in));
         String admin = input.readLine();
         String ordinary = input.readLine();
@@ -147,47 +142,6 @@ public class StaffFixtureLoader {
                 String password = com.cruiseportal.staffaccess.StaffFixtureSupport.resetPassword(db, staffId);
                 db.commit();
                 System.out.println("Temporary password for " + staffId + " (shown one time, expires in 24 hours): " + password);
-            } catch (Exception failure) {
-                db.rollback();
-                throw failure;
-            }
-        }
-    }
-    private static void completeExisting(String adminId, String ordinaryId) throws Exception {
-        if (ordinaryId == null || adminId.equals(ordinaryId)) {
-            throw new IllegalArgumentException("Supply distinct demo Staff IDs");
-        }
-        try (var db = DriverManager.getConnection(System.getenv("SPRING_DATASOURCE_URL"),
-                System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
-            db.setAutoCommit(false);
-            try {
-                db.createStatement().execute("SELECT pg_advisory_xact_lock(6006,1)");
-                UUID ordinaryAccount = null;
-                try (var statement = db.prepareStatement("SELECT a.id,a.staff_id,exists(SELECT 1 FROM staff_admin_permission p "
-                        + "WHERE p.staff_account_id=a.id AND p.permission='audit.read') FROM staff_account a WHERE a.staff_id IN (?,?) FOR UPDATE")) {
-                    statement.setString(1, adminId);
-                    statement.setString(2, ordinaryId);
-                    var accounts = statement.executeQuery();
-                    int count = 0;
-                    while (accounts.next()) {
-                        boolean admin = accounts.getString(2).equals(adminId);
-                        if (admin && !accounts.getBoolean(3)) {
-                            throw new IllegalArgumentException("Select the designated demo audit reader");
-                        }
-                        com.cruiseportal.staffaccess.StaffFixtureSupport.complete(db, accounts.getObject(1, UUID.class), accounts.getString(2),
-                                admin ? "Administrator" : "Staff", admin);
-                        if (!admin) {
-                            ordinaryAccount = accounts.getObject(1, UUID.class);
-                        }
-                        count++;
-                    }
-                    if (count != 2) {
-                        throw new IllegalArgumentException("Both demo accounts must exist");
-                    }
-                }
-                loadVenues(db, ordinaryAccount);
-                db.commit();
-                System.out.println("Completed local demo identities and designated administrator setup.");
             } catch (Exception failure) {
                 db.rollback();
                 throw failure;

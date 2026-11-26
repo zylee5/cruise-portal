@@ -1,52 +1,19 @@
 package com.cruiseportal.passenger;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.security.SecureRandom;
 import java.util.random.RandomGenerator;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 
-/** Explicit local fixture tool. The runtime artifact excludes this class. */
+/** PIN fixture support for automated tests. The runtime artifact excludes this class. */
 public final class PassengerFixtureLoader {
-    private static final String LOCAL_DATABASE = "jdbc:postgresql://postgres:5432/cruise_portal";
     record IssuedPin(String reference, String name, String pin) {}
 
     private PassengerFixtureLoader() {}
-
-    public static void main(String[] args) {
-        var terminal = System.console();
-        if (args.length != 0 || terminal == null || !LOCAL_DATABASE.equals(System.getenv("SPRING_DATASOURCE_URL"))) {
-            System.err.println("Run the passenger fixture loader in a terminal against the local Compose database.");
-            System.exit(1);
-            return;
-        }
-        try (var db = DriverManager.getConnection(LOCAL_DATABASE, System.getenv("SPRING_DATASOURCE_USERNAME"),
-                System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
-            var lookup = new PassengerPinLookup(System.getenv().getOrDefault("PASSENGER_PIN_LOOKUP_KEY_FILE", ""));
-            lookup.requireKey();
-            db.setAutoCommit(false);
-            List<IssuedPin> issued;
-            try {
-                issued = issue(db, lookup, new SecureRandom());
-                db.commit();
-            } catch (Exception failure) {
-                db.rollback();
-                throw failure;
-            }
-            terminal.printf("Fictional passenger PINs (shown once)%n");
-            for (IssuedPin entry : issued) {
-                terminal.printf("%s  %s  %s%n", entry.reference(), entry.name(), entry.pin());
-            }
-        } catch (Exception failure) {
-            System.err.println("Passenger PIN loading failed. Check the F-04 fixtures, existing credentials, and lookup key.");
-            System.exit(1);
-        }
-    }
 
     static List<IssuedPin> issue(Connection db, PassengerPinLookup lookup, RandomGenerator random) throws SQLException {
         if (db.getAutoCommit()) {

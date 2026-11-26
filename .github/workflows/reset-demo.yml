@@ -1,0 +1,75 @@
+name: Reset demo data
+
+# Manual only (F-10 contract, Decision 10). The server timer also resets the data at 08:35, 12:35, and 16:35
+# Asia/Kuala_Lumpur. Use this workflow before a planned visit, or after the first deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: This deletes all data on the site and loads the demo dataset. Type RESET to continue.
+        required: true
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: production-server
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  SERVER_NAME: cruise-portal-server
+
+jobs:
+  reset:
+    name: Reset the demo data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check the confirmation and the branch
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run this workflow only from main. This run is on $GITHUB_REF."
+            exit 1
+          fi
+          if [[ "$CONFIRM" != RESET ]]; then
+            echo "::error::Type RESET to confirm. Nothing changed."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Run the reset on the server
+        run: |
+          instance_id=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=$SERVER_NAME" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          if [[ -z "$instance_id" ]]; then
+            echo "::error::The server is not running. Start it with the 'Start or stop server' workflow, then run this workflow again."
+            exit 1
+          fi
+          command_id=$(aws ssm send-command --instance-ids "$instance_id" --document-name AWS-RunShellScript \
+            --comment 'Reset demo data' --timeout-seconds 600 \
+            --parameters '{"commands":["bash /opt/cruise-portal/reset-demo.sh"],"executionTimeout":["600"]}' \
+            --query Command.CommandId --output text)
+          status=Pending
+          for _ in $(seq 1 60); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance_id" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending | InProgress | Delayed) continue ;; *) break ;; esac
+          done
+          output=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance_id" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text 2>/dev/null || true)
+          echo "$output"
+          if [[ "$status" != Success ]] || ! grep -q '^RESET_RESULT=success$' <<<"$output"; then
+            echo "::error::The reset ended with status $status. The seeder changes nothing when it fails."
+            exit 1
+          fi
+          echo "The demo data was reset. See the README for the published accounts." >>"$GITHUB_STEP_SUMMARY"

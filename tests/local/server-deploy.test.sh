@@ -6,9 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source tests/ci/tools.sh
 
-docker run --rm -v "$PWD/infra/server/deploy.sh:/checks/deploy.sh:ro" "$AMAZONLINUX_IMAGE" bash -euo pipefail -c '
+docker run --rm -v "$PWD/infra/server/deploy.sh:/checks/deploy.sh:ro" -v "$PWD/infra/server/reset-demo.sh:/checks/reset-demo.sh:ro" "$AMAZONLINUX_IMAGE" bash -euo pipefail -c '
 fake=/tmp/fake; mkdir -p "$fake/bin" /opt/cruise-portal
 printf "name: test\n" >/opt/cruise-portal/compose.cloud.yaml
+printf "#!/bin/bash\n" >/opt/cruise-portal/reset-demo.sh
+mkdir -p /etc/systemd/system
 cat >"$fake/bin/aws" <<"STUB"
 #!/usr/bin/env bash
 echo "aws $*" >>/tmp/fake/calls
@@ -26,11 +28,18 @@ cat >"$fake/bin/docker" <<"STUB"
 #!/usr/bin/env bash
 echo "docker $*" >>/tmp/fake/calls
 case " $* " in
+  # Read the password like the real docker login. Otherwise aws can fail with a broken pipe.
+  *" login "*) cat >/dev/null ;;
   *" pull "*) [[ "${FAKE_PULL:-ok}" == fail ]] && exit 1 ;;
   *" logs "*) echo "Successfully applied 14 migrations to schema \"public\"" ;;
   *" ps "*) echo "backend running" ;;
+  *" run "*) for a in "$@"; do [[ "$a" == --env-file ]] && next=1 && continue; [[ -n "${next:-}" ]] && cp "$a" /tmp/fake/seeder.env && next=; done ;;
 esac
 exit 0
+STUB
+cat >"$fake/bin/systemctl" <<"STUB"
+#!/usr/bin/env bash
+echo "systemctl $*" >>/tmp/fake/calls
 STUB
 cat >"$fake/bin/sleep" <<"STUB"
 #!/usr/bin/env bash
@@ -62,8 +71,12 @@ done
 [[ $(stat -c "%a %u" /opt/cruise-portal/secrets/tunnel/token) == "400 65532" ]] || fail "tunnel token mode or owner"
 [[ $(cat /opt/cruise-portal/secrets/tunnel/token) == fictional-value-for-cloudflare-tunnel-token ]] || fail "tunnel token value"
 grep -q "docker logout $registry" /tmp/fake/calls || fail "ECR sign-out"
+grep -qx "FIXTURES_IMAGE=$registry/cruise-portal-fixtures:$first" "$env" || fail "fixtures image"
+grep -q "docker pull -q $registry/cruise-portal-fixtures:$first" /tmp/fake/calls || fail "fixtures pull"
+grep -qx "OnCalendar=\*-\*-\* 08:35,12:35,16:35 Asia/Kuala_Lumpur" /etc/systemd/system/cruise-portal-demo-reset.timer || fail "reset timer"
+grep -q "systemctl enable --now cruise-portal-demo-reset.timer" /tmp/fake/calls || fail "timer enabled"
 ! compgen -G "/opt/cruise-portal/.staging.*" >/dev/null || fail "staging folder left"
-pass "first deploy writes 0400 files with the right owners, keeps values out of the output, and signs out of ECR"
+pass "first deploy writes 0400 files with the right owners, keeps values out of the output, signs out of ECR, pulls the fixtures image, and installs the reset timer"
 
 # 2. Second deploy reports the previous tag.
 run "$second" || fail "second deploy"
@@ -87,4 +100,15 @@ pass "a parameter error, a missing parameter, and a pull failure change nothing"
 if DEPLOY_TAG=main REGISTRY=$registry bash /checks/deploy.sh >/tmp/out 2>&1; then fail "short tag accepted"; fi
 if DEPLOY_TAG=$first REGISTRY=evil.example bash /checks/deploy.sh >/tmp/out 2>&1; then fail "other registry accepted"; fi
 pass "a tag that is not a full SHA and a registry outside ECR are refused"
+
+# 5. The reset script runs the deployed fixtures image with a private env file.
+: >/tmp/fake/calls
+bash /checks/reset-demo.sh >/tmp/out 2>&1 || { cat /tmp/out; fail "reset"; }
+grep -q "^RESET_RESULT=success$" /tmp/out || fail "reset result"
+grep -q "docker run --rm --network cruise-portal-cloud_default --user 10001:10001 --env-file .* $registry/cruise-portal-fixtures:$second" /tmp/fake/calls || fail "seeder run (the latest deployed tag)"
+grep -q "fictional-value" /tmp/fake/calls && fail "a value is in a command argument"
+grep -q "fictional-value" /tmp/out && fail "a value is in the output"
+grep -qx "SPRING_DATASOURCE_PASSWORD=fictional-value-for-postgres-password" /tmp/fake/seeder.env || fail "seeder password"
+compgen -G "/tmp/tmp.*/seeder.env" >/dev/null && fail "the env file was not deleted"
+pass "the reset runs the fixtures image on the server network with a private env file, and prints no value"
 '

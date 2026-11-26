@@ -451,6 +451,19 @@ class DiningMenusTests {
     }
 
     @Test
+    void theCloudDemoGuardRefusesMenuFileUploadsBeforeStorage() throws Exception {
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        when(access.refuseDemoGuardedUpload(anyString(), any())).thenReturn(true);
+        assertThatThrownBy(() -> stage(good)).isInstanceOfSatisfying(DiningProblem.class, problem -> {
+            var body = json(problem.response(UUID.randomUUID()));
+            assertThat(body.path("code").asString()).isEqualTo("DEMO_ACCOUNT_PROTECTED");
+        });
+        assertThat(objects).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file WHERE restaurant_id=?", Integer.class, restaurant)).isZero();
+    }
+
+    @Test
     void aPassedFileRecordsWhetherClamavScannedIt() throws Exception {
         MenuSampleWriter.main(new String[] {samples.toString()});
         byte[] good = Files.readAllBytes(samples.resolve("menu.png"));

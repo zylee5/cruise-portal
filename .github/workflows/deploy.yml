@@ -30,7 +30,6 @@ jobs:
     environment: production
     outputs:
       instance_id: ${{ steps.server.outputs.instance_id }}
-      registry: ${{ steps.server.outputs.registry }}
       tag: ${{ steps.tag.outputs.tag }}
       build: ${{ steps.tag.outputs.build }}
     steps:
@@ -44,6 +43,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
       - name: Find the running server
         id: server
         run: |
@@ -55,9 +55,7 @@ jobs:
             echo "::error::The server is $state. Start it with the 'Start or stop server' workflow, then run this deploy again."
             exit 1
           fi
-          account=$(aws sts get-caller-identity --query Account --output text)
           echo "instance_id=$instance_id" >>"$GITHUB_OUTPUT"
-          echo "registry=$account.dkr.ecr.$AWS_REGION.amazonaws.com" >>"$GITHUB_OUTPUT"
       - name: Select the image tag
         id: tag
         env:
@@ -72,7 +70,7 @@ jobs:
             echo "::error::image_tag must be a full 40-character commit SHA."
             exit 1
           fi
-          for image in backend passenger staff; do
+          for image in backend passenger staff fixtures; do
             if ! aws ecr describe-images --repository-name "cruise-portal-$image" --image-ids "imageTag=$INPUT_TAG" >/dev/null 2>&1; then
               echo "::error::ECR has no cruise-portal-$image image with tag $INPUT_TAG."
               exit 1
@@ -90,9 +88,9 @@ jobs:
     environment: production
     strategy:
       matrix:
-        image: [backend, passenger, staff]
+        # fixtures is the demo seeder image (F-10 contract, Decision 10). The runtime images do not contain it.
+        image: [backend, passenger, staff, fixtures]
     env:
-      IMAGE: ${{ needs.check.outputs.registry }}/cruise-portal-${{ matrix.image }}:${{ needs.check.outputs.tag }}
       REPOSITORY: cruise-portal-${{ matrix.image }}
       TAG: ${{ needs.check.outputs.tag }}
       APP: ${{ matrix.image }}
@@ -104,6 +102,13 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Find the registry
+        # The account ID is masked in the log. Each job finds the registry itself.
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+          echo "REGISTRY=$registry" >>"$GITHUB_ENV"
+          echo "IMAGE=$registry/$REPOSITORY:$TAG" >>"$GITHUB_ENV"
       - name: Skip an image that already exists
         id: existing
         run: |
@@ -119,6 +124,8 @@ jobs:
         run: |
           if [[ "$APP" == backend ]]; then
             docker build --platform linux/arm64 --target runtime -t "$IMAGE" backend
+          elif [[ "$APP" == fixtures ]]; then
+            docker build --platform linux/arm64 --target fixtures -t "$IMAGE" backend
           else
             docker build --platform linux/arm64 --target cloud-runtime --build-arg "APP=$APP" -t "$IMAGE" frontend
           fi
@@ -129,8 +136,6 @@ jobs:
           fi
       - name: Push
         if: steps.existing.outputs.exists == 'false'
-        env:
-          REGISTRY: ${{ needs.check.outputs.registry }}
         run: |
           aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
           docker push "$IMAGE"
@@ -145,7 +150,6 @@ jobs:
     environment: production
     env:
       INSTANCE_ID: ${{ needs.check.outputs.instance_id }}
-      REGISTRY: ${{ needs.check.outputs.registry }}
       TAG: ${{ needs.check.outputs.tag }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -155,6 +159,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Find the registry
+        # The account ID is masked in the log. Each job finds the registry itself.
+        run: echo "REGISTRY=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com" >>"$GITHUB_ENV"
       - name: Run the deploy script on the server
         id: run
         run: bash infra/server/send-deploy.sh

@@ -42,10 +42,13 @@ class StaffAccessService implements StaffAccess {
     private final StaffVenueManagement venues;
     private final StaffIdentityProtection protection;
     private final tools.jackson.databind.ObjectMapper mapper;
+    private final DemoAccountGuard guard;
+    private final TransactionTemplate separateAudit;
     @SuppressWarnings("unchecked")
     StaffAccessService(JdbcTemplate jdbc, AuditTrail audit, JdbcIndexedSessionRepository sessions,
             Argon2PasswordEncoder encoder, PlatformTransactionManager manager, StaffAccountManagement accounts,
-            StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper, StaffVenueManagement venues) {
+            StaffIdentityProtection protection, tools.jackson.databind.ObjectMapper mapper, StaffVenueManagement venues,
+            DemoAccountGuard guard) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.sessions = (org.springframework.session.SessionRepository<org.springframework.session.Session>) (Object) sessions;
@@ -56,6 +59,10 @@ class StaffAccessService implements StaffAccess {
         this.venues = venues;
         this.protection = protection;
         this.mapper = mapper;
+        this.guard = guard;
+        // The upload refusal throws in the dining request, which rolls back its transaction. The audit record must survive.
+        this.separateAudit = new TransactionTemplate(manager);
+        this.separateAudit.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     @Override
     public String displayName(UUID accountId) {
@@ -96,6 +103,7 @@ class StaffAccessService implements StaffAccess {
             case "INVALID_CREDENTIALS" -> "Sign-in failed. Check your Staff ID and password.";
             case "AUTHENTICATION_REQUIRED" -> "Sign in to continue.";
             case "ACCESS_DENIED" -> "You do not have access to this operation.";
+            case "DEMO_ACCOUNT_PROTECTED" -> "This account is part of the public demo, so this change is blocked. Use a practice account instead.";
             case "CSRF_INVALID" -> "Refresh this page and try again.";
             case "ALREADY_AUTHENTICATED" -> "You are already signed in.";
             case "FILE_TOO_LARGE" -> "Use a file of 5 MB or less.";
@@ -200,6 +208,52 @@ class StaffAccessService implements StaffAccess {
         return jdbc.queryForObject("SELECT count(*) FROM staff_admin_permission WHERE staff_account_id=? AND permission=?",
                 Integer.class, actor.accountId(), permission) > 0;
     }
+    private static final java.util.regex.Pattern GUARDED_ACCOUNT = java.util.regex.Pattern.compile("^/accounts/(STAFF-[0-9]{6,19})(/.*)?$");
+    private static final java.util.regex.Pattern GUARDED_ROLE = java.util.regex.Pattern.compile("^/roles/([0-9a-fA-F-]{36})(/delete)?$");
+
+    /**
+     * F-10 contract, Decision 13. With the guard on, refuses any change to a published demo account, and any change
+     * or deletion of a role that a published account holds. Reads and previews stay available. Returns null to continue.
+     */
+    private Result demoGuardRefusal(String method, String path, StaffActor actor, UUID request) {
+        if (!guard.enabled() || method.equals("GET")) {
+            return null;
+        }
+        var account = GUARDED_ACCOUNT.matcher(path);
+        if (account.matches() && Boolean.TRUE.equals(jdbc.query("SELECT demo_guarded FROM staff_account WHERE staff_id=?",
+                rs -> rs.next() ? rs.getBoolean(1) : null, account.group(1)))) {
+            return refuseProtectedChange("STAFF_ACCOUNT", account.group(1), actor, request);
+        }
+        var role = GUARDED_ROLE.matcher(path);
+        boolean roleChange = role.matches() && (method.equals("PUT") || (method.equals("POST") && role.group(2) != null));
+        if (roleChange && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM staff_venue_assignment v "
+                + "JOIN staff_account a ON a.id=v.staff_account_id WHERE v.role_id=?::uuid AND a.demo_guarded)", Boolean.class, role.group(1)))) {
+            return refuseProtectedChange("STAFF_ROLE", role.group(1), actor, request);
+        }
+        return null;
+    }
+
+    private Result refuseProtectedChange(String targetType, String target, StaffActor actor, UUID request) {
+        audit.append(new AuditEventDetails(Instant.now(), actor.accountId(), actor.staffId(), "DEMO_ACCOUNT_GUARD", targetType, target,
+                "DENIED", request, "DEMO_ACCOUNT_PROTECTED"));
+        return error(403, "DEMO_ACCOUNT_PROTECTED", request);
+    }
+
+    /** F-10 contract, Decision 13: refuses a menu file upload by a published demo account, and records the refusal. */
+    @Override
+    public boolean refuseDemoGuardedUpload(String targetId, UUID requestId) {
+        if (!guard.enabled()) {
+            return false;
+        }
+        StaffActor actor = currentActor();
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT demo_guarded FROM staff_account WHERE id=?", Boolean.class, actor.accountId()))) {
+            return false;
+        }
+        separateAudit.executeWithoutResult(status -> audit.append(new AuditEventDetails(Instant.now(), actor.accountId(), actor.staffId(),
+                "DEMO_ACCOUNT_GUARD", "DINING_MENU", targetId, "DENIED", requestId, "DEMO_ACCOUNT_PROTECTED")));
+        return true;
+    }
+
     private void event(String action, String outcome, StaffActor actor, String target, UUID request) {
         audit.append(new AuditEventDetails(Instant.now(), actor == null ? null : actor.accountId(),
                 actor == null ? null : actor.staffId(), action,
@@ -424,6 +478,10 @@ class StaffAccessService implements StaffAccess {
             } catch (AccessDeniedException denied) {
                 return error(403, "ACCESS_DENIED", request);
             }
+        }
+        Result protectedChange = demoGuardRefusal(method, path, actor, request);
+        if (protectedChange != null) {
+            return protectedChange;
         }
         if (path.equals("/roles") || path.startsWith("/roles/")) {
             return venues.roles(method, path, actor, input.getOrDefault("_body", "{}"), request);

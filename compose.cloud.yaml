@@ -47,6 +47,8 @@ services:
       MENU_STORAGE_BUCKET: ${MENU_STORAGE_BUCKET:?Set MENU_STORAGE_BUCKET}
       # Cloud only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
       MENU_MALWARE_SCAN: "off"
+      # Cloud only. Protects the published demo accounts (F-10 contract, Decision 13).
+      DEMO_ACCOUNT_GUARD: "on"
       PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

@@ -12,6 +12,53 @@ Planned Phase 1 features include activity reservations, dining menus and attenda
 The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
 See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md) for technical design.
 
+## Try the demo
+
+| Site | Address |
+|---|---|
+| Passenger portal | <https://passenger.moonvoyager.dev> |
+| Staff portal | <https://staff.moonvoyager.dev> |
+
+- The site runs Monday to Friday, 08:30 to 20:00 Malaysia time (UTC+8). At other times it is offline.
+- The demo is shared. You can see changes that other visitors make.
+- All data resets at 08:35, 12:35, and 16:35 Malaysia time. All people and data are fictional.
+- There are two sets of accounts. If sign-in says that an account is temporarily restricted, use the other set.
+
+### Staff accounts
+
+| Role | Set 1 | Set 2 | Password |
+|---|---|---|---|
+| Administrator | `STAFF-000001` | `STAFF-000004` | `RoyalMariner-Admin-1` / `RoyalMariner-Admin-2` |
+| Restaurant manager | `STAFF-000002` (Rasa Dining Room) | `STAFF-000005` (Tide & Grill) | `RoyalMariner-Manager-1` / `RoyalMariner-Manager-2` |
+| Entry host | `STAFF-000003` (Rasa Dining Room) | `STAFF-000006` (Tide & Grill) | `RoyalMariner-Host-1` / `RoyalMariner-Host-2` |
+
+The published accounts refuse changes that would stop other visitors from using them, for example a disabled account or a new password.
+To try those actions, use the practice accounts in the staff list: Arjun Nair, Siti Hajar binti Osman, Ong Kok Leong, Rachel Yeoh Pei Shan, and Sarah Mitchell.
+
+### Passenger accounts
+
+Sign in with the booking reference and a personal PIN. Entry hosts enter the cruise card number to check in a guest.
+
+| Booking reference | Passenger | PIN | Cruise card |
+|---|---|---|---|
+| `RM-7K2Q4M` | Kenneth Wong Chee Keong | `472915` | `CC-RM00000000000101` |
+| `RM-7K2Q4M` | Siew Lan Chan | `836204` | `CC-RM00000000000102` |
+| `RM-7K2Q4M` | Jun Hao Wong (child) | `591738` | `CC-RM00000000000103` |
+| `RM-4P8V2T` | Ahmad Faizal bin Yusof | `628401` | `CC-RM00000000000201` |
+| `RM-4P8V2T` | Farah Nadia binti Kamal | `905317` | `CC-RM00000000000202` |
+| `RM-4P8V2T` | Aiman bin Ahmad Faizal (child) | `314862` | `CC-RM00000000000203` |
+| `RM-9D3H6W` | Rajesh Kumar a/l Muthu | `270593` | — |
+
+### Things to try
+
+1. **Reserve dinner.** Sign in to the passenger portal as Kenneth. Reserve a later sitting for the group. A child can attend but cannot manage a reservation.
+2. **Check in a guest.** Sign in as the Set 1 entry host. Open the current Rasa Dining Room sitting and enter Kenneth's cruise card.
+3. **Plan the menus.** Sign in as the Set 1 restaurant manager. Change a session or the menu plan, then see the change as a passenger.
+4. **Manage staff.** Sign in as an administrator. Change roles and venue access for a practice account. Try the same change on a published account to see the protection.
+5. **See a refusal.** Sign in as Rajesh. His voyage participation is inactive, so sign-in is refused.
+
+The [TDD](docs/TDD_v0.17.md), the [feature contracts](docs/contracts/), and the [task reports](docs/reviews/) explain the design and the verification of each feature.
+
 ## Run locally
 
 ### Prerequisites
@@ -74,107 +121,27 @@ The passenger portal uses the host name `passenger.localhost`, which also points
 Swagger UI uses the current browser session and supplies CSRF tokens automatically.
 The raw API descriptions are `/api/v1/staff/openapi` and `/api/v1/passenger/openapi`.
 
-### Load optional demo data
+### Load the demo data
 
-The database starts with empty application tables. Neither loader runs automatically at startup.
-
-#### Staff accounts
+The database starts with empty application tables. To load the demo dataset, run:
 
 ```sh
-docker compose build staff-loader
-bash tests/local/load-staff-data.sh
+bash tests/local/load-demo-data.sh
 ```
 
-The loader privately prompts for two passwords you supply and prints the generated Staff IDs.
-It creates a designated administrator and an ordinary staff account with fictional identities.
-The administrator can read audit events and manage accounts, roles, venue assignments, and restaurants.
-The loader adds two fictional restaurants and two fictional activity venues.
-The ordinary staff account can manage sessions and view their reservations at Fictional Coral Dining.
-It stores password hashes and encrypted identities, and refuses a nonempty staff dataset.
-Use a printed Staff ID and its supplied password to sign in.
-To keep the printed Staff IDs for later, save them in `.local/demo-credentials.md`.
+The command asks you to type `RESET`. It deletes all local data and loads the same dataset as the cloud site, in one transaction. A failed run changes nothing.
+The published accounts and the things to try are in [Try the demo](#try-the-demo).
 
-For existing demo accounts, build the current `staff-loader` and run this explicit update with their original Staff IDs:
+To create upload samples for menu files, run `bash tests/local/make-menu-samples.sh`. The samples go to the ignored `.local/menu-samples/` directory.
+They include invalid files and the harmless EICAR antivirus test string. Keep this directory local.
 
-```sh
-bash tests/local/complete-staff-data.sh AUDIT_READER_STAFF_ID ORDINARY_STAFF_ID
-```
-
-The command adds missing fictional identities and demo venues.
-It grants account, role, venue assignment, and restaurant management to the selected audit reader.
-It preserves Staff IDs, credentials, existing permissions, and history. Repeating it does not replace completed identities.
-It does not run at application startup or through production migrations.
-
-The account administrator can create accounts, update identity details, view protected history, disable/reactivate accounts, and issue temporary passwords.
-The system generates every temporary password and shows it one time with a Copy action. Administrators cannot choose one.
-New accounts stay pending until staff change their temporary password. Temporary passwords expire after 24 hours.
-Disabling or issuing a recovery password ends existing sessions. Administrators cannot disable or reset their own accounts.
-The interface provides no Archive or Delete action.
-
-If no other administrator can reset an administrator's password, run this explicit local command with that Staff ID:
+If no administrator can reset a staff password, run this local command with the Staff ID:
 
 ```sh
 bash tests/local/reset-staff-password.sh STAFF_ID
 ```
 
 The command prints a generated temporary password once. It replaces the credential, ends the account's sessions, and keeps its state.
-It does not run at application startup or through production migrations.
-
-#### Ship, voyages, cabins, and passengers
-
-Once backend health reports `UP`, run:
-
-```sh
-bash tests/local/load-fictional-data.sh
-```
-
-This loader uses the local Compose database, refuses a nonempty foundation dataset, and rolls back failed loads.
-Do not delete existing records to repeat it. These passenger records do not include login credentials.
-The active voyage begins yesterday and ends three days from today. The planned voyage begins 25 days from today.
-A completed voyage ended 31 days ago. It has no passengers.
-The loader uses each voyage's ship-local date.
-
-#### Passenger PINs
-
-After the passenger records exist, run this in a terminal:
-
-```sh
-docker compose run --rm passenger-loader
-```
-
-The loader gives each fictional passenger a random 6-digit PIN and shows the PINs once in the terminal. It stores only hashes.
-The loader requires the current fictional passenger records. It stops if passenger PINs already exist.
-Ada, Ben, Faye, and Gus can sign in. Cy, Dee, and Eli cannot (PRD §7.1).
-Sign in at the passenger portal with the booking reference and a printed PIN.
-To keep the printed PINs for later, save them in `.local/demo-credentials.md`. Git ignores `.local/`. Never commit PINs.
-
-#### Dining sessions
-
-Load the fictional voyage and staff data first. Then run:
-
-```sh
-bash tests/local/load-dining-data.sh
-```
-
-The loader adds breakfast, lunch, and dinner at Fictional Coral Dining for each day of the active voyage.
-It adds dinner at Fictional Harbor Grill, and past sessions at Fictional Coral Dining on the completed voyage.
-The loader stops if dining sessions already exist.
-
-#### Dining menus
-
-After loading the fictional dining sessions, run `bash tests/local/load-menu-data.sh` to add menus, plans, and session changes.
-The loader refuses when menus exist. Run `bash tests/local/make-menu-samples.sh` to create upload samples in `.local/menu-samples/`.
-The samples include invalid files and the harmless EICAR antivirus test string. Keep this ignored directory local.
-
-#### Dining entry scenarios (M3)
-
-After the foundation, staff, passenger PIN, and dining loaders, run `bash tests/local/load-m3-data.sh`.
-The loader creates fictional passengers, cards, staff accounts, reservations, and sessions relative to load time.
-It writes credentials and the scenario tables to `.local/dining-scenarios.md` with mode `600`. It prints only that path.
-Use Sam Lee for entry and menu checks. The file includes the menu-loader commands and sample-file results.
-Run the checks promptly because session phases change with the server clock.
-The loader refuses sessions that cross midnight or a reload before the previous scenarios end. It prints the next permitted time.
-A later run replaces active fixture cards. The loader never runs at startup or through a migration.
 
 ### Everyday commands
 

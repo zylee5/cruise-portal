@@ -60,6 +60,11 @@ class DiningMenus {
 
     Response handle(String method, String path, Map<String, String> input, UUID requestId) {
         var parts = path.split("/");
+        // F-10 contract, Decision 13: published demo accounts cannot upload menu files in the cloud demo.
+        if (method.equals("POST") && (path.endsWith("/file") || path.endsWith("/menu-files")) && access.refuseDemoGuardedUpload(parts[3], requestId)) {
+            throw new DiningProblem(403, "DEMO_ACCOUNT_PROTECTED",
+                    "This account is part of the public demo, so file uploads are blocked. The seeded menus stay available.");
+        }
         UUID id = DiningRequest.uuid(parts[3], "id");
         UUID restaurant = switch (parts[2]) {
             case "restaurants" -> id;
