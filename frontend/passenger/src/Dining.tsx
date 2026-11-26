@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { Icon } from './icons';
 import { PassengerApiError, passengerApi } from './passengerApi';
 import type { DiningSession, DiningWindow, GroupMember, Reservation } from './passengerApi';
-import { admissionName, dayButton, dayName, localDateTime, localMoment, mealName, mealWord, nameList, seatsText, usedShare } from './diningFormat';
+import { admissionName, dayButton, dayName, localDateTime, localMoment, mealName, mealWord, seatsText, usedShare } from './diningFormat';
 import { PeopleSheet, ReservedResult } from './Reserve';
 import type { Choice } from './Reserve';
 
@@ -18,14 +18,7 @@ type Props = {
   flash?: string;
 };
 
-/** The line under the times for the viewer's own reservation (R-03 §3 Frontend). */
-export function mineLine(mine: NonNullable<DiningSession['mine']>) {
-  if (!mine.manager) return `You have a seat. ${mine.managerGivenName} manages it.`;
-  if (!mine.attending) return `You manage seats for ${nameList(mine.attendeeNames)}.`;
-  return mine.attendeeNames.length === 0 ? 'You have a seat.' : `${nameList(['You', ...mine.attendeeNames])} have seats.`;
-}
-
-/** The info line for the viewer's own dining-limit conflict (mock 1.1, 1.2). */
+/** The reason on the viewer's unavailable row in the reserve sheet (R-03 Amendment UI-04). Session rows show no conflict line. */
 export function conflictLine(session: DiningSession, today: string) {
   const conflict = session.ownConflict;
   if (!conflict) return null;
@@ -118,7 +111,7 @@ export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) 
           : byRestaurant(sessions).map(group => <section key={group.id} className="card venue" aria-labelledby={`venue-${group.id}`}>
             <div className="vhead"><h2 id={`venue-${group.id}`}>{group.name}</h2>
               <span className="price-tag">{group.priceType === 'PAID' ? 'Paid' : 'Complimentary'}</span></div>
-            {group.sessions.map(session => <SessionRow key={session.id} session={session} today={data.today}
+            {group.sessions.map(session => <SessionRow key={session.id} session={session}
               canReserve={canReserve && Boolean(me)} onReserve={() => openReserve(session)} />)}
           </section>)}
     {reserving && viewer && group === null && <div className="overlay"><div className="scrim" aria-hidden="true" />
@@ -133,10 +126,9 @@ export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) 
   </main>;
 }
 
-function SessionRow({ session, today, canReserve, onReserve }: { session: DiningSession; today: string; canReserve: boolean; onReserve: () => void }) {
+function SessionRow({ session, canReserve, onReserve }: { session: DiningSession; canReserve: boolean; onReserve: () => void }) {
   const state = session.availability;
   const mine = session.mine;
-  const conflict = mine ? null : conflictLine(session, today);
   const closedLabel = session.admissionType === 'RESERVATION_AND_WALK_IN' ? 'Walk-in only now' : 'Booking closed';
   const showsClose = (state === 'OPEN' || state === 'FULL') && session.bookingClosesLocal;
   const showsSeats = state === 'OPEN' || state === 'FULL';
@@ -154,8 +146,6 @@ function SessionRow({ session, today, canReserve, onReserve }: { session: Dining
     <span className="close-at">
       <span className="ln"><Icon name="door" />{admissionName(session.admissionType)}</span>
       {showsClose && <span className="ln"><Icon name="clock" />Booking closes <b>{localMoment(session.bookingClosesLocal!, session.sessionDate)}</b></span>}
-      {conflict && <span className="ln own"><Icon name="info" />{conflict}</span>}
-      {mine && <span className="ln mine">{mineLine(mine)}</span>}
       <a className="ln menu-ln" href={`#/dining/sessions/${encodeURIComponent(session.id)}/menu`}
         aria-label={`${mealName(session.mealPeriod)} menu, ${session.restaurantName}, ${session.localStart}`}><Icon name="menu" />{mealName(session.mealPeriod)} menu</a>
     </span>

@@ -389,16 +389,17 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The F-05 sign-in, CSRF, and failure-message behavior does not change. The server continues to check all values. Tests change only for the heading text and the new empty-field check.
 - **References:** DESIGN.md; [F-05 contract](contracts/F-05-staff-authentication-audit.md); [F-09 contract](contracts/F-09-passenger-login.md).
 
-### UI-04 — Remove the personal status lines from the dining rows
+### UI-04 — Show places and times in dining rows and itinerary cards
 
-- [ ] **Task complete**
-- **Result:** Each passenger dining row shows only facts about the sitting: admission type, booking deadline, menu link, seats left, and the action button.
+- [x] **Task complete** — Approved. See [review record](reviews/UI-04.md).
+- **Result:** Each passenger dining row shows only facts about the sitting: admission type, booking deadline, menu link, seats left, and the action button. Each itinerary card shows the restaurant as its title, the meal period, the times, and the status.
 - **Scope:** Developer-approved scope, 26 November 2026, from the dining row critique:
   - Remove the row line that says who has seats or who manages the reservation.
   - Remove the row line about the passenger's own meal-limit or overlap conflict.
   - Keep "My reservation" on booked rows, the reason on the passenger's unavailable row in the reserve sheet, and the manager on the reservation page.
+  - Itinerary cards (developer decision, 26 November 2026): remove the attendees and the manager. Show the restaurant as the title and the meal period below it. The Managed tab does not change.
 - **Acceptance checks:** The API does not change. The R-03 and R-04 reservation rules and sheet behavior do not change. Tests change only for the removed row lines.
-- **References:** DESIGN.md; [R-03 contract](contracts/R-03-individual-dining-reservation.md) Amendment UI-04; [R-04 contract](contracts/R-04-group-dining-reservation.md).
+- **References:** DESIGN.md; [R-03 contract](contracts/R-03-individual-dining-reservation.md) and [R-07 contract](contracts/R-07-dining-itinerary-and-managed-reservations.md) Amendment UI-04; [R-04 contract](contracts/R-04-group-dining-reservation.md).
 
 ## EARLY CLOUD DEPLOYMENT OF M1–M3
 

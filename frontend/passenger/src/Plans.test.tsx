@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
-import { PlansPage, itineraryMeta, managedLine } from './Plans';
+import { PlansPage, managedLine } from './Plans';
 import type { ItineraryItem, ManagedItem } from './Plans';
 
 // Fictional people and plans for these disposable tests only.
@@ -42,8 +42,10 @@ describe('R-07 my plans', () => {
     expect(screen.getByText('Day 2 of 5')).toBeInTheDocument();
     const today = screen.getByRole('link', { name: /20:00/u });
     expect(today).toHaveAttribute('href', '#/reservations/today');
-    expect(today).toHaveTextContent('Fictional Coral Dining · You, Faye and Gus · You manage');
-    expect(screen.getByRole('link', { name: /18:30/u })).toHaveTextContent('You and Faye · Faye manages');
+    // R-07 Amendment UI-04: the restaurant is the title and the meal is below it. No attendees and no manager.
+    expect(within(today).getByText('Fictional Coral Dining')).toHaveClass('title');
+    expect(today).not.toHaveTextContent(/manage|Faye|Gus/u);
+    expect(screen.getByRole('link', { name: /18:30/u })).not.toHaveTextContent(/manages|Faye/u);
     expect(within(screen.getByRole('link', { name: /18:00/u })).getByText('Ended')).toBeInTheDocument();
   });
 
@@ -83,8 +85,7 @@ describe('R-07 my plans', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('writes the item and managed lines', () => {
-    expect(itineraryMeta(item('x', { attendees: [gus, ada], manager: ada, viewerManages: false }), 'p-gus')).toBe('Fictional Coral Dining · You and Ada · Ada manages');
+  it('writes the managed line', () => {
     expect(managedLine({ reservationId: 'm', sessionDate: '', mealPeriod: 'DINNER', localStart: '', localEnd: '', restaurantName: '',
       attendees: [ada, faye], viewerAttends: true }, 'p-ada')).toBe('You and Faye');
   });

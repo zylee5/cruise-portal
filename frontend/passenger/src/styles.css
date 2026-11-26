@@ -143,8 +143,6 @@ form > button[type=submit] { margin-top: 1.75rem; }
 .sess .close-at b { font-weight: 700; color: var(--bridge-navy); }
 .sess .ln { display: flex; align-items: center; gap: 6px; }
 .sess .ln .ico { width: 15px; height: 15px; }
-.sess .ln.mine { color: var(--sea-glass); font-weight: 700; }
-.sess .ln.own { color: var(--bridge-navy); font-weight: 600; }
 .sess .state { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); text-align: right; }
 .sess.past .st, .sess.past .close-at { color: var(--faded); }
 .sess .meter { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }

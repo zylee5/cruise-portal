@@ -28,16 +28,6 @@ function voyageDay(date: string, voyage: { startDate: string; endDate: string } 
   return `Day ${day(date) - day(voyage.startDate) + 1} of ${day(voyage.endDate) - day(voyage.startDate) + 1}`;
 }
 
-/** "You, Faye and Gus · Ada manages" (R-07 Decision 1). */
-export function itineraryMeta(item: ItineraryItem, me: string) {
-  const names = item.attendees.map(person => person.passengerId === me ? 'You' : person.givenName);
-  const ordered = names.includes('You') ? ['You', ...names.filter(name => name !== 'You')] : names;
-  const parts = [item.restaurantName, nameList(ordered)];
-  if (!item.viewerManages) parts.push(`${item.manager.givenName} manages`);
-  else if (item.attendees.length > 1) parts.push('You manage');
-  return parts.join(' · ');
-}
-
 export function managedLine(item: ManagedItem, me: string) {
   const others = item.attendees.filter(person => person.passengerId !== me).map(person => person.givenName);
   return item.viewerAttends ? (others.length ? `${nameList(['You', ...others])}` : 'You') : `You manage seats for ${nameList(others)}`;
@@ -81,12 +71,12 @@ export function PlansPage({ tab, heading, onSignedOut, voyage, flash }: Props) {
         <p role="alert">Check your connection to the ship network.</p>
         <button type="button" className="secondary compact" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Try again</button></section>
         : !itinerary || !managed || !me ? <section className="card"><p role="status" className="loading">Loading your plans…</p></section>
-          : showManaged ? <Managed items={managed} me={me} /> : <ItineraryList itinerary={itinerary} me={me} voyage={voyage} />}
+          : showManaged ? <Managed items={managed} me={me} /> : <ItineraryList itinerary={itinerary} voyage={voyage} />}
     </main>
   </>;
 }
 
-function ItineraryList({ itinerary, me, voyage }: { itinerary: Itinerary; me: string; voyage: Props['voyage'] }) {
+function ItineraryList({ itinerary, voyage }: { itinerary: Itinerary; voyage: Props['voyage'] }) {
   if (itinerary.items.length === 0) {
     return <section className="card empty"><h2>No plans yet</h2><p>Reserve dining from What's on.</p>
       <a className="button secondary" href="#/dining">Go to What's on</a></section>;
@@ -103,8 +93,9 @@ function ItineraryList({ itinerary, me, voyage }: { itinerary: Itinerary; me: st
     {(ended ? [...items].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) : items).map(item => <a key={item.reservationId}
       className={`stub${ended ? ' past' : ''}`} href={`#/reservations/${item.reservationId}`}>
       <span className="when"><span className="t">{item.localStart}</span><span className="t-end">to {item.localEnd}</span></span>
-      <span className="what"><span className="title">{mealName(item.mealPeriod)}</span>
-        <span className="meta">{itineraryMeta(item, me)}</span>
+      {/* R-07 Amendment UI-04: the place is the title. The reservation page shows the people and the manager. */}
+      <span className="what"><span className="title">{item.restaurantName}</span>
+        <span className="meta">{mealName(item.mealPeriod)}</span>
         <span className="tail"><span className={`pill ${ended ? 'full' : 'active'}`}>{ended ? 'Ended' : 'Reserved'}</span></span></span>
     </a>)}
   </section>;
