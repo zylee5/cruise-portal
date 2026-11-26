@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs in the Deploy workflow (F-10 contract, Decision 9). It sends compose.cloud.yaml and infra/server/deploy.sh
+# Runs in the Deploy workflow (F-10 contract, Decision 9). It sends compose.cloud.yaml, infra/server/deploy.sh, and reset-demo.sh
 # to the server inside one Systems Manager Run Command, waits for the result, and prints the server output.
 #
 # Required environment: INSTANCE_ID, REGISTRY, TAG, AWS_REGION, and GITHUB_OUTPUT.
@@ -25,6 +25,8 @@ commands = [
     f"chmod 0711 {app}",
     f"echo '{encoded('compose.cloud.yaml')}' | base64 -d > {app}/compose.cloud.yaml",
     f"echo '{encoded('infra/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
+    f"echo '{encoded('infra/server/reset-demo.sh')}' | base64 -d > {app}/reset-demo.sh",
+    f"chmod 0500 {app}/reset-demo.sh",
     f"chmod 0500 {app}/deploy.sh",
     f"DEPLOY_TAG='{os.environ['TAG']}' REGISTRY='{os.environ['REGISTRY']}' bash {app}/deploy.sh",
 ]

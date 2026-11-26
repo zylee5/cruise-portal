@@ -2,7 +2,8 @@
 # The deploy workflow tags each image with its commit SHA. A tag cannot change.
 
 locals {
-  image_repositories = toset(["backend", "passenger", "staff"])
+  # fixtures: the demo seeder image (F-10 contract, Decision 10).
+  image_repositories = toset(["backend", "passenger", "staff", "fixtures"])
 }
 
 resource "aws_ecr_repository" "app" {

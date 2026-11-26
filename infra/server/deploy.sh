@@ -11,6 +11,7 @@
 #   2. Sign in to ECR, pull the three images with the new env file, and sign out. A failure stops the script.
 #   3. Move the new env file and secret files into place, and start the services.
 #   4. Wait until the backend health check passes through the passenger nginx.
+#   5. Install the demo reset timer (F-10 contract, Decision 10). The workflow also writes reset-demo.sh to APP_DIR.
 # The script never prints a parameter value.
 set -euo pipefail
 umask 077
@@ -32,6 +33,7 @@ fail() {
 [[ "${DEPLOY_TAG:-}" =~ ^[0-9a-f]{40}$ ]] || fail 'DEPLOY_TAG must be a full commit SHA.'
 [[ "${REGISTRY:-}" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com$ ]] || fail 'REGISTRY must be the ECR registry host.'
 [[ -f "$APP_DIR/compose.cloud.yaml" ]] || fail "$APP_DIR/compose.cloud.yaml is missing."
+[[ -f "$APP_DIR/reset-demo.sh" ]] || fail "$APP_DIR/reset-demo.sh is missing."
 
 env_file="$APP_DIR/cloud.env"
 compose_with() { # env file, then compose arguments
@@ -85,6 +87,7 @@ cat >"$staging/cloud.env" <<ENV
 BACKEND_IMAGE=$REGISTRY/cruise-portal-backend:$DEPLOY_TAG
 PASSENGER_IMAGE=$REGISTRY/cruise-portal-passenger:$DEPLOY_TAG
 STAFF_IMAGE=$REGISTRY/cruise-portal-staff:$DEPLOY_TAG
+FIXTURES_IMAGE=$REGISTRY/cruise-portal-fixtures:$DEPLOY_TAG
 MENU_STORAGE_BUCKET=$MENU_STORAGE_BUCKET
 POSTGRES_USER=${value[postgres-user]}
 POSTGRES_PASSWORD=${value[postgres-password]}
@@ -101,6 +104,9 @@ echo 'Parameters: six read, files written with mode 0400.'
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 pull_status=0
 compose_with "$staging/cloud.env" pull --quiet || pull_status=$?
+if (( pull_status == 0 )); then
+  docker pull -q "$REGISTRY/cruise-portal-fixtures:$DEPLOY_TAG" >/dev/null || pull_status=$?
+fi
 docker logout "$REGISTRY" >/dev/null
 (( pull_status == 0 )) || fail 'Cannot pull the images. Nothing changed.'
 
@@ -128,4 +134,30 @@ done
 echo 'Health: the backend answers through the passenger nginx.'
 "${compose[@]}" logs --no-color backend 2>/dev/null | grep -E 'Successfully applied|is up to date|Schema .* is up to date' | tail -n 2 || true
 "${compose[@]}" ps --format '{{.Service}} {{.State}} {{.Image}}'
+
+# 5. The demo reset timer. Times are ship time. A stopped server misses a run, and the next run repairs the data.
+cat >/etc/systemd/system/cruise-portal-demo-reset.service <<UNIT
+[Unit]
+Description=Reset the Cruise Portal demo data
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/reset-demo.sh
+UNIT
+cat >/etc/systemd/system/cruise-portal-demo-reset.timer <<'UNIT'
+[Unit]
+Description=Reset the Cruise Portal demo data at fixed times
+
+[Timer]
+OnCalendar=*-*-* 08:35,12:35,16:35 Asia/Kuala_Lumpur
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now cruise-portal-demo-reset.timer >/dev/null
+echo 'Demo reset timer: 08:35, 12:35, and 16:35 Asia/Kuala_Lumpur.'
 echo 'DEPLOY_RESULT=success'
