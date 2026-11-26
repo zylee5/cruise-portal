@@ -12,6 +12,53 @@ Planned Phase 1 features include activity reservations, dining menus and attenda
 The stack uses two React/TypeScript applications, one Spring Boot modular monolith, and PostgreSQL.
 See the [PRD](docs/PRD_v1.2.md) for requirements and the [TDD](docs/TDD_v0.17.md) for technical design.
 
+## Try the demo
+
+| Site | Address |
+|---|---|
+| Passenger portal | <https://passenger.moonvoyager.dev> |
+| Staff portal | <https://staff.moonvoyager.dev> |
+
+- The site runs Monday to Friday, 08:30 to 20:00 Malaysia time (UTC+8). At other times it is offline.
+- The demo is shared. You can see changes that other visitors make.
+- All data resets at 08:35, 12:35, and 16:35 Malaysia time. All people and data are fictional.
+- There are two sets of accounts. If sign-in says that an account is temporarily restricted, use the other set.
+
+### Staff accounts
+
+| Role | Set 1 | Set 2 | Password |
+|---|---|---|---|
+| Administrator | `STAFF-000001` | `STAFF-000004` | `RoyalMariner-Admin-1` / `RoyalMariner-Admin-2` |
+| Restaurant manager | `STAFF-000002` (Rasa Dining Room) | `STAFF-000005` (Tide & Grill) | `RoyalMariner-Manager-1` / `RoyalMariner-Manager-2` |
+| Entry host | `STAFF-000003` (Rasa Dining Room) | `STAFF-000006` (Tide & Grill) | `RoyalMariner-Host-1` / `RoyalMariner-Host-2` |
+
+The published accounts refuse changes that would stop other visitors from using them, for example a disabled account or a new password.
+To try those actions, use the practice accounts in the staff list: Arjun Nair, Siti Hajar binti Osman, Ong Kok Leong, Rachel Yeoh Pei Shan, and Sarah Mitchell.
+
+### Passenger accounts
+
+Sign in with the booking reference and a personal PIN. Entry hosts enter the cruise card number to check in a guest.
+
+| Booking reference | Passenger | PIN | Cruise card |
+|---|---|---|---|
+| `RM-7K2Q4M` | Kenneth Wong Chee Keong | `472915` | `CC-RM00000000000101` |
+| `RM-7K2Q4M` | Siew Lan Chan | `836204` | `CC-RM00000000000102` |
+| `RM-7K2Q4M` | Jun Hao Wong (child) | `591738` | `CC-RM00000000000103` |
+| `RM-4P8V2T` | Ahmad Faizal bin Yusof | `628401` | `CC-RM00000000000201` |
+| `RM-4P8V2T` | Farah Nadia binti Kamal | `905317` | `CC-RM00000000000202` |
+| `RM-4P8V2T` | Aiman bin Ahmad Faizal (child) | `314862` | `CC-RM00000000000203` |
+| `RM-9D3H6W` | Rajesh Kumar a/l Muthu | `270593` | — |
+
+### Things to try
+
+1. **Reserve dinner.** Sign in to the passenger portal as Kenneth. Reserve a later sitting for the group. A child can attend but cannot manage a reservation.
+2. **Check in a guest.** Sign in as the Set 1 entry host. Open the current Rasa Dining Room sitting and enter Kenneth's cruise card.
+3. **Plan the menus.** Sign in as the Set 1 restaurant manager. Change a session or the menu plan, then see the change as a passenger.
+4. **Manage staff.** Sign in as an administrator. Change roles and venue access for a practice account. Try the same change on a published account to see the protection.
+5. **See a refusal.** Sign in as Rajesh. His voyage participation is inactive, so sign-in is refused.
+
+The [TDD](docs/TDD_v0.17.md), the [feature contracts](docs/contracts/), and the [task reports](docs/reviews/) explain the design and the verification of each feature.
+
 ## Run locally
 
 ### Prerequisites
@@ -83,7 +130,7 @@ bash tests/local/load-demo-data.sh
 ```
 
 The command asks you to type `RESET`. It deletes all local data and loads the same dataset as the cloud site, in one transaction. A failed run changes nothing.
-The published accounts and the things to try are in the demo guide (F-10.8).
+The published accounts and the things to try are in [Try the demo](#try-the-demo).
 
 To create upload samples for menu files, run `bash tests/local/make-menu-samples.sh`. The samples go to the ignored `.local/menu-samples/` directory.
 They include invalid files and the harmless EICAR antivirus test string. Keep this directory local.
