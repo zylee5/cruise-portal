@@ -18,7 +18,8 @@ class StaffAuthenticationTests {
     @Autowired private org.springframework.security.web.FilterChainProxy springSecurityFilterChain;
     @Autowired private tools.jackson.databind.ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private Argon2PasswordEncoder encoder;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private Argon2PasswordEncoder encoder;
+    @Autowired private java.util.concurrent.Semaphore loginSlots;
     @Autowired private StaffAccountManagement accounts;
     @Autowired private org.springframework.transaction.PlatformTransactionManager manager;
     private static final String PASSWORD = "Disposable-Mixed-Case-Only";
@@ -258,8 +259,9 @@ class StaffAuthenticationTests {
         int events = jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class);
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_reject_event CHECK(request_id <> '" + rejected + "'::uuid)");
         try {
-            assertThatThrownBy(() -> service.execute(StaffApiRoutes.find("POST", "/auth/login"), "/auth/login", anonymous.cookie(),
-                    Map.of("staffId", id, "password", PASSWORD), rejected)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            var pending = new org.springframework.transaction.support.TransactionTemplate(manager).execute(status ->
+                    service.prepareLogin(anonymous.cookie(), Map.of("staffId", id, "password", PASSWORD), rejected));
+            assertThatThrownBy(pending::finish).isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(call("GET", "/auth/session", anonymous.cookie(), null, Map.of()).status()).isEqualTo(401);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class)).isEqualTo(events);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_login_guard WHERE login_key=?", Integer.class,id)).isZero();
@@ -274,7 +276,10 @@ class StaffAuthenticationTests {
         var second = csrf(null);
         try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             var tasks = new java.util.ArrayList<java.util.concurrent.Callable<Integer>>();
-            for (int n=0; n<6; n++) {
+            for (int n = 0; n < 4; n++) {
+                assertThat(call("POST", "/auth/login", first.cookie(), token(first), Map.of("staffId", id, "password", "wrong")).status()).isEqualTo(401);
+            }
+            for (int n = 0; n < 2; n++) {
                 var anonymous = n % 2 == 0 ? first : second;
                 tasks.add(() -> call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
                         Map.of("staffId",id,"password","wrong")).status());
@@ -289,6 +294,61 @@ class StaffAuthenticationTests {
             assertThat(rejected).isEqualTo(2);
         }
     }
+    @Test
+    void capacityRefusalPreservesTheAnonymousSessionAndFailureBudget() {
+        String id = account(false);
+        var anonymous = csrf(null);
+        int slots = loginSlots.drainPermits();
+        try {
+            assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
+                    Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(503);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_login_guard WHERE login_key=?", Integer.class, id)).isZero();
+        } finally {
+            loginSlots.release(slots);
+        }
+        assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
+                Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(200);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"disable", "reset", "expire"})
+    void hashingAllowsOtherStaffRequestsAndRechecksTheSessionAndCredential(String change) throws Exception {
+        String id = account(false);
+        var other = login(account(false));
+        var anonymous = csrf(null);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var resume = new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            started.countDown();
+            assertThat(resume.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(encoder).matches(org.mockito.ArgumentMatchers.eq(PASSWORD), org.mockito.ArgumentMatchers.anyString());
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = pool.submit(() -> call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
+                    Map.of("staffId", id, "password", PASSWORD)));
+            try {
+                assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var independent = pool.submit(() -> call("GET", "/auth/session", other.cookie(), null, Map.of()));
+                assertThat(independent.get(5, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(200);
+                if (change.equals("expire")) {
+                    jdbc.update("UPDATE spring_session SET expiry_time=0 WHERE session_id=?", anonymous.cookie());
+                } else if (change.equals("disable")) {
+                    jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?", id);
+                } else {
+                    jdbc.update("UPDATE staff_credential SET password_hash=? WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)",
+                            encoder.encode("Replacement-Disposable-Only"), id);
+                }
+            } finally {
+                resume.countDown();
+            }
+            var result = pending.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(result.status()).isEqualTo(change.equals("expire") ? 403 : 401);
+            assertThat(result.cookie()).isNull();
+            assertThat(call("GET", "/auth/session", anonymous.cookie(), null, Map.of()).status()).isEqualTo(401);
+        }
+    }
+
     @Test
     void logoutAuditFailureRetainsSessionForRetry() {
         var signed = login(account(true));
