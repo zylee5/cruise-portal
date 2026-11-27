@@ -31,6 +31,7 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 | F-10.8 | One demo seeder for local and cloud, the published demo accounts and their guard, the scheduled and manual reset, the README demo guide, and a smoke test of the deployed site (Decisions 5, 10, and 13). |
 | F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
 | ENV-01 | The cloud environment gets the name `demo` in all configuration, folders, workflows, and AWS tags (Decision 14). It runs before F-10.10, so that the public repository has the final names. |
+| ENV-01.1 | ENV-01 cutover results in the report and corrected cutover commands. Terraform ignores the server public-address value while the server is stopped (Decision 8a). |
 | F-10.10 | The repository becomes public after a full-history secret and personal-data scan. The developer changes the setting. |
 
 Excluded:
@@ -176,6 +177,7 @@ Developer decisions, 25 November 2026 (F-10.3):
 - The server disk is the root volume: encrypted `gp3`, 20 GiB. The database uses this disk.
 - A first-boot script installs only Docker and a pinned Docker Compose plugin. The script checks the plugin checksum. Later tasks install all other software.
 - Terraform reads the latest Amazon Linux 2023 ARM64 image when it creates the server. Terraform ignores later image and first-boot script changes. A new image release must not replace the server or delete the database.
+- ENV-01.1 (developer decision, 27 November 2026): Terraform also ignores `associate_public_ip_address` on the server. A stopped server has no public address. AWS then reports the value as `false`, and a plan proposed to replace the server. The server keeps its automatically assigned address when it runs (Decision 1a). A change to this setting needs a new server and developer approval.
 - The server requires IMDSv2 with a hop limit of one. Application containers use the Compose bridge and cannot obtain the host identity.
 - The server has termination protection.
 - The host renews the menu credentials before expiration. It replaces the credential file atomically. A failed renewal preserves the previous file.
