@@ -21,9 +21,11 @@ Read this technical design together with PRD v1.2. The PRD is authoritative for 
 | Database migrations | Flyway with versioned SQL files |
 | Frontends | Two separate React + TypeScript + Vite single-page applications (SPAs) |
 | Files | Private S3-compatible object storage |
-| Backend design | One modular monolith with ten modules |
+| Backend design | One modular monolith with the modules in §2.1 |
 
 Test patch updates before using them. Deploy the two SPAs separately. Both use one shared Spring Boot application and one logical database. Modules communicate through approved Java public interfaces, not internal HTTP microservice calls. Use direct Java calls for operations that need an immediate answer. Persist reminder and notification jobs in PostgreSQL; do not add a message broker or Spring Modulith event-publication registry for Phase 1.
+
+Group frontend files by user workflow within each app. Keep component tests beside the components they cover.
 
 ### 1.2 Deployment architecture
 
@@ -66,7 +68,7 @@ Each module owns its data and private implementation. Other modules use only the
 | **Activity** | Venues, voyage-specific sessions, saved items, reservations, attendance and activity corrections/history | Discovery, reservation queries/commands and attendance results |
 | **Notification** | Announcements, recipients, dismissals, reminders and jobs | Message commands and passenger message queries |
 | **Payment** | External manual payments, charges, refunds, allocations and payment change history | Authorized payment-record operations |
-| **Passenger Experience** | Combined passenger views without copied reservation records | Itinerary, saved and managed-reservation queries |
+| **Passenger Plans** | Combined passenger views without copied reservation records | Itinerary, saved and managed-reservation queries |
 | **Dashboard** | Calculated current-voyage results, not additional source records | Operational queries |
 | **Audit** | Central security, administrative and cross-cutting audit events | Authorized immutable audit write/read operations |
 
@@ -74,7 +76,7 @@ Each module owns its data and private implementation. Other modules use only the
 
 ### 2.2 Encapsulation and public interfaces
 
-Use feature-first Java packages. Each module has a public API area for interfaces and immutable `record` DTOs, with private web, application, domain and persistence areas as needed. Keep JPA entities and repositories private to their module. Exchange UUIDv7 identifiers and immutable DTOs; map DTOs manually initially. Keep business transaction boundaries in the owning module. Never import another module's private classes or use its repository.
+Organize Java modules by business responsibility. Update this TDD in the same pull request when the module list, ownership, or allowed dependencies change. Use feature-first Java packages. Each module has a public API area for interfaces and immutable `record` DTOs, with private web, application, domain and persistence areas as needed. Keep JPA entities and repositories private to their module. Exchange UUIDv7 identifiers and immutable DTOs; map DTOs manually initially. Keep business transaction boundaries in the owning module. Never import another module's private classes or use its repository.
 
 Use Spring Modulith `@ApplicationModule(allowedDependencies = ...)`, `@NamedInterface` and `ApplicationModules.verify()`. Fail CI when modules have forbidden dependencies or cycles. Final interface names and method signatures are defined in feature contracts, not in this document.
 
@@ -89,7 +91,7 @@ Use Spring Modulith `@ApplicationModule(allowedDependencies = ...)`, `@NamedInte
 | Activity | Voyage, Passenger, Staff & Access, Payment, Notification, Audit |
 | Notification | Passenger, Audit |
 | Payment | Audit |
-| Passenger Experience | Passenger, Dining, Activity, Notification |
+| Passenger Plans | Passenger, Dining, Activity, Notification |
 | Dashboard | Voyage, Passenger, Dining, Activity |
 | Audit | None |
 
@@ -200,7 +202,7 @@ Phase 1 needs manual account handling, authentication, independent sessions, ess
 |---|---|
 | Notification | Announcements, targeting, recipients, dismissal history, passenger notifications, reminder preferences and durable jobs |
 | Payment | Individual attendee charges, manual external payments, allocations, refunds, adjustments and change history |
-| Passenger Experience | Compose queries from source-owning modules; do not copy reservation records |
+| Passenger Plans | Compose queries from source-owning modules; do not copy reservation records |
 | Dashboard | Query current operational sources; no warehouse or summary tables initially |
 | Audit | Central immutable audit events; domain-specific histories stay with their owning modules |
 

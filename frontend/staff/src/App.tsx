@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StaffAccounts } from './StaffAccounts';
-import { PasswordChange } from './PasswordChange';
-import { AuthFrame, StaffShell } from './PortalFrame';
-import type { StaffSection } from './PortalFrame';
-import { Roles } from './Roles';
-import { Restaurants } from './Restaurants';
-import { staffApi } from './staffApi';
-import { FieldError, FormFeedback, fieldAttributes } from './FormValidation';
-import type { FieldErrors, FieldInfo } from './FormValidation';
+import { StaffAccounts } from './features/staff-accounts/StaffAccounts';
+import { PasswordChange } from './features/staff-accounts/PasswordChange';
+import { AuthFrame, StaffShell } from './shell/PortalFrame';
+import type { StaffSection } from './shell/PortalFrame';
+import { Roles } from './features/staff-accounts/Roles';
+import { Restaurants } from './features/dining/Restaurants';
+import { staffApi } from './shared/staffApi';
+import { FieldError, FormFeedback, fieldAttributes } from './shared/FormValidation';
+import type { FieldErrors, FieldInfo } from './shared/FormValidation';
 
 const base = '/api/v1/staff/auth';
 const request = (url: string, options: RequestInit = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(8000) });

@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { initials } from './PortalFrame';
-import * as api from './staffApi';
+import { initials } from './shell/PortalFrame';
+import * as api from './shared/staffApi';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 it('capitalizes the actual Staff ID while preserving password case and supports visibility', async () => {

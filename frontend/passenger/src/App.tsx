@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DiningPage } from './Dining';
-import { PlansPage } from './Plans';
-import { ReservationPage } from './Reservation';
-import { SessionMenuPage } from './SessionMenu';
-import { Deadlines, ReservationActions, RowAction } from './ReservationActions';
-import { HorizonArt } from './HorizonArt';
-import { Icon } from './icons';
-import { PassengerApiError, passengerApi, unavailable } from './passengerApi';
-import type { VoyageSummary } from './passengerApi';
-import { initials, utcOffset, voyageDate } from './voyageFormat';
+import { DiningPage } from './features/dining/Dining';
+import { PlansPage } from './features/plans/Plans';
+import { ReservationPage } from './features/dining/Reservation';
+import { SessionMenuPage } from './features/dining/SessionMenu';
+import { Deadlines, ReservationActions, RowAction } from './features/dining/ReservationActions';
+import { HorizonArt } from './shell/HorizonArt';
+import { Icon } from './shared/icons';
+import { PassengerApiError, passengerApi, unavailable } from './shared/passengerApi';
+import type { VoyageSummary } from './shared/passengerApi';
+import { initials, utcOffset, voyageDate } from './shared/voyageFormat';
 
 type View = 'checking' | 'signed-out' | 'signed-in';
 type Route = 'dining' | 'voyage' | 'reservation' | 'plans' | 'managed' | 'menu';

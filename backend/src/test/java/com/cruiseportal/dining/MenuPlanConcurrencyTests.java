@@ -8,6 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.cruiseportal.audit.api.AuditTrail;
+import com.cruiseportal.dining.menu.MenuScanner;
+import com.cruiseportal.dining.menu.MenuStorage;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffActor;
 import com.cruiseportal.voyage.api.VoyageDirectory;
