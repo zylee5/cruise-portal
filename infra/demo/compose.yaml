@@ -1,7 +1,7 @@
-# Cloud server only (F-10 contract, Decisions 1, 2, 6, 6a, and 7). Local development uses compose.yaml.
+# Demo server only (F-10 contract, Decisions 1, 2, 6, 6a, 7, and 14). Local development uses the root compose.yaml.
 #
 # The deploy workflow (F-10.7) writes the env file and the secret files from Parameter Store, then runs:
-#   docker compose --env-file <env file> -f compose.cloud.yaml up -d
+#   docker compose --env-file <env file> -f compose.yaml up -d
 # The env file supplies BACKEND_IMAGE, PASSENGER_IMAGE, STAFF_IMAGE, MENU_STORAGE_BUCKET, POSTGRES_USER,
 # POSTGRES_PASSWORD, STAFF_IDENTITY_ZONE, BACKEND_SECRETS_DIR, and TUNNEL_SECRETS_DIR.
 # Each secret file has mode 0400 and the owner of its container user.
@@ -10,8 +10,8 @@
 # to staff:8080 (F-10 contract, Decision 2). Each SPA nginx forwards /api/v1/ to the backend (Decision 3).
 # The backend receives temporary credentials for the menu bucket.
 
-# A different project name from compose.yaml, so that the two never share containers or volumes.
-name: cruise-portal-cloud
+# A different project name from the root compose.yaml, so that the two never share containers or volumes.
+name: cruise-portal-demo
 
 x-logging: &logging
   driver: json-file
@@ -42,7 +42,7 @@ services:
     restart: unless-stopped
     logging: *logging
     environment:
-      SPRING_PROFILES_ACTIVE: cloud
+      SPRING_PROFILES_ACTIVE: demo
       AWS_CONFIG_FILE: /run/menu-identity/config
       AWS_EC2_METADATA_DISABLED: "true"
       MENU_STORAGE_REGION: ap-southeast-1
@@ -64,7 +64,7 @@ services:
       postgres:
         condition: service_healthy
 
-  # The cloud-runtime images of frontend/Dockerfile, built for linux/arm64 (F-10.7).
+  # The demo-runtime images of frontend/Dockerfile, built for linux/arm64 (F-10.7).
   passenger:
     image: ${PASSENGER_IMAGE:?Set PASSENGER_IMAGE}
     restart: unless-stopped

@@ -1,5 +1,5 @@
 # Permissions of the GitHub deploy role (F-10 contract, Decisions 1a, 8a, and 9).
-# The bootstrap stack created the role with no permissions. Only the production environment can assume it.
+# The bootstrap stack created the role with no permissions. Only the demo environment can assume it.
 # The role cannot read Parameter Store. The server reads the secrets with its own role.
 
 data "aws_iam_role" "github_deploy" {

@@ -14,7 +14,7 @@ fail() {
   exit 1
 }
 
-[[ -f "$APP_DIR/cloud.env" && -f "$APP_DIR/compose.cloud.yaml" ]] \
+[[ -f "$APP_DIR/demo.env" && -f "$APP_DIR/compose.yaml" ]] \
   || fail 'No deploy found. Run the Deploy workflow first.'
 for key in "${KEY_FILES[@]}"; do
   [[ -f "$KEYS_DIR/$key" && -s "$KEYS_DIR/$key" && ! -L "$KEYS_DIR/$key" ]] \
@@ -29,7 +29,7 @@ archive="$work/backup.tar"
 object="postgres/$(date -u +%Y%m%dT%H%M%SZ)-${work##*.}.tar"
 
 # Use the deployed PostgreSQL client and the container's credentials for the dump.
-docker compose --env-file "$APP_DIR/cloud.env" -f "$APP_DIR/compose.cloud.yaml" exec -T postgres sh -ec '
+docker compose --env-file "$APP_DIR/demo.env" -f "$APP_DIR/compose.yaml" exec -T postgres sh -ec '
   PGPASSWORD="$POSTGRES_PASSWORD" exec pg_dump --host=127.0.0.1 --username="$POSTGRES_USER" \
     --dbname="$POSTGRES_DB" --format=custom --no-password
 ' >"$work/database.dump" 2>/dev/null || fail 'Cannot dump the database. Check the PostgreSQL service.'

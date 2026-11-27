@@ -18,9 +18,10 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "cruise-portal"
-      Stack     = "bootstrap"
-      ManagedBy = "terraform"
+      Project     = "cruise-portal"
+      Stack       = "bootstrap"
+      Environment = "shared"
+      ManagedBy   = "terraform"
     }
   }
 }

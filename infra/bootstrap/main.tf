@@ -1,12 +1,12 @@
 # Bootstrap stack (F-10.2). The developer applies it once with administrator credentials.
 # It creates the Terraform state bucket, the GitHub OIDC identity provider,
 # and the GitHub deploy role. The deploy role has no permissions here.
-# The main stack (F-10.3) attaches the deploy permissions.
+# The demo stack (F-10.3, ENV-01) attaches the deploy permissions.
 
 locals {
   state_bucket_name  = "cruise-portal-tfstate-ba4468"
   github_repository  = "zylee5/cruise-portal"
-  github_environment = "production"
+  github_environment = "demo"
   # The repository uses GitHub immutable subject claims: "<owner>@<owner ID>/<repository>@<repository ID>".
   # A renamed, deleted, or re-created repository with the same name cannot match these IDs.
   # Read them with: gh api repos/zylee5/cruise-portal/actions/oidc/customization/sub
@@ -129,11 +129,11 @@ resource "aws_iam_openid_connect_provider" "github" {
 # 3. GitHub deploy role (no permissions in this stack)
 # ---------------------------------------------------------------------------
 
-# Only a workflow job of this repository in the production environment can
+# Only a workflow job of this repository in the demo environment can
 # assume the role. Branches, pull requests, and other repositories cannot.
 data "aws_iam_policy_document" "deploy_trust" {
   statement {
-    sid     = "GitHubProductionEnvironmentOnly"
+    sid     = "GitHubDemoEnvironmentOnly"
     effect  = "Allow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
@@ -158,7 +158,7 @@ data "aws_iam_policy_document" "deploy_trust" {
 
 resource "aws_iam_role" "github_deploy" {
   name                 = "cruise-portal-github-deploy"
-  description          = "GitHub Actions deploy role for the production environment of ${local.github_repository}"
+  description          = "GitHub Actions deploy role for the demo environment of ${local.github_repository}"
   assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
   max_session_duration = 3600
 }

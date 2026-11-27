@@ -4,11 +4,11 @@ output "state_bucket_name" {
 }
 
 output "github_deploy_role_name" {
-  description = "IAM role that the production GitHub environment assumes. The main stack attaches its permissions."
+  description = "IAM role that the demo GitHub environment assumes. The demo stack attaches its permissions."
   value       = aws_iam_role.github_deploy.name
 }
 
 output "github_deploy_role_arn" {
-  description = "Set this value as the AWS_DEPLOY_ROLE_ARN variable of the production GitHub environment (F-10.7). Do not commit it."
+  description = "Set this value as the AWS_DEPLOY_ROLE_ARN variable of the demo GitHub environment (F-10.7). Do not commit it."
   value       = aws_iam_role.github_deploy.arn
 }

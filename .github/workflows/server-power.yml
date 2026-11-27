@@ -16,7 +16,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: production-server
+  group: demo-server
   cancel-in-progress: false
 
 env:
@@ -28,7 +28,7 @@ jobs:
     name: ${{ inputs.action }} the server
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: production
+    environment: demo
     env:
       ACTION: ${{ inputs.action }}
     steps:

@@ -203,7 +203,7 @@ The [F-06.1 report](../reviews/F-06.1.md) preserves implementation and verificat
 
 An administrator cannot reset their own password through the interface. F-06.1 adds an explicit local command for the developer, as with the F-06 bootstrap.
 
-- Command: `bash tests/local/reset-staff-password.sh STAFF_ID`. The `staff-loader` image runs it against the local Compose database. It never runs at startup or through production migrations.
+- Command: `bash tools/local/reset-staff-password.sh STAFF_ID`. The `staff-loader` image runs it against the local Compose database. It never runs at startup or through production migrations.
 - It uses the same password generator and the same 24-hour temporary-credential rules as the interface. It accepts no password input.
 - It prints the generated password once, to the developer's terminal. It stores, logs, and audits no password.
 - It applies to an existing `PENDING_ACTIVATION`, `ACTIVE`, or `DISABLED` account. It rejects an unknown or `ARCHIVED` account. It preserves the account state.

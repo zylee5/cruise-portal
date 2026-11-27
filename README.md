@@ -84,14 +84,14 @@ Java, Maven, and Node run in containers. You do not need to install them on the 
 5. Create the two local identity keys and the passenger PIN lookup key:
 
    ```sh
-   bash tests/local/prepare-staff-secrets.sh
-   bash tests/local/prepare-passenger-secret.sh
+   bash tools/local/prepare-staff-secrets.sh
+   bash tools/local/prepare-passenger-secret.sh
    ```
 
 6. Generate development TLS material once:
 
    ```sh
-   bash tests/local/prepare-staff-tls.sh
+   bash tools/local/prepare-staff-tls.sh
    ```
 
 Git ignores `.env` and `.local/`. Never commit credentials, certificates, or private keys from these locations.
@@ -126,19 +126,19 @@ The raw API descriptions are `/api/v1/staff/openapi` and `/api/v1/passenger/open
 The database starts with empty application tables. To load the demo dataset, run:
 
 ```sh
-bash tests/local/load-demo-data.sh
+bash tools/local/load-demo-data.sh
 ```
 
 The command asks you to type `RESET`. It deletes all local data and loads the same dataset as the cloud site, in one transaction. A failed run changes nothing.
 The published accounts and the things to try are in [Try the demo](#try-the-demo).
 
-To create upload samples for menu files, run `bash tests/local/make-menu-samples.sh`. The samples go to the ignored `.local/menu-samples/` directory.
+To create upload samples for menu files, run `bash tools/local/make-menu-samples.sh`. The samples go to the ignored `.local/menu-samples/` directory.
 They include invalid files and the harmless EICAR antivirus test string. Keep this directory local.
 
 If no administrator can reset a staff password, run this local command with the Staff ID:
 
 ```sh
-bash tests/local/reset-staff-password.sh STAFF_ID
+bash tools/local/reset-staff-password.sh STAFF_ID
 ```
 
 The command prints a generated temporary password once. It replaces the credential, ends the account's sessions, and keeps its state.
@@ -196,18 +196,22 @@ The scripts under `tests/ci/` define check implementation details.
 | `backend/` | Spring Boot modules, SQL migrations, and backend tests |
 | `frontend/passenger/` | Passenger React application and component tests |
 | `frontend/staff/` | Staff React application and component tests |
-| `frontend/Dockerfile`, `frontend/nginx.conf` | Shared frontend build and web server configuration |
+| `frontend/Dockerfile` | Shared frontend build |
+| `frontend/nginx/` | Web server configuration: the image default, `local/`, and `demo/` |
+| `tools/local/` | Scripts that you run by hand for local setup, demo data, and staff passwords |
 | `tools/swagger-ui/` | Local-only interactive API documentation |
 | `tests/e2e/` | Playwright browser tests |
-| `tests/local/` | Local loaders, disposable verification stack, and proxy tests |
+| `tests/verify/` | Disposable verification stack and fixture checks |
+| `tests/proxy/` | Local and demo nginx proxy tests |
+| `tests/deploy/` | Demo server script tests |
+| `tests/quality/` | ESLint image for the quality checks |
 | `tests/ci/`, `.github/workflows/` | Docker-based checks and GitHub workflow |
-| `infra/bootstrap/`, `infra/main/` | Terraform for the AWS cloud deployment |
-| `infra/secrets/`, `infra/server/` | Cloud secret setup and the server deploy scripts |
+| `infra/bootstrap/` | Terraform for the shared AWS account setup: state storage and the GitHub deploy role |
+| `infra/demo/` | The `demo` cloud environment: Terraform, Compose file, secret setup, and server scripts |
 | [docs/](docs/) | Requirements, technical design, implementation plan, and feature contracts |
 | [docs/design/](docs/design/) | Feature-specific interface designs |
 | [docs/reviews/](docs/reviews/) | Task results, verification evidence, review notes, and approval status |
-| `compose.yaml` | Local services, database storage, and optional test services |
-| `compose.cloud.yaml` | Cloud server services: database, backend, and tunnel |
+| `compose.yaml` | The `local` environment: services, database storage, and optional test services |
 | `.env.example` | Local configuration template |
 | `PRODUCT.md`, `DESIGN.md` | Product context and approved visual design decisions |
 | `AGENTS.md` | Project instructions for coding agents |

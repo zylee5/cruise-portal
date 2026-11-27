@@ -1,4 +1,4 @@
-# Terraform and provider versions for the main stack (F-10 contract, Decision 8).
+# Terraform and provider versions for the demo stack (F-10 contract, Decisions 8 and 14).
 # Keep the versions the same as the bootstrap stack.
 
 terraform {
@@ -17,9 +17,10 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "cruise-portal"
-      Stack     = "main"
-      ManagedBy = "terraform"
+      Project     = "cruise-portal"
+      Stack       = "demo"
+      Environment = "demo"
+      ManagedBy   = "terraform"
     }
   }
 }

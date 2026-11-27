@@ -19,12 +19,12 @@ import org.springframework.test.context.ActiveProfiles;
 /** F-10.8: the cloud demo guard for the published accounts (F-10 contract, Decision 13). */
 class DemoAccountGuardTests {
     @Test
-    void theGuardIsOffByDefaultAndOnOnlyInTheCloudProfile() {
+    void theGuardIsOffByDefaultAndOnOnlyInTheDemoProfile() {
         assertThat(new DemoAccountGuard("off", false).enabled()).isFalse();
         assertThat(new DemoAccountGuard("off", true).enabled()).isFalse();
         assertThat(new DemoAccountGuard("on", true).enabled()).isTrue();
         assertThatThrownBy(() -> new DemoAccountGuard("on", false)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("only in the cloud profile");
+                .hasMessageContaining("only in the demo profile");
         for (String value : new String[] {"ON", "true", "", "yes"}) {
             assertThatThrownBy(() -> new DemoAccountGuard(value, true)).as(value).isInstanceOf(IllegalStateException.class);
         }
@@ -46,7 +46,7 @@ class DemoAccountGuardTests {
 
     @Nested
     @SpringBootTest(properties = "staff.demo-account-guard=on")
-    @ActiveProfiles("cloud")
+    @ActiveProfiles("demo")
     class GuardOn extends StaffManagementTestSupport {
         @AfterEach
         void clearSecurityContext() {

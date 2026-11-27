@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploy on the cloud server (F-10 contract, Decisions 7 and 9). The Deploy workflow runs this script as root
-# through Systems Manager Run Command. The workflow first writes this script and compose.cloud.yaml to APP_DIR.
+# Deploy on the demo server (F-10 contract, Decisions 7, 9, and 14). The Deploy workflow runs this script as root
+# through Systems Manager Run Command. The workflow first writes this script and compose.yaml to APP_DIR.
 #
 # Required environment:
 #   DEPLOY_TAG  The image tag: the full commit SHA of the deployed commit.
@@ -9,7 +9,8 @@
 # Order of work:
 #   1. Read all six parameters into a new private folder. Any failure stops the script before a container changes.
 #   2. Sign in to ECR, pull the three images with the new env file, and sign out. A failure stops the script.
-#   3. Move the new env file and secret files into place, and start the services.
+#   3. Delete the old cruise-portal-cloud project once (ENV-01). Move the new env file and secret files into place,
+#      and start the services.
 #   4. Wait until the backend health check passes through the passenger nginx.
 #   5. Install the demo reset and backup timers (F-10 contract, Decisions 10 and 11).
 #   6. Configure the CloudWatch agent (F-10 contract, Decision 11).
@@ -18,7 +19,7 @@ set -euo pipefail
 umask 077
 
 readonly REGION='ap-southeast-1'
-readonly PREFIX='/cruise-portal/prod'
+readonly PREFIX='/cruise-portal/demo'
 readonly APP_DIR="${APP_DIR:-/opt/cruise-portal}"
 readonly MENU_STORAGE_BUCKET='cruise-portal-menus-ba4468'
 readonly STAFF_IDENTITY_ZONE='Asia/Kuala_Lumpur'
@@ -33,22 +34,27 @@ fail() {
 
 [[ "${DEPLOY_TAG:-}" =~ ^[0-9a-f]{40}$ ]] || fail 'DEPLOY_TAG must be a full commit SHA.'
 [[ "${REGISTRY:-}" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com$ ]] || fail 'REGISTRY must be the ECR registry host.'
-[[ -f "$APP_DIR/compose.cloud.yaml" ]] || fail "$APP_DIR/compose.cloud.yaml is missing."
+[[ -f "$APP_DIR/compose.yaml" ]] || fail "$APP_DIR/compose.yaml is missing."
 [[ -f "$APP_DIR/reset-demo.sh" ]] || fail "$APP_DIR/reset-demo.sh is missing."
 [[ -f "$APP_DIR/backup.sh" ]] || fail "$APP_DIR/backup.sh is missing."
 [[ -f "$APP_DIR/cloudwatch-agent.json" ]] || fail "$APP_DIR/cloudwatch-agent.json is missing."
 
-env_file="$APP_DIR/cloud.env"
+env_file="$APP_DIR/demo.env"
+# The env file of the cruise-portal-cloud project before ENV-01. The first ENV-01 deploy deletes it.
+old_env_file="$APP_DIR/cloud.env"
 compose_with() { # env file, then compose arguments
   local file=$1
   shift
-  docker compose --env-file "$file" -f "$APP_DIR/compose.cloud.yaml" "$@"
+  docker compose --env-file "$file" -f "$APP_DIR/compose.yaml" "$@"
 }
 
 previous_tag=''
-if [[ -f "$env_file" ]]; then
-  previous_tag=$(sed -n 's|^BACKEND_IMAGE=.*:\([0-9a-f]\{40\}\)$|\1|p' "$env_file")
-fi
+for file in "$env_file" "$old_env_file"; do
+  if [[ -f "$file" ]]; then
+    previous_tag=$(sed -n 's|^BACKEND_IMAGE=.*:\([0-9a-f]\{40\}\)$|\1|p' "$file")
+    break
+  fi
+done
 echo "PREVIOUS_TAG=${previous_tag:-none}"
 echo "DEPLOY_TAG=$DEPLOY_TAG"
 
@@ -86,7 +92,7 @@ chmod 0500 "$staging/backend" "$staging/tunnel"
 chown "$BACKEND_UID:$BACKEND_UID" "$staging/backend"
 chown "$CLOUDFLARED_UID:$CLOUDFLARED_UID" "$staging/tunnel"
 
-cat >"$staging/cloud.env" <<ENV
+cat >"$staging/demo.env" <<ENV
 BACKEND_IMAGE=$REGISTRY/cruise-portal-backend:$DEPLOY_TAG
 PASSENGER_IMAGE=$REGISTRY/cruise-portal-passenger:$DEPLOY_TAG
 STAFF_IMAGE=$REGISTRY/cruise-portal-staff:$DEPLOY_TAG
@@ -98,7 +104,7 @@ STAFF_IDENTITY_ZONE=$STAFF_IDENTITY_ZONE
 BACKEND_SECRETS_DIR=$APP_DIR/secrets/backend
 TUNNEL_SECRETS_DIR=$APP_DIR/secrets/tunnel
 ENV
-chmod 0400 "$staging/cloud.env"
+chmod 0400 "$staging/demo.env"
 unset value
 
 echo 'Parameters: six read, files written with mode 0400.'
@@ -106,7 +112,7 @@ echo 'Parameters: six read, files written with mode 0400.'
 # 2. Pull with the new env file. The ECR sign-in is removed after the pull.
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 pull_status=0
-compose_with "$staging/cloud.env" pull --quiet || pull_status=$?
+compose_with "$staging/demo.env" pull --quiet || pull_status=$?
 if (( pull_status == 0 )); then
   docker pull -q "$REGISTRY/cruise-portal-fixtures:$DEPLOY_TAG" >/dev/null || pull_status=$?
 fi
@@ -141,14 +147,31 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now cruise-portal-menu-identity.timer >/dev/null
 
-# 3. Move the new files into place and start the services.
+# 3. Delete the old project of ENV-01 (F-10 contract, Decision 14). The old project stops before the new project
+# starts: two tunnel connectors must not run together, and the server cannot run two stacks. The demo database
+# volume is deleted. The Reset demo data workflow fills the new database. Later deploys find nothing to delete.
+readonly OLD_PROJECT='cruise-portal-cloud'
+if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$OLD_PROJECT")" ]]; then
+  docker compose -p "$OLD_PROJECT" down --volumes --remove-orphans
+  echo "Old project: $OLD_PROJECT stopped and deleted."
+fi
+if docker volume inspect "${OLD_PROJECT}_postgres-data" >/dev/null 2>&1; then
+  docker volume rm "${OLD_PROJECT}_postgres-data" >/dev/null
+  echo "Old project: database volume ${OLD_PROJECT}_postgres-data deleted."
+fi
+if docker network inspect "${OLD_PROJECT}_default" >/dev/null 2>&1; then
+  docker network rm "${OLD_PROJECT}_default" >/dev/null
+fi
+rm -f -- "$old_env_file" "$APP_DIR/compose.cloud.yaml"
+
+# Move the new files into place and start the services.
 mkdir -p "$APP_DIR/secrets"
 chmod 0711 "$APP_DIR" "$APP_DIR/secrets"
 rm -rf -- "$APP_DIR/secrets/backend" "$APP_DIR/secrets/tunnel"
 mv "$staging/backend" "$APP_DIR/secrets/backend"
 mv "$staging/tunnel" "$APP_DIR/secrets/tunnel"
-mv -f "$staging/cloud.env" "$env_file"
-compose=(docker compose --env-file "$env_file" -f "$APP_DIR/compose.cloud.yaml")
+mv -f "$staging/demo.env" "$env_file"
+compose=(docker compose --env-file "$env_file" -f "$APP_DIR/compose.yaml")
 "${compose[@]}" up -d --remove-orphans
 docker image prune -f >/dev/null
 

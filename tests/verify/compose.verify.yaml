@@ -1,4 +1,4 @@
-# Use a dedicated test project and --env-file tests/local/test.env.
+# Use a dedicated test project and --env-file tests/verify/test.env.
 # No published ports or persistent database volumes in this verification stack.
 services:
   postgres:

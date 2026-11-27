@@ -1,11 +1,11 @@
-// F-10.6: the cloud nginx configuration follows the F-10 contract, Decisions 3, 4, and 5.
+// F-10.6: the demo nginx configuration follows the F-10 contract, Decisions 3, 4, and 5.
 // The fixture backend returns every header that nginx forwards when the request has X-Cloud-Check.
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
-const portals = { passenger: 'http://cloud-passenger:8080', staff: 'http://cloud-staff:8080' };
+const portals = { passenger: 'http://demo-passenger:8080', staff: 'http://demo-staff:8080' };
 const menuFile = '/api/v1/staff/dining/menus/0193b0a1-0000-7000-8000-000000000001/file';
 
 async function ready(origin) {
@@ -44,9 +44,9 @@ function raw(origin, path, { method = 'GET', headers = {}, body } = {}) {
 for (const [portal, origin] of Object.entries(portals)) {
   const host = `${portal}.moonvoyager.dev`;
 
-  test(`${portal}: cloud proxy replaces every forwarding header from the browser`, async () => {
+  test(`${portal}: demo proxy replaces every forwarding header from the browser`, async () => {
     await ready(origin);
-    const response = await raw(origin, '/api/v1/cloud-check?test=1', {
+    const response = await raw(origin, '/api/v1/demo-check?test=1', {
       method: 'POST',
       headers: {
         Host: host,
@@ -74,7 +74,7 @@ for (const [portal, origin] of Object.entries(portals)) {
       'XSRF-TOKEN=fixture-csrf; Path=/; SameSite=Lax',
     ]);
     const received = response.json();
-    assert.equal(received.path, '/api/v1/cloud-check?test=1');
+    assert.equal(received.path, '/api/v1/demo-check?test=1');
     assert.equal(received.method, 'POST');
     assert.equal(received.bodyLength, 13);
     const h = received.headers;
@@ -96,7 +96,7 @@ for (const [portal, origin] of Object.entries(portals)) {
 
   test(`${portal}: without CF-Connecting-IP, a browser X-Forwarded-For value is still ignored`, async () => {
     await ready(origin);
-    const received = (await raw(origin, '/api/v1/cloud-check', {
+    const received = (await raw(origin, '/api/v1/demo-check', {
       headers: { Host: host, 'X-Forwarded-For': '198.51.100.66' },
     })).json();
     assert.notEqual(received.headers['x-forwarded-for'], '198.51.100.66');
@@ -116,7 +116,7 @@ for (const [portal, origin] of Object.entries(portals)) {
   test(`${portal}: request bodies above 1 MB are refused, except menu-file uploads up to 6 MB`, async () => {
     await ready(origin);
     const twoMegabytes = 'x'.repeat(2 * 1024 * 1024);
-    assert.equal((await send(origin, '/api/v1/cloud-check', { method: 'POST', body: twoMegabytes })).status, 413);
+    assert.equal((await send(origin, '/api/v1/demo-check', { method: 'POST', body: twoMegabytes })).status, 413);
     const fiveAndAHalf = 'x'.repeat(5.5 * 1024 * 1024);
     const upload = await send(origin, menuFile, { method: 'POST', body: fiveAndAHalf });
     assert.equal(upload.status, 200);

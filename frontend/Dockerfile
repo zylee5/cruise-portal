@@ -12,13 +12,13 @@ FROM source AS build
 RUN npm run build
 
 FROM nginx:stable-alpine AS runtime
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/runtime.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 
-# Cloud only (F-10 contract, Decision 3): the cloud nginx configuration, with no /docs route.
-FROM nginx:stable-alpine AS cloud-runtime
-COPY cloud-nginx.conf /etc/nginx/conf.d/default.conf
-COPY cloud-proxy-headers.inc /etc/nginx/conf.d/cloud-proxy-headers.inc
+# Demo server only (F-10 contract, Decision 3): the demo nginx configuration, with no /docs route.
+FROM nginx:stable-alpine AS demo-runtime
+COPY nginx/demo/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/demo/proxy-headers.inc /etc/nginx/conf.d/demo-proxy-headers.inc
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
