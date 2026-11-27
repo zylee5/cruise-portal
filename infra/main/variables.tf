@@ -1,5 +1,5 @@
 variable "alert_email" {
-  description = "Email address for budget alerts (F-10 contract, U2). Set it in terraform.tfvars. Git ignores that file."
+  description = "Email address for budget alerts and CloudWatch alarms (F-10 contract, U2). Set it in terraform.tfvars. Git ignores that file."
   type        = string
   sensitive   = true
 

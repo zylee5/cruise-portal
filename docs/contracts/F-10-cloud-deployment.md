@@ -5,6 +5,8 @@
 **Sources:** [TDD v0.17 §§1.2, 6.3, 7.2, 8.1–8.3, 10](../TDD_v0.17.md), [Phase 1 plan F-03, F-10, C-02, and section 4](../IMPLEMENTATION_PLAN_Phase1.md), [D-01-D-02 contract Decision 9](D-01-D-02-dining-menus.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-09 contract](F-09-passenger-login.md), [README](../../README.md).
 **Approval:** The developer approved this contract in chat on 24 November 2026. The approval authorizes the F-10.1 to F-10.9 tasks, one at a time, with the open items below. The developer approved Decision 8a in chat on 25 November 2026. The developer selected the custom-domain route in chat on 25 November 2026 and asked to commit this revision as the first part of F-10.6 (Decisions 1, 2, 3, and 12). On 26 November 2026, the developer approved in chat the public demo design for F-10.8 (Decisions 5, 10, and 13, and F-10.10) and the corrected trust subject of Decision 8.
 
+On 27 November 2026, the developer approved the backup archive, success signal, and one-time restore procedure for F-10.9 (Decisions 7 and 11).
+
 ## 1. Scope
 
 This contract moves F-10 and part of C-02 before M4. It deploys the accepted M1–M3 functions to the cloud with fictional data only.
@@ -138,7 +140,7 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
 - The server reads the parameters through its instance role at deploy time. Secret files get mode `0400` and are mounted read-only, as in local Compose. No secret goes into an image, the repository, or a log.
 - GitHub keeps the AWS deploy role ARN as an environment variable in the `production` environment. GitHub needs no Cloudflare token.
 - The developer must authorize the generation of each secret value before it is generated (AGENTS.md).
-- Keep a copy of the three key files with the encrypted backups. A restored database cannot match staff identities or passenger PINs without them (README).
+- Put the PostgreSQL dump and the three key files in one archive. Upload the archive to the private backup bucket with SSE-S3 encryption. A restored database needs these keys to match staff identities and passenger PINs.
 
 ### Decision 8 — Terraform
 
@@ -219,16 +221,17 @@ Developer decision, 26 November 2026. This decision replaces the earlier fixture
 
 ### Decision 11 — Backups and monitoring now (C-02 subset)
 
-- A systemd timer on the server runs `pg_dump` at 19:30 `Asia/Kuala_Lumpur` on each day that the server runs at that time. The timer uploads the dump to the backup bucket with server-side encryption. The bucket deletes dumps after 7 days.
+- A systemd timer runs `pg_dump` at 19:30 `Asia/Kuala_Lumpur` on each day that the server runs at that time. The backup script uploads the archive as specified in Decision 7. The bucket retains backups for seven days.
 - This changes "daily" in TDD §8.3 to "each running day". The data cannot change while the server is stopped, so no change goes without a backup for more than one running day.
-- The CloudWatch agent sends memory and disk metrics.
+- After S3 accepts the archive, the backup script publishes `BackupSuccess` in the `CruisePortal` namespace. The backup alarm checks the last 74 completed clock hours and treats missing data as breaching.
+- The CloudWatch agent sends memory use and root disk use for the EC2 instance.
 - The status, disk, and memory alarms treat missing data as not breaching. A stopped server does not send an alarm.
 - Alarms send email through SNS to an address that the developer supplies in F-10.9. The alarms are:
   - EC2 status check failure.
   - Disk use above 80%.
   - Memory use above 90%.
   - No successful backup in 74 hours. This covers the weekend, from Friday 19:30 to Monday 19:30.
-- F-10.9 restores one backup into an isolated database and records the result.
+- For the F-10.9 restore test, the developer runs the backup script once on the server before task approval. The developer uses workstation AWS administrator credentials to download the archive. Restore the dump in a disposable PostgreSQL 18 container with no published port. Check representative demo rows and the three key files. Remove the test container and local copy, then record the result.
 - The monthly restoration schedule and the notification-failure alarm stay in C-02.
 
 ### Decision 12 — Domain

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs in the Deploy workflow (F-10 contract, Decision 9). It sends compose.cloud.yaml, infra/server/deploy.sh, and reset-demo.sh
-# to the server inside one Systems Manager Run Command, waits for the result, and prints the server output.
+# The Deploy workflow sends the server configuration and scripts in one Systems Manager command.
+# It waits for the result and prints the server output (F-10 contract, Decision 9).
 #
 # Required environment: INSTANCE_ID, REGISTRY, TAG, AWS_REGION, and GITHUB_OUTPUT.
 # Output: previous_tag in GITHUB_OUTPUT.
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-# The command writes the two files from base64, so no quoting can change them, then runs the deploy script.
+# Decode the files on the server before running the deploy script.
 python3 - "$work/parameters.json" <<'PY'
 import base64, json, os, sys
 def encoded(path):
@@ -26,6 +26,10 @@ commands = [
     f"echo '{encoded('compose.cloud.yaml')}' | base64 -d > {app}/compose.cloud.yaml",
     f"echo '{encoded('infra/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
     f"echo '{encoded('infra/server/reset-demo.sh')}' | base64 -d > {app}/reset-demo.sh",
+    f"echo '{encoded('infra/server/cloudwatch-agent.json')}' | base64 -d > {app}/cloudwatch-agent.json",
+    f"echo '{encoded('infra/server/backup.sh')}' | base64 -d > {app}/.backup.sh.new",
+    f"chmod 0500 {app}/.backup.sh.new",
+    f"mv -f {app}/.backup.sh.new {app}/backup.sh",
     f"chmod 0500 {app}/reset-demo.sh",
     f"chmod 0500 {app}/deploy.sh",
     f"DEPLOY_TAG='{os.environ['TAG']}' REGISTRY='{os.environ['REGISTRY']}' bash {app}/deploy.sh",
