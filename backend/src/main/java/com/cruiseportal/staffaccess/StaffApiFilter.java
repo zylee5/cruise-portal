@@ -20,17 +20,20 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class StaffApiFilter extends OncePerRequestFilter {
     private final StaffAccessService service;
+    private static final String LOGIN = StaffApiFilter.class.getName() + ".login";
     static final String RESULT = StaffApiFilter.class.getName() + ".result";
     private static final String INPUT = StaffApiFilter.class.getName() + ".input";
     private static final String REQUEST_ID = StaffApiFilter.class.getName() + ".requestId";
     private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
+    private final com.cruiseportal.LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final Map<String, StaffVenueDirectory> directories;
     private final List<StaffRouteHandler> handlers;
     private final org.springframework.transaction.support.TransactionTemplate transaction;
     StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager,
-            List<StaffVenueDirectory> directories, List<StaffRouteHandler> handlers) {
+            List<StaffVenueDirectory> directories, List<StaffRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) {
         this.service = service;
+        this.loginSlots = loginSlots;
         this.mapper = mapper;
         this.handlers = List.copyOf(handlers);
         this.directories = directories.stream().collect(Collectors.toUnmodifiableMap(StaffVenueDirectory::path, directory -> directory));
@@ -48,6 +51,7 @@ class StaffApiFilter extends OncePerRequestFilter {
         response.setHeader("X-Request-ID", id.toString());
         response.setHeader("Cache-Control", "no-store");
         StaffAccessService.Result result;
+        boolean admitted = false;
         try {
             if (!request.isSecure()) {
                 result = service.error(403, "ACCESS_DENIED", id);
@@ -112,6 +116,13 @@ class StaffApiFilter extends OncePerRequestFilter {
                     }
                 }
                 request.setAttribute(INPUT, input);
+                if (path.equals("/auth/login")) {
+                    admitted = loginSlots.tryAcquire();
+                    if (!admitted) {
+                        write(response, service.error(503, "SERVICE_UNAVAILABLE", id));
+                        return;
+                    }
+                }
                 // Keep the session lock from CSRF validation through the business operation.
                 // Write the response only after the transaction commits.
                 result = transaction.execute(status -> {
@@ -123,6 +134,9 @@ class StaffApiFilter extends OncePerRequestFilter {
                     }
                     return (StaffAccessService.Result) request.getAttribute(RESULT);
                 });
+                if (request.getAttribute(LOGIN) instanceof StaffAccessService.PendingLogin login) {
+                    result = login.finish();
+                }
             }
         } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
             result = service.error(400, "INVALID_REQUEST", id);
@@ -144,6 +158,9 @@ class StaffApiFilter extends OncePerRequestFilter {
             // Never log credential bodies, cookies, or SQL parameter values.
             result = service.error(503, "SERVICE_UNAVAILABLE", id);
         } finally {
+            if (admitted) {
+                loginSlots.release();
+            }
             SecurityContextHolder.clearContext();
         }
         write(response, result);
@@ -168,6 +185,10 @@ class StaffApiFilter extends OncePerRequestFilter {
             String value = token.getToken();
             String cookie = (String) request.getAttribute(StaffCsrfTokenRepository.COOKIE);
             result = new StaffAccessService.Result(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
+        } else if (request.getMethod().equals("POST") && path.equals("/auth/login")) {
+            request.setAttribute(LOGIN, service.prepareLogin(StaffCsrfTokenRepository.cookie(request),
+                    (Map<String, String>) request.getAttribute(INPUT), id));
+            return;
         } else {
             var directory = directories.get(path);
             var handler = handlers.stream().filter(candidate -> path.startsWith(candidate.prefix() + "/"))

@@ -349,75 +349,116 @@ class StaffAccessService implements StaffAccess {
     private Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
+    interface PendingLogin {
+        Result finish();
+    }
+
+    // Called after the security filter validates CSRF in the first transaction.
+    PendingLogin prepareLogin(String cookie, Map<String, String> input, UUID request) {
+        var session = session(cookie);
+        if (session == null) {
+            return () -> error(403, "CSRF_INVALID", request);
+        }
+        if (session.getAttribute("staffAccountId") != null) {
+            return () -> error(409, "ALREADY_AUTHENTICATED", request);
+        }
+        String rawId = input.getOrDefault("staffId", "").strip();
+        String id = rawId.toUpperCase(Locale.ROOT);
+        String password = input.getOrDefault("password", "");
+        if (!rawId.matches("[A-Za-z0-9-]+") || !id.matches("STAFF-([0-9]{6}|[1-9][0-9]{6,18})") || password.isEmpty()
+                || password.getBytes(StandardCharsets.UTF_8).length > 256
+                || !jdbc.queryForObject("SELECT valid_staff_id(?)", Boolean.class, id)) {
+            return () -> error(400, "INVALID_REQUEST", request);
+        }
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", id);
+        var restrictions = jdbc.queryForList("SELECT restricted_until FROM staff_login_guard WHERE login_key=? AND restricted_until>clock_timestamp()",
+                Timestamp.class, id);
+        Instant checkedAt = now();
+        if (!restrictions.isEmpty() && restrictions.getFirst().toInstant().isAfter(checkedAt)) {
+            var refusal = loginRestricted(id, request, checkedAt, restrictions.getFirst());
+            return () -> refusal;
+        }
+        String csrf = session.getAttribute("csrfToken");
+        var snapshot = loginCredential(id);
+        String hash = snapshot == null ? dummy : (String) snapshot.get("password_hash");
+        return () -> {
+            boolean matches = encoder.matches(password, hash);
+            return transaction.execute(status -> completeLogin(cookie, csrf, id, request, snapshot, matches));
+        };
+    }
+
+    private Map<String, Object> loginCredential(String id) {
+        var credentials = jdbc.queryForList("""
+                SELECT a.id,a.state,c.password_hash,c.kind,c.expires_at FROM staff_account a
+                JOIN staff_credential c ON c.staff_account_id=a.id WHERE a.staff_id=?
+                """, id);
+        return credentials.isEmpty() ? null : credentials.getFirst();
+    }
+
+    private Result loginRestricted(String id, UUID request, Instant now, Timestamp until) {
+        event("STAFF_LOGIN", "RESTRICTED", null, id, request);
+        return new Result(429, error(429, "LOGIN_RESTRICTED", request).body(), null,
+                (long) Math.ceil((until.toInstant().toEpochMilli() - now.toEpochMilli()) / 1000.0));
+    }
+
+    private Result completeLogin(String cookie, String csrf, String id, UUID request, Map<String, Object> snapshot, boolean matches) {
+        lock();
+        var session = session(cookie);
+        if (session == null || csrf == null || !csrf.equals(session.getAttribute("csrfToken"))) {
+            return error(403, "CSRF_INVALID", request);
+        }
+        if (session.getAttribute("staffAccountId") != null) {
+            return error(409, "ALREADY_AUTHENTICATED", request);
+        }
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", id);
+        Instant now = jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+        jdbc.update("INSERT INTO staff_login_guard(login_key) VALUES (?) ON CONFLICT DO NOTHING", id);
+        var guard = jdbc.queryForMap("SELECT id, restricted_until FROM staff_login_guard WHERE login_key=?", id);
+        var until = (Timestamp) guard.get("restricted_until");
+        if (until != null && until.toInstant().isAfter(now)) {
+            return loginRestricted(id, request, now, until);
+        }
+        var credential = loginCredential(id);
+        boolean correct = matches && snapshot != null && snapshot.equals(credential);
+        boolean usableTemporary = credential != null && credential.get("kind").equals("TEMPORARY")
+                && ((Timestamp) credential.get("expires_at")).toInstant().isAfter(now)
+                && java.util.Set.of("ACTIVE", "PENDING_ACTIVATION").contains(credential.get("state"));
+        boolean usablePermanent = credential != null && credential.get("kind").equals("PERMANENT") && credential.get("state").equals("ACTIVE");
+        if (!correct || !(usableTemporary || usablePermanent)) {
+            jdbc.update("INSERT INTO staff_login_failure(guard_id,failed_at) VALUES (?,?)", guard.get("id"), Timestamp.from(now));
+            int failures = jdbc.queryForObject("SELECT count(*) FROM staff_login_failure WHERE guard_id=? AND failed_at>?",
+                    Integer.class, guard.get("id"), Timestamp.from(now.minusSeconds(900)));
+            boolean restricted = failures >= 5;
+            if (restricted) {
+                jdbc.update("UPDATE staff_login_guard SET restricted_until=? WHERE id=?", Timestamp.from(now.plusSeconds(900)), guard.get("id"));
+            }
+            event("STAFF_LOGIN", restricted ? "RESTRICTED" : "FAILURE", null, id, request);
+            return new Result(restricted ? 429 : 401,
+                    error(restricted ? 429 : 401, restricted ? "LOGIN_RESTRICTED" : "INVALID_CREDENTIALS", request).body(),
+                    null, restricted ? 900L : null);
+        }
+        jdbc.update("DELETE FROM staff_login_failure WHERE guard_id=?", guard.get("id"));
+        jdbc.update("UPDATE staff_login_guard SET restricted_until=NULL WHERE id=?", guard.get("id"));
+        session.changeSessionId();
+        session.setAttribute("csrfToken", token());
+        session.setAttribute("staffAccountId", credential.get("id").toString());
+        session.setAttribute("credentialMode", usableTemporary ? "TEMPORARY" : "PERMANENT");
+        if (usableTemporary) {
+            session.setAttribute("temporaryDeadline", ((Timestamp) credential.get("expires_at")).toInstant().toEpochMilli());
+        } else {
+            session.removeAttribute("temporaryDeadline");
+        }
+        renewActivity(session);
+        event("STAFF_LOGIN", "SUCCESS", new StaffActor((UUID) credential.get("id"), id), id, request);
+        return new Result(200, usableTemporary ? Map.of("staffId", id, "passwordChangeRequired", true)
+                : permanentSession((UUID) credential.get("id"), id), session.getId(), null);
+    }
+
     private Result handle(String method, String path, org.springframework.session.Session session,
             StaffActor actor, boolean temporary, Map<String, String> input, UUID request, Supplier<Result> moduleRoute) {
         if (actor != null && !temporary) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(actor, null, java.util.List.of()));
-        }
-        if (method.equals("POST") && path.equals("/auth/login")) {
-            if (actor != null) {
-                return error(409, "ALREADY_AUTHENTICATED", request);
-            }
-            String rawId = input.getOrDefault("staffId", "").strip();
-            String id = rawId.toUpperCase(Locale.ROOT);
-            String password = input.getOrDefault("password", "");
-            if (!rawId.matches("[A-Za-z0-9-]+") || !id.matches("STAFF-([0-9]{6}|[1-9][0-9]{6,18})") || password.isEmpty()
-                    || password.getBytes(StandardCharsets.UTF_8).length > 256
-                    || !jdbc.queryForObject("SELECT valid_staff_id(?)", Boolean.class, id)) {
-                return error(400, "INVALID_REQUEST", request);
-            }
-            jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", id);
-            Instant now = jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
-            jdbc.update("INSERT INTO staff_login_guard(login_key) VALUES (?) ON CONFLICT DO NOTHING", id);
-            var guard = jdbc.queryForMap("SELECT id, restricted_until FROM staff_login_guard WHERE login_key=?", id);
-            var until = (Timestamp) guard.get("restricted_until");
-            if (until != null && until.toInstant().isAfter(now)) {
-                event("STAFF_LOGIN", "RESTRICTED", null, id, request);
-                return new Result(429, error(429, "LOGIN_RESTRICTED", request).body(), null,
-                        (long) Math.ceil((until.toInstant().toEpochMilli() - now.toEpochMilli()) / 1000.0));
-            }
-            var credentials = jdbc.queryForList("""
-                    SELECT a.id,a.state,c.password_hash,c.kind,c.expires_at FROM staff_account a
-                    JOIN staff_credential c ON c.staff_account_id=a.id WHERE a.staff_id=?
-                    """, id);
-            var credential = credentials.isEmpty() ? null : credentials.getFirst();
-            boolean correct = encoder.matches(password, credential == null ? dummy : (String) credential.get("password_hash"));
-            boolean usableTemporary = credential != null && credential.get("kind").equals("TEMPORARY")
-                    && ((Timestamp) credential.get("expires_at")).toInstant().isAfter(now)
-                    && java.util.Set.of("ACTIVE", "PENDING_ACTIVATION").contains(credential.get("state"));
-            boolean usablePermanent = credential != null && credential.get("kind").equals("PERMANENT") && credential.get("state").equals("ACTIVE");
-            if (!correct || !(usableTemporary || usablePermanent)) {
-                jdbc.update("INSERT INTO staff_login_failure(guard_id,failed_at) VALUES (?,?)", guard.get("id"), Timestamp.from(now));
-                int failures = jdbc.queryForObject("SELECT count(*) FROM staff_login_failure WHERE guard_id=? AND failed_at>?",
-                        Integer.class, guard.get("id"), Timestamp.from(now.minusSeconds(900)));
-                boolean restricted = failures >= 5;
-                if (restricted) {
-                    jdbc.update("UPDATE staff_login_guard SET restricted_until=? WHERE id=?", Timestamp.from(now.plusSeconds(900)), guard.get("id"));
-                }
-                event("STAFF_LOGIN", restricted ? "RESTRICTED" : "FAILURE", null, id, request);
-                return new Result(restricted ? 429 : 401,
-                        error(restricted ? 429 : 401, restricted ? "LOGIN_RESTRICTED" : "INVALID_CREDENTIALS", request).body(),
-                        null, restricted ? 900L : null);
-            }
-            jdbc.update("DELETE FROM staff_login_failure WHERE guard_id=?", guard.get("id"));
-            jdbc.update("UPDATE staff_login_guard SET restricted_until=NULL WHERE id=?", guard.get("id"));
-            if (session == null) {
-                return error(403, "CSRF_INVALID", request);
-            }
-            session.changeSessionId();
-            session.setAttribute("csrfToken", token());
-            session.setAttribute("staffAccountId", credential.get("id").toString());
-            session.setAttribute("credentialMode", usableTemporary ? "TEMPORARY" : "PERMANENT");
-            if (usableTemporary) {
-                session.setAttribute("temporaryDeadline", ((Timestamp) credential.get("expires_at")).toInstant().toEpochMilli());
-            } else {
-                session.removeAttribute("temporaryDeadline");
-            }
-            renewActivity(session);
-            event("STAFF_LOGIN", "SUCCESS", new StaffActor((UUID) credential.get("id"), id), id, request);
-            return new Result(200, usableTemporary ? Map.of("staffId", id, "passwordChangeRequired", true)
-                    : permanentSession((UUID) credential.get("id"), id), session.getId(), null);
         }
         if (method.equals("POST") && path.equals("/auth/logout")) {
             if (actor != null) {

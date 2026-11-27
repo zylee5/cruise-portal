@@ -105,14 +105,16 @@ class PassengerApi extends OncePerRequestFilter {
 
     private final PassengerAuthentication authentication;
     private final PassengerSessions sessions;
+    private final com.cruiseportal.LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final List<PassengerRouteHandler> handlers;
 
     PassengerApi(PassengerAuthentication authentication, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers) {
+            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) {
         this.authentication = authentication;
         this.sessions = sessions;
+        this.loginSlots = loginSlots;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
         this.handlers = List.copyOf(handlers);
@@ -128,6 +130,7 @@ class PassengerApi extends OncePerRequestFilter {
             return;
         }
         Result result;
+        boolean admitted = false;
         try {
             Route route = Route.find(request);
             if (route == Route.OPENAPI) {
@@ -159,6 +162,13 @@ class PassengerApi extends OncePerRequestFilter {
             }
             var state = new RequestState(id, route, input, request.getRequestURI().substring(PREFIX.length()), moduleBody);
             request.setAttribute(REQUEST_STATE, state);
+            if (route == Route.LOGIN) {
+                admitted = loginSlots.tryAcquire();
+                if (!admitted) {
+                    write(response, error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id));
+                    return;
+                }
+            }
             result = transactions.execute(status -> transact(request, response, chain, state));
         } catch (IllegalArgumentException | JacksonException invalid) {
             result = error(400, "INVALID_REQUEST", "Some details aren't valid. Check the highlighted fields.", id);
@@ -166,6 +176,9 @@ class PassengerApi extends OncePerRequestFilter {
             // Credential bodies, cookies and SQL parameter values must stay out of logs.
             result = error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id);
         } finally {
+            if (admitted) {
+                loginSlots.release();
+            }
             request.removeAttribute(REQUEST_STATE);
             SecurityContextHolder.clearContext();
         }

@@ -20,8 +20,8 @@ class PassengerSecurityConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain passengerChain(HttpSecurity http, PassengerAuthentication authentication, PassengerSessions sessions,
-            ObjectMapper mapper, PlatformTransactionManager manager, List<PassengerRouteHandler> handlers) throws Exception {
-        var api = new PassengerApi(authentication, sessions, mapper, manager, handlers);
+            ObjectMapper mapper, PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) throws Exception {
+        var api = new PassengerApi(authentication, sessions, mapper, manager, handlers, loginSlots);
         var headersOnly = new CsrfTokenRequestAttributeHandler() {
             @Override
             public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {

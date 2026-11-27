@@ -420,8 +420,8 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | F-10.8.1 | Reset timer schedule fix | [x] Approved on 26 November 2026. See [review record](reviews/F-10.8.1.md). |
 | F-10.9 | Backups, monitoring, budget alert, one restoration test | [x] Approved on 27 November 2026. See [review record](reviews/F-10.9.md). |
 | SEC-01 | Limit demo passenger sign-in to published groups | [x] Approved. See [review record](reviews/SEC-01.md). |
-| SEC-02 | Separate host and application cloud permissions | [ ] |
-| SEC-03 | Bound login work and isolate staff password checks | [ ] |
+| SEC-02 | Separate host and application cloud permissions | Approved locally. See [review record](reviews/SEC-02.md). |
+| SEC-03 | Bound login work and isolate staff password checks | [x] Approved. See [review record](reviews/SEC-03.md). |
 | SEC-04 | Check menu upload access early and retain reset cleanup records | [ ] |
 | F-10.10 | Public repository after a full-history secret and personal-data scan | [ ] |
 

@@ -115,7 +115,7 @@ Name the host-only staff cookie `STAFF_SESSION`. Keep passenger authentication s
 Return `X-Request-ID` with a server-generated UUID and `Cache-Control: no-store` on these responses, including errors.
 
 Use Spring Security's `CsrfFilter` for CSRF validation, with a `CsrfTokenRepository` adapter for the explicit JDBC sessions.
-Keep CSRF validation and the protected operation in one transaction, with the session row locked until commit.
+For sign-in, validate CSRF during preparation. Recheck the session and token in the transaction that commits sign-in. For other protected operations, keep CSRF validation and the operation in one transaction. Hold the session row lock until commit.
 Use a session-backed CSRF token from 32 random bytes, encoded as unpadded URL-safe Base64.
 Return it in JSON and require `X-CSRF-TOKEN` on login/logout and other state-changing operations.
 Replace CSRF state after authentication/logout. Never persist credentials/tokens in browser storage or URLs.
@@ -178,6 +178,8 @@ Generate attribution/time server-side. Exclude secrets, request bodies, session 
 - Persist required audit-read events before returning protected data. Required persistence failure returns `503`.
 - Return success/cookie changes only after commit. A delivery failure after commit is ambiguous, not a reason to undo committed state.
 - Lock existing session rows before CSRF changes, login rotation, or logout. Recheck state/expiry. Never recreate deleted sessions from stale objects.
+- Verify at most two staff or passenger sign-ins concurrently per backend process. Allow two additional requests to wait up to two seconds before opening a transaction. Return `503 SERVICE_UNAVAILABLE` when the queue is full or the wait expires. A capacity refusal adds no credential failure.
+- Check CSRF and current restrictions before password verification. Release the transaction before hashing the password. Recheck the session, credential, account state, expiration, and restrictions under lock before recording the result.
 - For login, acquire the session row lock before `pg_advisory_xact_lock(hashtextextended(login_key, 0))`. Then access guard rows.
 - Read PostgreSQL `clock_timestamp()` after locking for rate-limit calculations. Guard cleanup uses the same advisory lock, without session locks.
 - Discard transaction-local session objects after rollback. Never save them through a deferred response handler.

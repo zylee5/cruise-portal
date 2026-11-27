@@ -89,6 +89,7 @@ A wrong PIN with a valid booking reference does not identify a passenger. A stri
 
 Rules for B:
 
+- Apply the shared login capacity limit from F-05 before the first database operation.
 - A booking group without an active credential uses the unknown-reference limit of 10, not 0. One failure before PIN issue must not restrict the reference (developer decision, 8 November 2026, F-09.1).
 - Count failures in a rolling 15-minute window. Exclude failures exactly 15 minutes old. Permit login at exactly the restriction end. (Same boundaries as F-05.)
 - A successful login does **not** clear the guard failures. Reason: a group member could otherwise sign in between guesses and test the PINs of other group members without limit.

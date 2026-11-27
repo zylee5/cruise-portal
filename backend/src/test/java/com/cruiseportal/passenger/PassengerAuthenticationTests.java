@@ -114,6 +114,22 @@ class PassengerAuthenticationTests {
         });
     }
 
+    @Autowired private com.cruiseportal.LoginCapacity loginSlots;
+
+    @Test
+    void excessLoginWorkIsRefusedBeforeRecordingAFailure() throws Exception {
+        var anonymous = csrf(null);
+        assertThat(loginSlots.tryAcquire()).isTrue();
+        assertThat(loginSlots.tryAcquire()).isTrue();
+        try {
+            assertError(login(anonymous, "CAPACITY-TEST", "123456"), 503, "SERVICE_UNAVAILABLE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard WHERE login_key='CAPACITY-TEST'", Integer.class)).isZero();
+        } finally {
+            loginSlots.release();
+            loginSlots.release();
+        }
+    }
+
     @Test
     void cardLookupUsesDomainSeparatedHashVoyageRevocationAndParticipation() {
         var tx = new TransactionTemplate(manager);

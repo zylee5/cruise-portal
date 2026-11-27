@@ -18,8 +18,8 @@ All six [demo seeder tests](../../backend/src/test/java/com/cruiseportal/demo/De
 
 ## Manual verification
 
-After deployment, run the demo reset. Check published passenger access and credential eligibility after each of two resets.
+On 27 November 2026, deployment and both production resets passed. After each reset, both advertised groups signed in, read their sessions, and signed out. Database checks found seven credentials across three groups, a card for every passenger, and existing reservations.
 
 ## Issues / review notes
 
-Cloud verification follows deployment.
+The first HTTPS client received a refusal before sign-in. The repeat checks used curl and passed.
