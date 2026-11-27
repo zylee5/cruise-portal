@@ -70,20 +70,20 @@ public final class DemoSeeder {
             new Passenger("rajesh", "Rajesh Kumar", "a/l Muthu", "1976-02-18", null, "270593", "CC-RM00000000000301")));
     static final List<Group> BACKGROUND = List.of(
             new Group("RM-2B7N5K", "ACTIVE", true, "7023", List.of(
-                    new Passenger("priya", "Priya", "a/p Ramasamy", "1990-06-12", null, "183406", "CC-RM00000000000401"),
-                    new Passenger("suresh", "Suresh", "a/l Ganesan", "1988-09-27", null, "746215", "CC-RM00000000000402"))),
+                    new Passenger("priya", "Priya", "a/p Ramasamy", "1990-06-12", null, null, "CC-RM00000000000401"),
+                    new Passenger("suresh", "Suresh", "a/l Ganesan", "1988-09-27", null, null, "CC-RM00000000000402"))),
             new Group("RM-6F1X8Q", "ACTIVE", true, "9031", List.of(
-                    new Passenger("melissa", "Melissa", "Ng Hui Min", "1992-04-05", null, "529370", "CC-RM00000000000501"),
-                    new Passenger("kahwai", "Kah Wai", "Lee", "1991-12-15", null, "604827", "CC-RM00000000000502"))),
+                    new Passenger("melissa", "Melissa", "Ng Hui Min", "1992-04-05", null, null, "CC-RM00000000000501"),
+                    new Passenger("kahwai", "Kah Wai", "Lee", "1991-12-15", null, null, "CC-RM00000000000502"))),
             new Group("RM-8J3C1R", "ACTIVE", true, "9033", List.of(
-                    new Passenger("izzati", "Nur Izzati", "binti Azman", "1995-01-23", null, "391652", "CC-RM00000000000601"),
-                    new Passenger("hakim", "Hakim", "bin Zainal", "1993-08-30", null, "817043", "CC-RM00000000000602"))),
+                    new Passenger("izzati", "Nur Izzati", "binti Azman", "1995-01-23", null, null, "CC-RM00000000000601"),
+                    new Passenger("hakim", "Hakim", "bin Zainal", "1993-08-30", null, null, "CC-RM00000000000602"))),
             new Group("RM-5T9L4H", "ACTIVE", true, "6105", List.of(
-                    new Passenger("emily", "Emily", "Carter", "1987-10-11", null, "265819", "CC-RM00000000000701"),
-                    new Passenger("james", "James", "Carter", "1985-03-04", null, "938152", "CC-RM00000000000702"),
-                    new Passenger("oliver", "Oliver", "Carter", null, 8, "450286", "CC-RM00000000000703"))),
+                    new Passenger("emily", "Emily", "Carter", "1987-10-11", null, null, "CC-RM00000000000701"),
+                    new Passenger("james", "James", "Carter", "1985-03-04", null, null, "CC-RM00000000000702"),
+                    new Passenger("oliver", "Oliver", "Carter", null, 8, null, "CC-RM00000000000703"))),
             new Group("RM-3W6Y9P", "PLANNED", true, "8016", List.of(
-                    new Passenger("boonhuat", "Boon Huat", "Goh", "1978-07-22", null, "672941", "CC-RM00000000000801"))));
+                    new Passenger("boonhuat", "Boon Huat", "Goh", "1978-07-22", null, null, "CC-RM00000000000801"))));
 
     /** A sitting: restaurant, meal period, start, end, seats, and admission type. */
     record Sitting(String key, String restaurant, String meal, String start, String end, int seats, String admission) {}
