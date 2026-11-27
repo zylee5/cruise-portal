@@ -54,8 +54,8 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
                     .replace("{sessionId}", session.toString()).replace("{fileId}", file.toString());
             if (StaffApiRoutes.isFileUpload(route)) {
                 var csrf = read("/auth/csrf", cookie).body().path("token").asString();
-                assertThat(upload(path, cookie, csrf).getStatus()).isEqualTo(403);
-                assertThat(upload(path, cookie, null).getContentAsString()).contains("CSRF_INVALID");
+                assertThat(upload(path, cookie, csrf, true).getStatus()).isEqualTo(403);
+                assertThat(upload(path, cookie, null, true).getContentAsString()).contains("CSRF_INVALID");
             } else {
                 var result = route.method().equals("GET") ? request("GET", path, cookie, null, Map.of("voyageId", voyage))
                         : write(route.method(), path, cookie, Map.of("mutationId", UUID.randomUUID()));
@@ -93,6 +93,8 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
         var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path);
         request.setSecure(true);
         request.setContentType("multipart/form-data; boundary=menu-boundary");
+        request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+        request.addHeader("X-CSRF-TOKEN", csrf);
         request.setContent(new byte[StaffMultipart.BODY_LIMIT + 1]);
         var tooLarge = new org.springframework.mock.web.MockHttpServletResponse();
         chain.doFilter(request, tooLarge, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
@@ -109,7 +111,19 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
     }
 
     private org.springframework.mock.web.MockHttpServletResponse upload(String path, String cookie, String csrf) throws Exception {
-        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path);
+        return upload(path, cookie, csrf, false);
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse upload(String path, String cookie, String csrf, boolean forbidBody) throws Exception {
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path) {
+            @Override
+            public jakarta.servlet.ServletInputStream getInputStream() {
+                if (forbidBody) {
+                    throw new AssertionError("Read a denied upload body");
+                }
+                return super.getInputStream();
+            }
+        };
         request.setSecure(true);
         request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
         if (csrf != null) {

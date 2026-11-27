@@ -115,7 +115,7 @@ Name the host-only staff cookie `STAFF_SESSION`. Keep passenger authentication s
 Return `X-Request-ID` with a server-generated UUID and `Cache-Control: no-store` on these responses, including errors.
 
 Use Spring Security's `CsrfFilter` for CSRF validation, with a `CsrfTokenRepository` adapter for the explicit JDBC sessions.
-For sign-in, validate CSRF during preparation. Recheck the session and token in the transaction that commits sign-in. For other protected operations, keep CSRF validation and the operation in one transaction. Hold the session row lock until commit.
+For sign-in, validate CSRF during preparation. Recheck the session and token in the transaction that commits sign-in. For menu uploads, apply the two checks in the dining menu contract. For other protected operations, keep CSRF validation and the operation in one transaction. Hold the session row lock until commit.
 Use a session-backed CSRF token from 32 random bytes, encoded as unpadded URL-safe Base64.
 Return it in JSON and require `X-CSRF-TOKEN` on login/logout and other state-changing operations.
 Replace CSRF state after authentication/logout. Never persist credentials/tokens in browser storage or URLs.

@@ -84,6 +84,16 @@ class DiningApi implements StaffRouteHandler {
     }
 
     @Override
+    public Response authorizeUpload(String path, UUID requestId) {
+        try {
+            menus.authorizedRestaurant("POST", path, requestId);
+            return new Response(204, null);
+        } catch (DiningProblem problem) {
+            return problem.response(requestId);
+        }
+    }
+
+    @Override
     public Response handle(String method, String path, Map<String, String> input, UUID requestId) {
         try {
             if (path.matches("/dining/sessions/[^/]+/entry(?:/[^/]+)?")) {

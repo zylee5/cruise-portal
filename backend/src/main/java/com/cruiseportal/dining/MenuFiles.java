@@ -301,6 +301,7 @@ class MenuFiles {
     @Scheduled(fixedDelay = 900000, initialDelay = 900000)
     void cleanup() {
         transactions.executeWithoutResult(status -> {
+            jdbc.queryForList("SELECT pg_advisory_xact_lock(6006,9)");
             jdbc.update("""
                     INSERT INTO dining_menu_file_deletion(object_key)
                     SELECT object_key FROM dining_menu_file f WHERE object_deleted_at IS NULL
@@ -313,7 +314,7 @@ class MenuFiles {
             var candidates = jdbc.queryForList("""
                     SELECT d.* FROM dining_menu_file_deletion d
                     LEFT JOIN dining_menu_file f ON f.object_key=d.object_key
-                    WHERE (f.id IS NOT NULL OR d.created_at<clock_timestamp()-interval '60 minutes')
+                    WHERE (d.reset_confirmed OR f.id IS NOT NULL OR d.created_at<clock_timestamp()-interval '60 minutes')
                     ORDER BY d.created_at FOR UPDATE OF d SKIP LOCKED
                     """);
             for (var row : candidates) {

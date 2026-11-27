@@ -312,6 +312,11 @@ class StaffAccessService implements StaffAccess {
 
     Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request,
             Supplier<Result> moduleRoute) {
+        return execute(route, path, cookie, input, request, moduleRoute, false);
+    }
+
+    Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request,
+            Supplier<Result> moduleRoute, boolean preparingUpload) {
         return transaction.execute(status -> {
             lock();
             var session = session(cookie);
@@ -324,6 +329,7 @@ class StaffAccessService implements StaffAccess {
             }
             var result = handle(route.method(), path, session, actor, temporary, input, request, moduleRoute);
             if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result)
+                    && !(preparingUpload && result.status() == 204)
                     && jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId())) {
                 renewActivity(session);
             }

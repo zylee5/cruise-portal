@@ -11,6 +11,8 @@ final class StaffMultipart {
     static final int FILE_LIMIT = 5 * 1024 * 1024;
     static final int BODY_LIMIT = FILE_LIMIT + 16384;
 
+    static final class FileTooLarge extends IllegalArgumentException {}
+
     static Map<String, String> parse(String contentType, byte[] body) {
         if (contentType == null) {
             throw new IllegalArgumentException("multipart");
@@ -44,6 +46,9 @@ final class StaffMultipart {
             int end = wire.indexOf("\r\n" + delimiter, headerEnd + 4);
             if (end < 0 || result.containsKey(field)) {
                 throw new IllegalArgumentException("multipart");
+            }
+            if (field.equals("file") && end - headerEnd - 4 > FILE_LIMIT) {
+                throw new FileTooLarge();
             }
             byte[] content = wire.substring(headerEnd + 4, end).getBytes(StandardCharsets.ISO_8859_1);
             if (field.equals("file")) {

@@ -59,6 +59,20 @@ class DiningMenus {
     }
 
     Response handle(String method, String path, Map<String, String> input, UUID requestId) {
+        UUID restaurant = authorizedRestaurant(method, path, requestId);
+        var parts = path.split("/");
+        UUID id = DiningRequest.uuid(parts[3], "id");
+        if (method.equals("GET")) {
+            return new Response(200, read(parts, id, restaurant, input));
+        }
+        var request = new DiningRequest(mapper.readTree(input.getOrDefault("_body", "{}")));
+        if (path.endsWith("/rotation-preview")) {
+            return new Response(200, rotation(restaurant, request, false, requestId));
+        }
+        return writes.execute(status -> mutate(method, path, parts, id, restaurant, request, input, requestId));
+    }
+
+    UUID authorizedRestaurant(String method, String path, UUID requestId) {
         var parts = path.split("/");
         // F-10 contract, Decision 13: published demo accounts cannot upload menu files in the cloud demo.
         if (method.equals("POST") && (path.endsWith("/file") || path.endsWith("/menu-files")) && access.refuseDemoGuardedUpload(parts[3], requestId)) {
@@ -74,14 +88,7 @@ class DiningMenus {
             default -> throw DiningProblem.field("path");
         };
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurant), PERMISSION);
-        if (method.equals("GET")) {
-            return new Response(200, read(parts, id, restaurant, input));
-        }
-        var request = new DiningRequest(mapper.readTree(input.getOrDefault("_body", "{}")));
-        if (path.endsWith("/rotation-preview")) {
-            return new Response(200, rotation(restaurant, request, false, requestId));
-        }
-        return writes.execute(status -> mutate(method, path, parts, id, restaurant, request, input, requestId));
+        return restaurant;
     }
 
     private Object read(String[] parts, UUID id, UUID restaurant, Map<String, String> input) {
