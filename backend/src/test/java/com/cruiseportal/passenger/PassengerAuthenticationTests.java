@@ -114,17 +114,19 @@ class PassengerAuthenticationTests {
         });
     }
 
-    @Autowired private java.util.concurrent.Semaphore loginSlots;
+    @Autowired private com.cruiseportal.LoginCapacity loginSlots;
 
     @Test
     void excessLoginWorkIsRefusedBeforeRecordingAFailure() throws Exception {
         var anonymous = csrf(null);
-        int slots = loginSlots.drainPermits();
+        assertThat(loginSlots.tryAcquire()).isTrue();
+        assertThat(loginSlots.tryAcquire()).isTrue();
         try {
             assertError(login(anonymous, "CAPACITY-TEST", "123456"), 503, "SERVICE_UNAVAILABLE");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard WHERE login_key='CAPACITY-TEST'", Integer.class)).isZero();
         } finally {
-            loginSlots.release(slots);
+            loginSlots.release();
+            loginSlots.release();
         }
     }
 

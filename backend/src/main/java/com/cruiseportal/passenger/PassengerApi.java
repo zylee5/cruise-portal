@@ -105,13 +105,13 @@ class PassengerApi extends OncePerRequestFilter {
 
     private final PassengerAuthentication authentication;
     private final PassengerSessions sessions;
-    private final java.util.concurrent.Semaphore loginSlots;
+    private final com.cruiseportal.LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final List<PassengerRouteHandler> handlers;
 
     PassengerApi(PassengerAuthentication authentication, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, java.util.concurrent.Semaphore loginSlots) {
+            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) {
         this.authentication = authentication;
         this.sessions = sessions;
         this.loginSlots = loginSlots;

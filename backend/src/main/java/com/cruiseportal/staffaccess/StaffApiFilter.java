@@ -25,13 +25,13 @@ class StaffApiFilter extends OncePerRequestFilter {
     private static final String INPUT = StaffApiFilter.class.getName() + ".input";
     private static final String REQUEST_ID = StaffApiFilter.class.getName() + ".requestId";
     private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
-    private final java.util.concurrent.Semaphore loginSlots;
+    private final com.cruiseportal.LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final Map<String, StaffVenueDirectory> directories;
     private final List<StaffRouteHandler> handlers;
     private final org.springframework.transaction.support.TransactionTemplate transaction;
     StaffApiFilter(StaffAccessService service, ObjectMapper mapper, org.springframework.transaction.PlatformTransactionManager manager,
-            List<StaffVenueDirectory> directories, List<StaffRouteHandler> handlers, java.util.concurrent.Semaphore loginSlots) {
+            List<StaffVenueDirectory> directories, List<StaffRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) {
         this.service = service;
         this.loginSlots = loginSlots;
         this.mapper = mapper;

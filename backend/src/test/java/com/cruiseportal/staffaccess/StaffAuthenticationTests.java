@@ -19,7 +19,7 @@ class StaffAuthenticationTests {
     @Autowired private tools.jackson.databind.ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private Argon2PasswordEncoder encoder;
-    @Autowired private java.util.concurrent.Semaphore loginSlots;
+    @Autowired private com.cruiseportal.LoginCapacity loginSlots;
     @Autowired private StaffAccountManagement accounts;
     @Autowired private org.springframework.transaction.PlatformTransactionManager manager;
     private static final String PASSWORD = "Disposable-Mixed-Case-Only";
@@ -298,13 +298,15 @@ class StaffAuthenticationTests {
     void capacityRefusalPreservesTheAnonymousSessionAndFailureBudget() {
         String id = account(false);
         var anonymous = csrf(null);
-        int slots = loginSlots.drainPermits();
+        assertThat(loginSlots.tryAcquire()).isTrue();
+        assertThat(loginSlots.tryAcquire()).isTrue();
         try {
             assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
                     Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(503);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_login_guard WHERE login_key=?", Integer.class, id)).isZero();
         } finally {
-            loginSlots.release(slots);
+            loginSlots.release();
+            loginSlots.release();
         }
         assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
                 Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(200);

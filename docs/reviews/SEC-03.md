@@ -4,7 +4,7 @@
 
 ## Summary
 
-Codex limited staff and passenger sign-in to two concurrent attempts per backend process. Requests at capacity receive an immediate service-unavailable response. Other API operations keep access to the database pool.
+Codex limited staff and passenger sign-in to two concurrent attempts per backend process. Two more requests can wait up to two seconds before database access. Further requests receive an immediate service-unavailable response. Other API operations keep access to the database pool.
 
 ## Changes made
 
@@ -20,4 +20,4 @@ After deployment, sign in and sign out through each portal with an advertised ac
 
 ## Issues / review notes
 
-The final local run passed 279 backend tests and 244 component tests. The pending sign-in also refused an expired session. Cloud verification follows deployment.
+Full local verification passed with 279 backend tests, 244 component tests, and all 90 browser scenarios. The pending sign-in also refused an expired session. Integration testing found three browser failures with four workers and immediate refusal. The revised limit permits short bursts while keeping two active verifications.
