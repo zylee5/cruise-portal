@@ -206,6 +206,7 @@ Developer decision, 26 November 2026. This decision replaces the earlier fixture
     - A restaurant manager: `dining.sessions.manage`, `dining.menus.manage`, and `dining.reservations.access` at one restaurant.
     - An entry host: `dining.attendance.scan` and `dining.reservations.access` at one restaurant.
     - Its own booking group with two adults and one minor who cannot reserve alone.
+  - Issue passenger sign-in credentials only to the published groups and the published ineligible passenger. Background passengers keep cruise cards and dining records.
   - Practice staff accounts that are not published and have no guard. Visitors can edit, disable, and reassign them.
   - One published ineligible passenger who cannot sign in, to show the sign-in rule of F-09 (developer decision, 26 November 2026).
   - Other booking groups.

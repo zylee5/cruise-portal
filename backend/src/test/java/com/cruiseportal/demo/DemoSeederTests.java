@@ -104,6 +104,7 @@ class DemoSeederTests {
                     throw new IllegalStateException(failure);
                 }
             });
+            checkPassengerCredentials();
             var counts = counts();
             var staffIds = jdbc.queryForList("SELECT staff_id || ':' || id FROM staff_account ORDER BY staff_id", String.class);
             jdbc.update("INSERT INTO audit_event(occurred_at,action,target_type,target_id,outcome,request_id) "
@@ -116,6 +117,7 @@ class DemoSeederTests {
                     throw new IllegalStateException(failure);
                 }
             });
+            checkPassengerCredentials();
             assertThat(counts()).isEqualTo(counts);
             assertThat(jdbc.queryForList("SELECT staff_id FROM staff_account ORDER BY staff_id", String.class))
                     .containsExactlyElementsOf(staffIds.stream().map(row -> row.substring(0, row.indexOf(':'))).toList());
@@ -123,6 +125,17 @@ class DemoSeederTests {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='STAFF_LOCAL_PASSWORD_RESET'", Integer.class)).isZero();
             status.setRollbackOnly();
         });
+    }
+
+    private void checkPassengerCredentials() {
+        var published = List.of(DemoSeeder.GROUP_ONE.reference(), DemoSeeder.GROUP_TWO.reference(), DemoSeeder.INELIGIBLE.reference());
+        var mismatches = jdbc.queryForList("""
+                SELECT g.booking_reference FROM passenger_passenger p JOIN passenger_booking_group g ON g.id=p.booking_group_id
+                LEFT JOIN passenger_credential c ON c.passenger_id=p.id AND c.state='ACTIVE'
+                LEFT JOIN passenger_cruise_card card ON card.passenger_id=p.id AND card.revoked_at IS NULL
+                WHERE card.passenger_id IS NULL OR ((g.booking_reference IN (?,?,?)) <> (c.passenger_id IS NOT NULL))
+                """, String.class, published.toArray());
+        assertThat(mismatches).as("credential and card eligibility after reset").isEmpty();
     }
 
     private List<Integer> counts() {
