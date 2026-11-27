@@ -148,7 +148,9 @@ resource "aws_instance" "server" {
   volume_tags = { Name = "cruise-portal-server", Environment = "demo" }
 
   # A new image release or a changed first-boot script must not replace the server and its database.
+  # A stopped server has no public address, so AWS reports associate_public_ip_address as false.
+  # Terraform must not replace the server for that reason (F-10 contract, Decision 8a, ENV-01.1).
   lifecycle {
-    ignore_changes = [ami, user_data]
+    ignore_changes = [ami, user_data, associate_public_ip_address]
   }
 }
