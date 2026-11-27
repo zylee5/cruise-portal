@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { initials, utcOffset, voyageDate } from './voyageFormat';
+import { initials, utcOffset, voyageDate } from './shared/voyageFormat';
 
 // Fictional values for these disposable tests only.
 const reference = 'FICTIONAL-NOV-001';

@@ -430,6 +430,16 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 - **Decision gate:** The F-10 contract is approved. U1 is closed (25 November 2026). U5, the domain name, blocks F-10.6 only.
 - **Scope limit:** Do not deploy M4 or M5 functions until they are accepted. C-01, C-03, the notification-failure alarm, and the monthly restoration schedule stay in M6.
 
+## Source organization before M4
+
+### ORG-01 — Organize application source by feature
+
+- [x] Group related staff and passenger workflow files and component tests. Start with staff menus.
+- [x] Rename the Passenger Plans Java package to `passengerplans` and update the module architecture test.
+- [x] Group cohesive Dining implementation classes in private subpackages where package access permits.
+- **Verification:** Build both apps. Run the component, backend, and database tests. Preserve the existing HTTP contracts and module dependencies.
+- **Approval:** Codex approved these documentation changes on the developer’s behalf on 27 November 2026. The developer approved task completion on 27 November 2026. See the [task report](reviews/ORG-01.md). TDD §§1.1 and 2 govern this task.
+
 ## M4. ORDINARY ACTIVITY SERVICES
 
 Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.

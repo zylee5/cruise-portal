@@ -14,7 +14,7 @@ class ModuleArchitectureTests {
         var modules = ApplicationModules.of(CruisePortalApplication.class);
         assertThat(modules.stream().map(module -> module.getIdentifier().toString()).collect(Collectors.toSet()))
                 .isEqualTo(Set.of("voyage", "passenger", "staffaccess", "dining", "activity",
-                        "notification", "payment", "passengerexperience", "dashboard", "audit"));
+                        "notification", "payment", "passengerplans", "dashboard", "audit"));
         modules.verify();
     }
 }

@@ -12,7 +12,7 @@
 R-07 delivers:
 
 - My plans in the passenger portal: "Itinerary" and, for adults, "Managed".
-- Two passenger read routes from the Passenger Experience module (TDD §7.3).
+- Two passenger read routes from the Passenger Plans module (TDD §7.3).
 - One read-only staff route and page: the reservations of one dining session.
 
 R-07 does not deliver Saved activities (A tasks) or activity items in the itinerary (A-07).
@@ -41,7 +41,7 @@ R-07 does not deliver Saved activities (A tasks) or activity items in the itiner
 
 ### Decision 3 — Module ownership
 
-- Passenger Experience owns the two routes. It calls a Dining public query. It stores no reservation data (TDD §3.6, §7.3).
+- Passenger Plans owns the two routes. It calls a Dining public query. It stores no reservation data (TDD §3.6, §7.3).
 - Dining exposes `itinerary(passengerId)` and `managed(passengerId)` read methods.
 
 ### Decision 4 — Staff session reservations
