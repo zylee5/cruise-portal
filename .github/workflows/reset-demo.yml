@@ -15,7 +15,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: production-server
+  group: demo-server
   cancel-in-progress: false
 
 env:
@@ -27,7 +27,7 @@ jobs:
     name: Reset the demo data
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: production
+    environment: demo
     steps:
       - name: Check the confirmation and the branch
         env:

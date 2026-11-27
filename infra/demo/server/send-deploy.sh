@@ -5,7 +5,7 @@
 # Required environment: INSTANCE_ID, REGISTRY, TAG, AWS_REGION, and GITHUB_OUTPUT.
 # Output: previous_tag in GITHUB_OUTPUT.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 
 : "${INSTANCE_ID:?}" "${REGISTRY:?}" "${TAG:?}" "${AWS_REGION:?}" "${GITHUB_OUTPUT:?}"
 
@@ -23,14 +23,14 @@ commands = [
     "set -e",
     f"mkdir -p {app}",
     f"chmod 0711 {app}",
-    f"echo '{encoded('compose.cloud.yaml')}' | base64 -d > {app}/compose.cloud.yaml",
-    f"echo '{encoded('infra/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
-    f"echo '{encoded('infra/server/reset-demo.sh')}' | base64 -d > {app}/reset-demo.sh",
-    f"echo '{encoded('infra/server/cloudwatch-agent.json')}' | base64 -d > {app}/cloudwatch-agent.json",
-    f"echo '{encoded('infra/server/backup.sh')}' | base64 -d > {app}/.backup.sh.new",
+    f"echo '{encoded('infra/demo/compose.yaml')}' | base64 -d > {app}/compose.yaml",
+    f"echo '{encoded('infra/demo/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
+    f"echo '{encoded('infra/demo/server/reset-demo.sh')}' | base64 -d > {app}/reset-demo.sh",
+    f"echo '{encoded('infra/demo/server/cloudwatch-agent.json')}' | base64 -d > {app}/cloudwatch-agent.json",
+    f"echo '{encoded('infra/demo/server/backup.sh')}' | base64 -d > {app}/.backup.sh.new",
     f"chmod 0500 {app}/.backup.sh.new",
     f"mv -f {app}/.backup.sh.new {app}/backup.sh",
-    f"echo '{encoded('infra/server/refresh-menu-identity.sh')}' | base64 -d > {app}/.refresh-menu-identity.new",
+    f"echo '{encoded('infra/demo/server/refresh-menu-identity.sh')}' | base64 -d > {app}/.refresh-menu-identity.new",
     f"chmod 0500 {app}/.refresh-menu-identity.new",
     f"mv -f {app}/.refresh-menu-identity.new {app}/refresh-menu-identity.sh",
     f"chmod 0500 {app}/reset-demo.sh",

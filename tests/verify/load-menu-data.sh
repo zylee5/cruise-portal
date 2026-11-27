@@ -7,7 +7,7 @@ if (( $# != 0 )); then
 fi
 env_options=()
 if [[ "${MENU_FIXTURE_DISPOSABLE_VERIFY:-false}" == true && "${COMPOSE_PROJECT_NAME:-}" == cruise-portal-ci ]]; then
-  env_options=(--env-file tests/local/test.env)
+  env_options=(--env-file tests/verify/test.env)
 fi
 docker compose ${env_options[@]+"${env_options[@]}"} --project-directory "$PWD" -f "$PWD/compose.yaml" \
   -p "${COMPOSE_PROJECT_NAME:-cruise-portal}" exec -T postgres sh -eu -c '

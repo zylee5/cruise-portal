@@ -13,9 +13,9 @@ permissions:
   contents: read
   id-token: write
 
-# One production change at a time. The start-or-stop workflow uses the same group.
+# One demo server change at a time. The start-or-stop workflow uses the same group.
 concurrency:
-  group: production-server
+  group: demo-server
   cancel-in-progress: false
 
 env:
@@ -27,7 +27,7 @@ jobs:
     name: Check the server and the image tag
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: production
+    environment: demo
     outputs:
       instance_id: ${{ steps.server.outputs.instance_id }}
       tag: ${{ steps.tag.outputs.tag }}
@@ -85,7 +85,7 @@ jobs:
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    environment: production
+    environment: demo
     strategy:
       matrix:
         # fixtures is the demo seeder image (F-10 contract, Decision 10). The runtime images do not contain it.
@@ -127,7 +127,7 @@ jobs:
           elif [[ "$APP" == fixtures ]]; then
             docker build --platform linux/arm64 --target fixtures -t "$IMAGE" backend
           else
-            docker build --platform linux/arm64 --target cloud-runtime --build-arg "APP=$APP" -t "$IMAGE" frontend
+            docker build --platform linux/arm64 --target demo-runtime --build-arg "APP=$APP" -t "$IMAGE" frontend
           fi
           architecture=$(docker image inspect "$IMAGE" --format '{{.Architecture}}')
           if [[ "$architecture" != arm64 ]]; then
@@ -147,7 +147,7 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: production
+    environment: demo
     env:
       INSTANCE_ID: ${{ needs.check.outputs.instance_id }}
       TAG: ${{ needs.check.outputs.tag }}
@@ -165,7 +165,7 @@ jobs:
         run: echo "REGISTRY=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com" >>"$GITHUB_ENV"
       - name: Run the deploy script on the server
         id: run
-        run: bash infra/server/send-deploy.sh
+        run: bash infra/demo/server/send-deploy.sh
       - name: Check the public health endpoints
         run: |
           for host in staff.moonvoyager.dev passenger.moonvoyager.dev; do

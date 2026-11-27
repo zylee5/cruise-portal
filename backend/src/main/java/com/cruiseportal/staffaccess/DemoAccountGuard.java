@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The cloud demo guard (F-10 contract, Decision 13). It protects the published demo accounts from changes that would
- * stop other visitors from using them. It is active only with DEMO_ACCOUNT_GUARD=on in the cloud profile.
+ * stop other visitors from using them. It is active only with DEMO_ACCOUNT_GUARD=on in the demo profile.
  */
 @Component
 class DemoAccountGuard {
@@ -19,15 +19,15 @@ class DemoAccountGuard {
 
     @Autowired
     DemoAccountGuard(Environment environment, @Value("${staff.demo-account-guard:off}") String mode) {
-        this(mode, environment.acceptsProfiles(Profiles.of("cloud")));
+        this(mode, environment.acceptsProfiles(Profiles.of("demo")));
     }
 
-    DemoAccountGuard(String mode, boolean cloudProfile) {
+    DemoAccountGuard(String mode, boolean demoProfile) {
         enabled = switch (mode) {
             case "off" -> false;
             case "on" -> {
-                if (!cloudProfile) {
-                    throw new IllegalStateException("DEMO_ACCOUNT_GUARD=on is permitted only in the cloud profile.");
+                if (!demoProfile) {
+                    throw new IllegalStateException("DEMO_ACCOUNT_GUARD=on is permitted only in the demo profile.");
                 }
                 LOG.info("The demo account guard is on. The published demo accounts refuse protected changes.");
                 yield true;

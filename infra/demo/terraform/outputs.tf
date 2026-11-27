@@ -24,6 +24,6 @@ output "backup_bucket_name" {
 }
 
 output "github_deploy_role_arn" {
-  description = "Set this value as the AWS_DEPLOY_ROLE_ARN variable of the production GitHub environment. Do not commit it."
+  description = "Set this value as the AWS_DEPLOY_ROLE_ARN variable of the demo GitHub environment. Do not commit it."
   value       = data.aws_iam_role.github_deploy.arn
 }

@@ -4,11 +4,11 @@ cd "$(dirname "$0")/../.."
 
 # Fictional credentials apply only to this disposable verification project.
 set -a
-source tests/local/test.env
+source tests/verify/test.env
 set +a
 export COMPOSE_PROJECT_NAME=cruise-portal-f04-verification
-compose=(docker compose --env-file tests/local/test.env -p "$COMPOSE_PROJECT_NAME"
-  -f compose.yaml -f tests/local/compose.verify.yaml --profile test)
+compose=(docker compose --env-file tests/verify/test.env -p "$COMPOSE_PROJECT_NAME"
+  -f compose.yaml -f tests/verify/compose.verify.yaml --profile test)
 artifact=$(mktemp -d)
 
 cleanup() {
@@ -57,24 +57,24 @@ counts() {
   query "SELECT (SELECT count(*) FROM staff_account) || '/' || (SELECT count(*) FROM passenger_passenger) || '/' ||
     (SELECT count(*) FROM dining_session) || '/' || (SELECT count(*) FROM dining_reservation)"
 }
-DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh >"$artifact/seed.log"
+DEMO_DATA_CONFIRM=RESET bash tools/local/load-demo-data.sh >"$artifact/seed.log"
 grep -q '^Seeded ' "$artifact/seed.log"
 first=$(counts)
 [[ "$(query "SELECT string_agg(staff_id, ',' ORDER BY staff_id) FROM staff_account WHERE staff_id <= 'STAFF-000006'")" \
   == STAFF-000001,STAFF-000002,STAFF-000003,STAFF-000004,STAFF-000005,STAFF-000006 ]]
 # A second run replaces the data with the same counts and the same published Staff IDs.
-DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh >"$artifact/reseed.log"
+DEMO_DATA_CONFIRM=RESET bash tools/local/load-demo-data.sh >"$artifact/reseed.log"
 [[ "$(counts)" == "$first" ]]
 [[ "$(query "SELECT count(*) FROM staff_account WHERE staff_id = 'STAFF-000001'")" == 1 ]]
 if grep -Eq 'RoyalMariner-|[0-9]{6}' "$artifact/seed.log" "$artifact/reseed.log"; then
   echo 'ERROR: The seeder output contains a password or a PIN' >&2
   exit 1
 fi
-if bash tests/local/load-demo-data.sh </dev/null >"$artifact/unconfirmed.log" 2>&1; then
+if bash tools/local/load-demo-data.sh </dev/null >"$artifact/unconfirmed.log" 2>&1; then
   echo 'ERROR: The loader ran without confirmation' >&2
   exit 1
 fi
-if DEMO_DATA_CONFIRM=RESET bash tests/local/load-demo-data.sh external-database >"$artifact/argument.log" 2>&1; then
+if DEMO_DATA_CONFIRM=RESET bash tools/local/load-demo-data.sh external-database >"$artifact/argument.log" 2>&1; then
   echo 'ERROR: The loader accepted an argument' >&2
   exit 1
 fi

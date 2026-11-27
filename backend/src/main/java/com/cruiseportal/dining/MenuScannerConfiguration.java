@@ -16,17 +16,17 @@ class MenuScannerConfiguration {
     @Bean
     MenuScanner menuScanner(Environment environment, @Value("${dining.files.malware-scan:on}") String mode,
             @Value("${dining.files.scanner-host:clamav}") String host, @Value("${dining.files.scanner-port:3310}") int port) {
-        return select(mode, environment.acceptsProfiles(Profiles.of("cloud")), host, port);
+        return select(mode, environment.acceptsProfiles(Profiles.of("demo")), host, port);
     }
 
-    static MenuScanner select(String mode, boolean cloudProfile, String host, int port) {
+    static MenuScanner select(String mode, boolean demoProfile, String host, int port) {
         switch (mode) {
             case "on" -> {
                 return new ClamdMenuScanner(host, port);
             }
             case "off" -> {
-                if (!cloudProfile) {
-                    throw new IllegalStateException("MENU_MALWARE_SCAN=off is permitted only in the cloud profile.");
+                if (!demoProfile) {
+                    throw new IllegalStateException("MENU_MALWARE_SCAN=off is permitted only in the demo profile.");
                 }
                 LOG.warn("The menu malware scan is disabled. Menu files that pass the other checks record the scan result SKIPPED.");
                 return new SkippedMenuScanner();

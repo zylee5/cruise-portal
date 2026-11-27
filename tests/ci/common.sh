@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Source this file from a script that runs in the repository root.
 REPORT_ROOT="$PWD/reports"
-compose=(docker compose --env-file tests/local/test.env -p cruise-portal-ci
-  -f compose.yaml -f tests/local/compose.verify.yaml --profile test)
+compose=(docker compose --env-file tests/verify/test.env -p cruise-portal-ci
+  -f compose.yaml -f tests/verify/compose.verify.yaml --profile test)
 
 # Collect output from stopped containers before removing them.
 # A collection or removal error must not replace the original failure code.

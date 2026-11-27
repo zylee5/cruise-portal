@@ -22,7 +22,7 @@ esac
 source tests/ci/common.sh
 rm -rf reports/build reports/backend reports/passenger reports/staff reports/browser reports/expected-failures
 mkdir -p reports/build
-proxy=(docker compose -p cruise-portal-ci-proxy -f tests/local/compose.proxy.yaml)
+proxy=(docker compose -p cruise-portal-ci-proxy -f tests/proxy/compose.proxy.yaml)
 completed=false
 
 cleanup() {
@@ -42,10 +42,10 @@ services=(backend-test passenger-test staff-test)
 if [[ "$mode" == full ]]; then
   if [[ ! -f .local/tls/server.crt ]] \
     || ! openssl x509 -in .local/tls/server.crt -noout -text 2>/dev/null | grep -q 'DNS:passenger.localhost'; then
-    bash tests/local/prepare-staff-tls.sh
+    bash tools/local/prepare-staff-tls.sh
   fi
-  bash tests/local/prepare-staff-secrets.sh .local/verification-secrets
-  bash tests/local/prepare-passenger-secret.sh .local/verification-secrets
+  bash tools/local/prepare-staff-secrets.sh .local/verification-secrets
+  bash tools/local/prepare-passenger-secret.sh .local/verification-secrets
   services+=(backend passenger staff browser-test staff-loader staff-docs passenger-verification-fixture)
 fi
 "${compose[@]}" config --quiet
@@ -88,18 +88,18 @@ if [[ "$mode" == full ]]; then
   printf '%s\n' 482913 571046 639205 704318 815527 926684 317592 | "${compose[@]}" run --rm -T passenger-verification-fixture
   "${compose[@]}" exec -T postgres psql -X -U test -d cruise_portal -v ON_ERROR_STOP=1 --single-transaction -q -f - \
     < backend/src/test/resources/fixtures/R01__fictional_dining.sql
-  MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/local/load-menu-data.sh
-  if MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/local/load-menu-data.sh >reports/build/menu-reload.log 2>&1; then
+  MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/verify/load-menu-data.sh
+  if MENU_FIXTURE_DISPOSABLE_VERIFY=true COMPOSE_PROJECT_NAME=cruise-portal-ci bash tests/verify/load-menu-data.sh >reports/build/menu-reload.log 2>&1; then
     echo 'ERROR: Menu loader accepted a nonempty dataset' >&2
     exit 1
   fi
   grep -q 'Menus already exist' reports/build/menu-reload.log
   echo 'PASS: Menu fixture loader creates the demo menus and rejects a nonempty dataset'
-  bash tests/local/make-menu-samples.sh >reports/build/menu-samples.log 2>&1
+  bash tools/local/make-menu-samples.sh >reports/build/menu-samples.log 2>&1
   run_service browser browser-test /tests/test-results
   "${proxy[@]}" up --abort-on-container-exit --exit-code-from checks 2>&1 | tee reports/build/proxy-tests.log
   # F-10.7: the cloud server deploy script, as root on Amazon Linux 2023, with fake aws and docker commands.
-  bash tests/local/server-deploy.test.sh 2>&1 | tee reports/build/server-deploy-tests.log
+  bash tests/deploy/server-deploy.test.sh 2>&1 | tee reports/build/server-deploy-tests.log
 
   # Prove failure screenshots, traces, HTML, and JUnit survive container removal.
   result=0
@@ -184,6 +184,6 @@ JAVA
   grep -q 'retained after failure' reports/expected-failures/report-retention/result.txt
   grep -q '<failure' reports/expected-failures/failing-test/TEST-com.cruiseportal.CiFailureTests.xml
   echo 'PASS: reports survive container removal and preserve failure exit codes'
-  bash tests/local/verify-fictional-data.sh 2>&1 | tee reports/build/fictional-data.log
+  bash tests/verify/verify-fictional-data.sh 2>&1 | tee reports/build/fictional-data.log
 fi
 completed=true

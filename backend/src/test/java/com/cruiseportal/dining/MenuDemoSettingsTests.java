@@ -11,28 +11,28 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** F-10.4: the cloud-only scan setting and the AWS S3 storage settings. */
 @ExtendWith(OutputCaptureExtension.class)
-class MenuCloudSettingsTests {
+class MenuDemoSettingsTests {
     private final ApplicationContextRunner context = new ApplicationContextRunner().withUserConfiguration(MenuScannerConfiguration.class);
 
     @Test
     void theScanIsOnByDefaultInEveryProfile() {
         context.run(started -> assertThat(started.getBean(MenuScanner.class)).isInstanceOf(ClamdMenuScanner.class));
-        context.withInitializer(c -> c.getEnvironment().setActiveProfiles("cloud"))
+        context.withInitializer(c -> c.getEnvironment().setActiveProfiles("demo"))
                 .run(started -> assertThat(started.getBean(MenuScanner.class).skipsMalwareScan()).isFalse());
     }
 
     @Test
-    void offStopsTheBackendOutsideTheCloudProfile() {
+    void offStopsTheBackendOutsideTheDemoProfile() {
         context.withPropertyValues("dining.files.malware-scan=off").run(started -> assertThat(started).hasFailed());
         context.withPropertyValues("dining.files.malware-scan=off").withInitializer(c -> c.getEnvironment().setActiveProfiles("local"))
                 .run(started -> assertThat(started).hasFailed());
         assertThatThrownBy(() -> MenuScannerConfiguration.select("off", false, "clamav", 3310))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("only in the cloud profile");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("only in the demo profile");
     }
 
     @Test
-    void offInTheCloudProfileSkipsOnlyClamavAndLogsOneWarning(CapturedOutput output) {
-        context.withPropertyValues("dining.files.malware-scan=off").withInitializer(c -> c.getEnvironment().setActiveProfiles("cloud"))
+    void offInTheDemoProfileSkipsOnlyClamavAndLogsOneWarning(CapturedOutput output) {
+        context.withPropertyValues("dining.files.malware-scan=off").withInitializer(c -> c.getEnvironment().setActiveProfiles("demo"))
                 .run(started -> {
                     var scanner = started.getBean(MenuScanner.class);
                     assertThat(scanner.skipsMalwareScan()).isTrue();

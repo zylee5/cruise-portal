@@ -358,6 +358,15 @@ Use one frontend scanner abstraction for simulated Phase 1 scans and future hard
 
 ### 8.1 Phase 1 environments
 
+Phase 1 has two environments (developer decision, 27 November 2026, [F-10 contract](contracts/F-10-cloud-deployment.md) Decision 14):
+
+| Environment | Where it runs | Data | Configuration |
+|---|---|---|---|
+| `local` | Docker Compose on the developer workstation (§8.1.2) | Fictional | Spring profile `local`, root `compose.yaml` |
+| `demo` | The cloud components of §8.1.1 | Fictional, reset on a schedule | Spring profile `demo`, `infra/demo/`, GitHub environment `demo` |
+
+The name `prod` is kept for a later environment with real users. Terraform gives each AWS resource that supports tags an `Environment` tag.
+
 #### 8.1.1 Cloud components
 
 | Component | Selected implementation |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replaces all data on the cloud server with the demo dataset (F-10 contract, Decision 10).
+# Replaces all data on the demo server with the demo dataset (F-10 contract, Decision 10).
 # The systemd timer runs it at 08:35, 12:35, and 16:35 Asia/Kuala_Lumpur on running days.
 # The "Reset demo data" workflow runs it through Systems Manager. The seeder runs in one transaction:
 # a failure changes nothing. The script never prints a password, a PIN, or a key.
@@ -7,10 +7,10 @@ set -euo pipefail
 umask 077
 
 readonly APP_DIR="${APP_DIR:-/opt/cruise-portal}"
-readonly NETWORK='cruise-portal-cloud_default'
+readonly NETWORK='cruise-portal-demo_default'
 readonly SEEDER_UID=10001 # USER of the fixtures image, the same user as the backend
 
-env_file="$APP_DIR/cloud.env"
+env_file="$APP_DIR/demo.env"
 [[ -f "$env_file" ]] || { echo 'ERROR: No deploy found. Run the Deploy workflow first.' >&2; exit 1; }
 value() { sed -n "s|^$1=||p" "$env_file" | head -n 1; }
 image=$(value FIXTURES_IMAGE)

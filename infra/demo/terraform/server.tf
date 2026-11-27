@@ -39,7 +39,7 @@ resource "aws_iam_role_policy_attachment" "server_cloudwatch_agent" {
 }
 
 locals {
-  parameter_path_arn = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/cruise-portal/prod"
+  parameter_path_arn = "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/cruise-portal/demo"
 }
 
 data "aws_iam_policy_document" "server" {
@@ -60,7 +60,7 @@ data "aws_iam_policy_document" "server" {
   }
 
   statement {
-    sid = "ReadProductionParameters"
+    sid = "ReadDemoParameters"
     actions = [
       "ssm:GetParameter",
       "ssm:GetParameters",
@@ -145,7 +145,7 @@ resource "aws_instance" "server" {
   }
 
   tags        = { Name = "cruise-portal-server" }
-  volume_tags = { Name = "cruise-portal-server" }
+  volume_tags = { Name = "cruise-portal-server", Environment = "demo" }
 
   # A new image release or a changed first-boot script must not replace the server and its database.
   lifecycle {

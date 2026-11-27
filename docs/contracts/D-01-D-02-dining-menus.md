@@ -129,7 +129,7 @@ A library menu has one meal period. Staff can change it only when no plan cell a
 - Malware scan: a pinned ClamAV service that the backend calls over the clamd protocol. When the scanner is not available, the file fails with reason `SCAN_UNAVAILABLE`. The system never publishes a file without a scan, except in the cloud deployment as the next item states.
 - Cloud exception (developer decision, 24 November 2026, [F-10 contract](F-10-cloud-deployment.md) Decision 6):
   - The setting `MENU_MALWARE_SCAN` has the values `on` and `off`. The default is `on`.
-  - The backend accepts `off` only when the `cloud` profile is active. With `off` in any other profile, the backend does not start.
+  - The backend accepts `off` only when the `demo` profile is active (named `cloud` before ENV-01). With `off` in any other profile, the backend does not start.
   - With `off`, the backend does not call ClamAV. The size, type, and parse checks run as before. A file that passes them gets status `PASSED`.
   - Each file that passes records its scan result: `CLEAN` after a ClamAV scan, or `SKIPPED` without one. This needs a new nullable column with a check constraint in a new migration.
   - At start with `off`, the backend logs one warning that the malware scan is disabled.
@@ -242,8 +242,8 @@ New actions with target `DINING_MENU`, `DINING_MENU_PLAN`, `DINING_PERMANENT_MEN
 
 ### Fixtures and sample files
 
-- `tests/local/load-menu-data.sh`: loads the mock library for Fictional Coral Dining (dish menus only), a plan for the active voyage with one lunch gap two days from today, the permanent menus of both restaurants, and one session change at Fictional Harbor Grill. It refuses to run when menus exist.
-- `tests/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 6001 px image, a text file named `.pdf`, an encrypted PDF, the EICAR test string named `.pdf` (it fails the type check), and a valid one-page PDF with the EICAR test string attached (it fails only the malware scan). The EICAR string is created at run time and is never committed.
+- `tests/verify/load-menu-data.sh`: loads the mock library for Fictional Coral Dining (dish menus only), a plan for the active voyage with one lunch gap two days from today, the permanent menus of both restaurants, and one session change at Fictional Harbor Grill. It refuses to run when menus exist.
+- `tools/local/make-menu-samples.sh`: writes upload sample files into the ignored `.local/menu-samples/`: a 2-page PDF, a PNG, a JPEG, a PDF of 11 pages, a file above 5 MB, a 6001 px image, a text file named `.pdf`, an encrypted PDF, the EICAR test string named `.pdf` (it fails the type check), and a valid one-page PDF with the EICAR test string attached (it fails only the malware scan). The EICAR string is created at run time and is never committed.
 
 ## 4. Failure and Consistency Rules
 

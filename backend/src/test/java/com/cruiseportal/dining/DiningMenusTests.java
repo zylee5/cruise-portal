@@ -476,7 +476,7 @@ class DiningMenusTests {
         UUID failed = checked(good);
         assertThat(files.row(failed).get("scan_result")).isNull();
         scan.set(null);
-        // The cloud profile skips ClamAV only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
+        // The demo profile skips ClamAV only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
         var cloud = new MenuFiles(jdbc, mapper, access, audit, storage, MenuScannerConfiguration.select("off", true, "clamav", 3310), manager);
         UUID skipped = stage(good);
         cloud.check(cloud.row(skipped));
