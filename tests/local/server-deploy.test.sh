@@ -36,6 +36,9 @@ PY
       [[ "${FAKE_AWS:-ok}" == missing && "$name" == staff-matching-key ]] && continue
       printf "/cruise-portal/prod/%s\tfictional-value-for-%s\n" "$name" "$name"
     done ;;
+  "sts assume-role")
+    [[ "${FAKE_STS:-ok}" != error ]] || exit 254
+    printf '{"Version":1,"AccessKeyId":"fictional-access","SecretAccessKey":"fictional-secret","SessionToken":"%s","Expiration":"2099-01-01T00:00:00Z"}\n' "${FAKE_SESSION:-fictional-initial}" ;;
   "ecr get-login-password") echo fictional-ecr-password ;;
   "s3 cp")
     [[ "${FAKE_BACKUP:-ok}" != upload-error ]] || exit 254
@@ -161,7 +164,17 @@ pass "a tag that is not a full SHA and a registry outside ECR are refused"
 
 # 4a. The real systemd of the server parses every generated OnCalendar value.
 dnf install -y -q systemd tar >/dev/null 2>&1 || fail "systemd or tar install"
-for timer in /etc/systemd/system/cruise-portal-*.timer; do
+identity=/opt/cruise-portal/menu-identity
+[[ $(stat -c "%a %u" "$identity/session.json") == "400 10001" ]] || fail "menu session mode"
+grep -Fxq 'credential_process = /bin/cat /run/menu-identity/session.json' "$identity/config" || fail "menu profile"
+grep -Fxq 'OnUnitActiveSec=10min' /etc/systemd/system/cruise-portal-menu-identity.timer || fail "menu renewal interval"
+before_session=$(sha256sum "$identity/session.json")
+if FAKE_STS=error bash /opt/cruise-portal/refresh-menu-identity.sh fictional-role; then fail "failed renewal accepted"; fi
+[[ $(sha256sum "$identity/session.json") == "$before_session" ]] || fail "failed renewal replaced credentials"
+FAKE_SESSION=fictional-renewed bash /opt/cruise-portal/refresh-menu-identity.sh fictional-role
+grep -q 'fictional-renewed' "$identity/session.json" || fail "successful renewal kept old session"
+[[ $(stat -c "%a %u" "$identity/session.json") == "400 10001" ]] || fail "renewal changed session permissions"
+for timer in /etc/systemd/system/cruise-portal-{demo-reset,backup}.timer; do
   mapfile -t schedules < <(sed -n "s/^OnCalendar=//p" "$timer")
   (( ${#schedules[@]} > 0 )) || fail "no calendar schedule in $timer"
   # Start on Friday to check that the backup schedule also includes manually started weekends.
