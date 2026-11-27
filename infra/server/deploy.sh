@@ -113,6 +113,34 @@ fi
 docker logout "$REGISTRY" >/dev/null
 (( pull_status == 0 )) || fail 'Cannot pull the images. Nothing changed.'
 
+# Populate the backend identity before Compose starts. The timer also renews it after a reboot.
+account=${REGISTRY%%.*}
+role="arn:aws:iam::$account:role/cruise-portal-menu"
+bash "$APP_DIR/refresh-menu-identity.sh" "$role"
+cat >/etc/systemd/system/cruise-portal-menu-identity.service <<UNIT
+[Unit]
+Description=Renew the Cruise Portal menu storage identity
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/refresh-menu-identity.sh $role
+UNIT
+cat >/etc/systemd/system/cruise-portal-menu-identity.timer <<'UNIT'
+[Unit]
+Description=Refresh menu storage access before expiration
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now cruise-portal-menu-identity.timer >/dev/null
+
 # 3. Move the new files into place and start the services.
 mkdir -p "$APP_DIR/secrets"
 chmod 0711 "$APP_DIR" "$APP_DIR/secrets"

@@ -85,21 +85,10 @@ data "aws_iam_policy_document" "server" {
     }
   }
 
-  # The backend checks the bucket at startup. That check needs the list permission.
   statement {
-    sid       = "ListMenuFileBucket"
-    actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.private["menus"].arn]
-  }
-
-  statement {
-    sid = "ReadWriteDeleteMenuFiles"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-    ]
-    resources = ["${aws_s3_bucket.private["menus"].arn}/*"]
+    sid       = "AssumeMenuRole"
+    actions   = ["sts:AssumeRole"]
+    resources = [aws_iam_role.menu.arn]
   }
 
   # Write only. The server cannot read or delete earlier backups.
@@ -141,11 +130,11 @@ resource "aws_instance" "server" {
     cpu_credits = "standard"
   }
 
-  # IMDSv2 only. Hop limit 2 lets containers use the server role.
+  # Only host processes may use the instance profile.
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
-    http_put_response_hop_limit = 2
+    http_put_response_hop_limit = 1
   }
 
   root_block_device {
