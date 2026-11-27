@@ -16,7 +16,7 @@ The first local run passed 278 backend tests and 244 component tests. Both secur
 
 ## Manual verification
 
-After deployment, sign in and sign out through each portal with an advertised account.
+After the [deployment](https://github.com/zylee5/cruise-portal/actions/runs/45983780662) and [demo reset](https://github.com/zylee5/cruise-portal/actions/runs/45984411048), both advertised passenger groups and an advertised staff account signed in, read their sessions, and signed out over HTTPS.
 
 ## Issues / review notes
 
