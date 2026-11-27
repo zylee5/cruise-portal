@@ -20,7 +20,7 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 | F-10.1.1 | Menu-file storage moves from Cloudflare R2 to AWS S3 (Decision 6a). Documents only. |
 | F-10.2 | Terraform bootstrap: state storage and the GitHub deploy role. |
 | F-10.3 | Terraform main stack: network, server, server schedule, ECR, menu-file bucket, backup bucket, budget. |
-| F-10.4 | Backend cloud profile, the cloud-only scan setting, AWS S3 access through the server role, the server Compose file, and the ARM64 image. |
+| F-10.4 | Backend cloud profile, the cloud-only scan setting, AWS S3 access through the menu role, the server Compose file, and the ARM64 image. |
 | F-10.5 | Cloud secrets in AWS Systems Manager Parameter Store. |
 | F-10.6 | The hosting moves from Cloudflare Pages to the server behind a custom domain (Decisions 1, 2, 3, and 12). Cloudflare and the frontends: the domain, the tunnel with two public hostnames, the frontend containers on the server, and the nginx API proxy. |
 | F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
@@ -121,11 +121,11 @@ The cloud profile disables only the ClamAV step. The size, type, and parse check
 Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket, not in Cloudflare R2.
 
 - Terraform creates the bucket in `ap-southeast-1` in the main stack (F-10.3). The bucket has encryption, blocked public access, and a policy that refuses connections without HTTPS.
-- The backend gets access through the server instance role. The role can read, write, and delete objects in this bucket only. The cloud has no storage access key.
+- The backend uses short-lived credentials for a dedicated menu role. This role can list the menu bucket and read, write, and delete its objects. Only the backend receives these credentials.
 - The backend change (F-10.4):
   - The storage region becomes a setting. The code no longer fixes it to `us-east-1`.
   - When the endpoint setting is empty, the client uses the standard AWS endpoint of the region.
-  - When the access key settings are empty, the client uses the default AWS credentials of the server role.
+  - When the access key settings are empty, the client uses the AWS profile for menu storage.
   - Local Compose keeps SeaweedFS, its endpoint, and its keys. Local behavior does not change.
 - The storage rules of [D-01-D-02 Decision 9](D-01-D-02-dining-menus.md#decision-9--file-handling) and TDD §7.2 do not change. Only the backend serves files. The bucket stays private.
 - Cost: less than USD 0.05 a month at demo volume.
@@ -152,7 +152,7 @@ Developer decision, 24 November 2026: keep menu files in a private AWS S3 bucket
   - A VPC with one public subnet and an internet gateway.
   - The security group with no inbound rules.
   - The EC2 instance on an Amazon Linux 2023 ARM64 image, with an encrypted EBS volume.
-  - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, S3 object read, write, and delete for the menu-file bucket, S3 write for the backup bucket, and CloudWatch agent.
+  - An instance role with only these permissions: Systems Manager core, ECR pull, Parameter Store read for `/cruise-portal/prod/`, permission to assume the menu role, S3 write for the backup bucket, and CloudWatch agent.
   - An ECR repository. Its lifecycle rule keeps at least the current and the previous backend image.
   - F-10.6 adds an ECR repository for each SPA image, with the same rules. The instance role can pull from these repositories too.
   - The private menu-file bucket of Decision 6a.
@@ -171,9 +171,9 @@ Developer decisions, 25 November 2026 (F-10.3):
 - The server disk is the root volume: encrypted `gp3`, 20 GiB. The database uses this disk.
 - A first-boot script installs only Docker and a pinned Docker Compose plugin. The script checks the plugin checksum. Later tasks install all other software.
 - Terraform reads the latest Amazon Linux 2023 ARM64 image when it creates the server. Terraform ignores later image and first-boot script changes. A new image release must not replace the server or delete the database.
-- The server requires IMDSv2 with a hop limit of 2, so that containers can use the server role.
+- The server requires IMDSv2 with a hop limit of one. Application containers use the Compose bridge and cannot obtain the host identity.
 - The server has termination protection.
-- The instance role can also list the menu-file bucket. The backend checks the bucket at startup, and this check needs the list permission.
+- The host renews the menu credentials before expiration. It replaces the credential file atomically. A failed renewal preserves the previous file.
 - The budget measures cost before credits. With credits included, the cost is zero and no alert is sent.
 - The deploy role gets its permissions in F-10.7, when the workflows exist. The main stack holds these permissions.
 - CI runs `terraform fmt -check` and `terraform validate` for each stack in `infra/`.
@@ -284,7 +284,7 @@ Developer decision, 26 November 2026. This rule applies only in the cloud demo, 
 | `MENU_STORAGE_ENDPOINT` | Empty: the standard AWS S3 endpoint of the region |
 | `MENU_STORAGE_REGION` | `ap-southeast-1` (new setting, F-10.4) |
 | `MENU_STORAGE_BUCKET` | The menu-file bucket name from the Terraform output |
-| `MENU_STORAGE_ACCESS_KEY`, `MENU_STORAGE_SECRET_KEY` | Empty: the server role gives access |
+| `MENU_STORAGE_ACCESS_KEY`, `MENU_STORAGE_SECRET_KEY` | Empty. The menu role grants access. |
 | `MENU_MALWARE_SCAN` | `off` (D-01-D-02 Decision 9) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | Parameter Store |
 | `STAFF_IDENTITY_ENCRYPTION_KEY_FILE`, `STAFF_IDENTITY_MATCHING_KEY_FILE`, `PASSENGER_PIN_LOOKUP_KEY_FILE` | Files from Parameter Store, mounted read-only |

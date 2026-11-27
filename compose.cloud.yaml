@@ -8,7 +8,7 @@
 #
 # No service publishes a host port. The tunnel sends passenger.<domain> to passenger:8080 and staff.<domain>
 # to staff:8080 (F-10 contract, Decision 2). Each SPA nginx forwards /api/v1/ to the backend (Decision 3).
-# The backend uses the server role for AWS S3. The cloud has no storage access key.
+# The backend receives temporary credentials for the menu bucket.
 
 # A different project name from compose.yaml, so that the two never share containers or volumes.
 name: cruise-portal-cloud
@@ -43,6 +43,8 @@ services:
     logging: *logging
     environment:
       SPRING_PROFILES_ACTIVE: cloud
+      AWS_CONFIG_FILE: /run/menu-identity/config
+      AWS_EC2_METADATA_DISABLED: "true"
       MENU_STORAGE_REGION: ap-southeast-1
       MENU_STORAGE_BUCKET: ${MENU_STORAGE_BUCKET:?Set MENU_STORAGE_BUCKET}
       # Cloud only. The size, type, and parse checks still run (D-01-D-02 contract, Decision 9).
@@ -56,6 +58,7 @@ services:
       STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
       STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
     volumes:
+      - /opt/cruise-portal/menu-identity:/run/menu-identity:ro
       - ${BACKEND_SECRETS_DIR:?Set BACKEND_SECRETS_DIR}:/run/secrets:ro
     depends_on:
       postgres:

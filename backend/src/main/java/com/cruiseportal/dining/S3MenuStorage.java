@@ -31,7 +31,7 @@ class S3MenuStorage implements MenuStorage, AutoCloseable {
 
     /**
      * An empty endpoint uses the standard AWS S3 endpoint of the region.
-     * Empty access and secret keys use the default AWS credentials, for example the cloud server role (F-10 contract, Decision 6a).
+     * Empty access and secret keys use the default AWS credential chain, including the cloud menu profile (F-10 contract, Decision 6a).
      */
     S3MenuStorage(@Value("${dining.files.endpoint:}") String endpoint, @Value("${dining.files.region:us-east-1}") String region,
             @Value("${dining.files.access-key:}") String key, @Value("${dining.files.secret-key:}") String secret,
