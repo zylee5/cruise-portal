@@ -18,8 +18,8 @@ Full local verification passed with 281 backend tests, 244 component tests, and 
 
 ## Manual verification
 
-Deploy the migration, verify the portal, and check that a reset queues the disposable upload for deletion.
+After deployment, the live check created one disposable object and a matching unpublished file record. The [demo reset](https://github.com/zylee5/cruise-portal/actions/runs/45984411048) queued it. The scheduled worker deleted the object and cleared the queue entry.
 
 ## Issues / review notes
 
-The first full verification run found an outdated migration expectation and incomplete identity data in the cleanup test fixture. Both were corrected. A later browser run found three sign-in failures under concurrent load. The SEC-03 correction passed all 90 scenarios in the integrated run.
+The first full verification run found an outdated migration expectation and incomplete identity data in the cleanup test fixture. Both were corrected. The initial live fixture count omitted the pagination option. A corrected query confirmed an empty fixture before setup. A later browser run found three sign-in failures under concurrent load. The SEC-03 correction passed all 90 scenarios in the integrated run.
