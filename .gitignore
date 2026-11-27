@@ -63,3 +63,6 @@ crash.*.log
 *.tfvars
 *.tfplan
 crash.log
+
+# Claude Code local settings; may contain secrets from saved approvals
+.claude/settings.local.json
