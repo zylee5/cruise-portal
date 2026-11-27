@@ -560,6 +560,49 @@ class DiningMenusTests {
         assertThat(jdbc.queryForObject("SELECT deleted_at IS NULL FROM dining_menu WHERE id=?", Boolean.class, saved)).isTrue();
     }
 
+    @Test
+    void resetQueuesOldObjectsOnlyAfterSuccessAndRetriesFailedDeletion() throws Exception {
+        // This test runs the real reset, which validates all deferred fixture constraints.
+        UUID actor = access.currentActor().accountId();
+        UUID identity = jdbc.queryForObject("""
+                INSERT INTO staff_identity_version(staff_account_id,version,ciphertext,nonce,key_version,normalization_version,
+                    document_digest,name_birth_digest,changed_by)
+                VALUES (?,1,decode('01','hex'),decode(repeat('00',12),'hex'),'v1',1,sha256(?::bytea),sha256(?::bytea),?) RETURNING id
+                """, UUID.class, actor, actor.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                actor.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), actor);
+        jdbc.update("UPDATE staff_account SET current_identity_id=? WHERE id=?", identity, actor);
+        UUID file = stage(new byte[] {1, 2, 3});
+        String oldKey = files.row(file).get("object_key").toString();
+        Path key = samples.resolve("pin.key");
+        Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) db -> {
+            var before = db.setSavepoint();
+            assertThatThrownBy(() -> com.cruiseportal.demo.DemoSeeder.seed(db, samples.resolve("missing").toString()))
+                    .isInstanceOf(Exception.class);
+            db.rollback(before);
+            assertThat(files.row(file).get("object_key").toString()).isEqualTo(oldKey);
+            assertThat(objects).containsKey(oldKey);
+            try {
+                com.cruiseportal.demo.DemoSeeder.seed(db, key.toString());
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+            return null;
+        });
+        UUID newKey = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO dining_menu_file(restaurant_id,object_key,status,original_name,size_bytes,sha256,actor_staff_id)
+                SELECT id,?,'CHECKING','menu',1,sha256('x'::bytea),'fixture' FROM restaurant LIMIT 1
+                """, newKey);
+        objects.put(newKey.toString(), new byte[] {1});
+        deleteFails = true;
+        files.cleanup();
+        assertThat(objects).containsKeys(oldKey, newKey.toString());
+        deleteFails = false;
+        files.cleanup();
+        assertThat(objects).doesNotContainKey(oldKey).containsKey(newKey.toString());
+    }
+
     /** Uploads a new menu's file. Its check has not run. */
     private UUID stage(byte[] bytes) throws Exception {
         return UUID.fromString(json(menus.handle("POST", "/dining/restaurants/" + restaurant + "/menu-files", Map.of("_body", mapper.writeValueAsString(map("mutationId", UUID.randomUUID())),

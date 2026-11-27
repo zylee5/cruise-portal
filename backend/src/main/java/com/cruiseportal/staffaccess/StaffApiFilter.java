@@ -68,47 +68,32 @@ class StaffApiFilter extends OncePerRequestFilter {
                 }
                 request.setAttribute(ROUTE, route);
                 Map<String, String> input = new HashMap<>();
-                if (request.getMethod().equals("POST") || request.getMethod().equals("PUT")) {
-                    if (StaffApiRoutes.isFileUpload(route)) {
-                        byte[] multipart = request.getInputStream().readNBytes(StaffMultipart.BODY_LIMIT + 1);
-                        if (multipart.length > StaffMultipart.BODY_LIMIT) {
-                            write(response, service.error(413, "FILE_TOO_LARGE", id));
-                            return;
+                boolean upload = StaffApiRoutes.isFileUpload(route);
+                if (!upload && (request.getMethod().equals("POST") || request.getMethod().equals("PUT"))) {
+                    // The batch and venue assignment routes can each accept up to 200 items.
+                    int limit = StaffApiRoutes.isMenuRoute(route) ? 1048576 : StaffApiRoutes.isDiningBatch(route) ? 65536
+                            : route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
+                    byte[] body = request.getInputStream().readNBytes(limit + 1);
+                    if (body.length > limit) {
+                        write(response, service.error(413, "REQUEST_TOO_LARGE", id));
+                        return;
+                    }
+                    if (body.length > 0) {
+                        var tree = mapper.readTree(body);
+                        if (!tree.isObject()) {
+                            throw new IllegalArgumentException("Invalid request");
                         }
-                        var fields = StaffMultipart.parse(request.getContentType(), multipart);
-                        if (java.util.Base64.getDecoder().decode(fields.get("file")).length > StaffMultipart.FILE_LIMIT) {
-                            write(response, service.error(413, "FILE_TOO_LARGE", id));
-                            return;
-                        }
-                        input.put("_file", fields.get("file"));
-                        input.put("_filename", fields.get("filename"));
-                        input.put("_body", mapper.writeValueAsString(Map.of("mutationId", fields.get("mutationId"))));
-                    } else {
-                        // The batch and venue assignment routes can each accept up to 200 items.
-                        int limit = StaffApiRoutes.isMenuRoute(route) ? 1048576 : StaffApiRoutes.isDiningBatch(route) ? 65536
-                                : route.path().equals("/accounts/{staffId}/assignments") ? 32768 : 8192;
-                        byte[] body = request.getInputStream().readNBytes(limit + 1);
-                        if (body.length > limit) {
-                            write(response, service.error(413, "REQUEST_TOO_LARGE", id));
-                            return;
-                        }
-                        if (body.length > 0) {
-                            var tree = mapper.readTree(body);
-                            if (!tree.isObject()) {
-                                throw new IllegalArgumentException("Invalid request");
-                            }
-                            input.put("_body", mapper.writeValueAsString(tree));
-                            for (String key : java.util.List.of("staffId", "password")) {
-                                if (tree.has(key)) {
-                                    if (!tree.get(key).isString()) {
-                                        throw new IllegalArgumentException("Invalid request");
-                                    }
-                                    input.put(key, tree.get(key).asString());
+                        input.put("_body", mapper.writeValueAsString(tree));
+                        for (String key : java.util.List.of("staffId", "password")) {
+                            if (tree.has(key)) {
+                                if (!tree.get(key).isString()) {
+                                    throw new IllegalArgumentException("Invalid request");
                                 }
+                                input.put(key, tree.get(key).asString());
                             }
                         }
                     }
-                } else {
+                } else if (!upload) {
                     for (String key : java.util.List.of("before", "limit", "voyageId")) {
                         if (request.getParameter(key) != null) {
                             input.put(key, request.getParameter(key));
@@ -134,10 +119,15 @@ class StaffApiFilter extends OncePerRequestFilter {
                     }
                     return (StaffAccessService.Result) request.getAttribute(RESULT);
                 });
+                if (upload && result.status() == 204) {
+                    result = completeUpload(request, path, route, id);
+                }
                 if (request.getAttribute(LOGIN) instanceof StaffAccessService.PendingLogin login) {
                     result = login.finish();
                 }
             }
+        } catch (StaffMultipart.FileTooLarge tooLarge) {
+            result = service.error(413, "FILE_TOO_LARGE", id);
         } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
             result = service.error(400, "INVALID_REQUEST", id);
             String field = invalid.getMessage();
@@ -165,6 +155,37 @@ class StaffApiFilter extends OncePerRequestFilter {
         }
         write(response, result);
     }
+    private StaffAccessService.Result completeUpload(HttpServletRequest request, String path, StaffApiRoutes.Route route, UUID id)
+            throws IOException {
+        byte[] multipart = request.getInputStream().readNBytes(StaffMultipart.BODY_LIMIT + 1);
+        if (multipart.length > StaffMultipart.BODY_LIMIT) {
+            return service.error(413, "FILE_TOO_LARGE", id);
+        }
+        var fields = StaffMultipart.parse(request.getContentType(), multipart);
+        Map<String, String> input = Map.of("_file", fields.get("file"), "_filename", fields.get("filename"),
+                "_body", mapper.writeValueAsString(Map.of("mutationId", fields.get("mutationId"))));
+        String cookie = StaffCsrfTokenRepository.cookie(request);
+        return transaction.execute(status -> {
+            service.lock();
+            var session = service.session(cookie);
+            if (session == null) {
+                return service.error(401, "AUTHENTICATION_REQUIRED", id);
+            }
+            String token = session.getAttribute("csrfToken");
+            if (token == null || !token.equals(request.getHeader("X-CSRF-TOKEN"))) {
+                return service.error(403, "CSRF_INVALID", id);
+            }
+            var handler = handler(path);
+            return service.execute(route, path, cookie, input, id, () -> {
+                var written = handler.handle("POST", path, input, id);
+                return new StaffAccessService.Result(written.status(), written.body(), null, null);
+            });
+        });
+    }
+
+    private StaffRouteHandler handler(String path) {
+        return handlers.stream().filter(candidate -> path.startsWith(candidate.prefix() + "/")).findFirst().orElse(null);
+    }
     void csrfDenied(HttpServletRequest request) {
         UUID id = (UUID) request.getAttribute(REQUEST_ID);
         var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
@@ -191,20 +212,20 @@ class StaffApiFilter extends OncePerRequestFilter {
             return;
         } else {
             var directory = directories.get(path);
-            var handler = handlers.stream().filter(candidate -> path.startsWith(candidate.prefix() + "/"))
-                    .findFirst().orElse(null);
+            var handler = handler(path);
+            var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
+            boolean upload = StaffApiRoutes.isFileUpload(route);
             var input = (Map<String, String>) request.getAttribute(INPUT);
             java.util.function.Supplier<StaffAccessService.Result> moduleRoute = null;
             if (handler != null) {
                 moduleRoute = () -> {
-                    var response = handler.handle(request.getMethod(), path, input, id);
+                    var response = upload ? handler.authorizeUpload(path, id) : handler.handle(request.getMethod(), path, input, id);
                     return new StaffAccessService.Result(response.status(), response.body(), null, null);
                 };
             } else if (directory != null) {
                 moduleRoute = () -> new StaffAccessService.Result(200, Map.of("items", directory.list()), null, null);
             }
-            result = service.execute((StaffApiRoutes.Route) request.getAttribute(ROUTE), path,
-                    StaffCsrfTokenRepository.cookie(request), input, id, moduleRoute);
+            result = service.execute(route, path, StaffCsrfTokenRepository.cookie(request), input, id, moduleRoute, upload);
         }
         request.setAttribute(RESULT, result);
     }

@@ -11,5 +11,7 @@ public interface StaffRouteHandler {
 
     String prefix();
 
+    Response authorizeUpload(String path, UUID requestId);
+
     Response handle(String method, String path, Map<String, String> input, UUID requestId);
 }

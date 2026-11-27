@@ -155,13 +155,20 @@ public final class DemoSeeder {
     }
 
     /**
-     * Deletes all application data. The audit log and the history tables are append-only, and their triggers refuse deletion.
+     * Replaces demo data and preserves storage cleanup records. The audit log and history tables have append-only triggers.
      * Only this seeder disables triggers, for its own transaction only (F-10 contract, Decision 10).
      */
     private void wipe() {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(6006,9)");
+        // Finish staff uploads before taking ownership of their object keys.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(6006,1)");
+        jdbc.update("UPDATE dining_menu_file_deletion SET reset_confirmed=true WHERE NOT reset_confirmed");
+        jdbc.update("""
+                INSERT INTO dining_menu_file_deletion(object_key,reset_confirmed)
+                SELECT object_key,true FROM dining_menu_file WHERE object_deleted_at IS NULL ON CONFLICT DO NOTHING
+                """);
         var tables = jdbc.queryForList("""
-                SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public' AND tablename<>'flyway_schema_history'
+                SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('flyway_schema_history','dining_menu_file_deletion')
                 """, String.class);
         // Earlier writes in this transaction can have deferred checks. TRUNCATE refuses pending checks, so run them first.
         jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");

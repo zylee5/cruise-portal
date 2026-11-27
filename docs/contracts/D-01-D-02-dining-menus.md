@@ -173,6 +173,8 @@ Final names and indexes are implementation choices within these rules. Use the n
 
 ### HTTP interfaces — staff
 
+For uploads, validate the session, CSRF token, demo guard, and venue permission before reading multipart data. Read the bounded body outside the database transaction. Recheck the session, token, and permission before writing.
+
 All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the restaurant of the resource. Writes need CSRF and a `mutationId` UUID, and changes need `expectedRevision`. Writes use the Dining receipt pattern of R-01. Every route renews the staff session (F-07).
 
 | Method and path | Request / result |

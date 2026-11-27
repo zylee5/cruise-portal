@@ -16,8 +16,8 @@ On 27 November 2026, full local verification and both security scripts passed. T
 
 ## Manual verification
 
-Create the role first. Deploy the backend profile and run the [storage check](../../backend/src/test/java/com/cruiseportal/dining/MenuStorageDeploymentCheck.java). Then restrict host metadata and verify storage, IAM permissions, deployment, and backup.
+The [storage check](../../backend/src/test/java/com/cruiseportal/dining/MenuStorageDeploymentCheck.java) created, read, and deleted a disposable object before and after the metadata change. The deployed host required IMDSv2 with a hop limit of one. All services used bridge networking. IAM simulation denied the tested parameter reads and key decryption for the menu role. The host backup completed.
 
 ## Issues / review notes
 
-The first quality run flagged a literal in the AWS query. The script documents the required quoting and the full quality check passed on its second run. Cloud verification follows deployment.
+The first quality run flagged a literal in the AWS query. The script documents the required quoting and the full quality check passed on its second run.
