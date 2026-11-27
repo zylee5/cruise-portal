@@ -11,7 +11,8 @@
 #   2. Sign in to ECR, pull the three images with the new env file, and sign out. A failure stops the script.
 #   3. Move the new env file and secret files into place, and start the services.
 #   4. Wait until the backend health check passes through the passenger nginx.
-#   5. Install the demo reset timer (F-10 contract, Decision 10). The workflow also writes reset-demo.sh to APP_DIR.
+#   5. Install the demo reset and backup timers (F-10 contract, Decisions 10 and 11).
+#   6. Configure the CloudWatch agent (F-10 contract, Decision 11).
 # The script never prints a parameter value.
 set -euo pipefail
 umask 077
@@ -34,6 +35,8 @@ fail() {
 [[ "${REGISTRY:-}" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com$ ]] || fail 'REGISTRY must be the ECR registry host.'
 [[ -f "$APP_DIR/compose.cloud.yaml" ]] || fail "$APP_DIR/compose.cloud.yaml is missing."
 [[ -f "$APP_DIR/reset-demo.sh" ]] || fail "$APP_DIR/reset-demo.sh is missing."
+[[ -f "$APP_DIR/backup.sh" ]] || fail "$APP_DIR/backup.sh is missing."
+[[ -f "$APP_DIR/cloudwatch-agent.json" ]] || fail "$APP_DIR/cloudwatch-agent.json is missing."
 
 env_file="$APP_DIR/cloud.env"
 compose_with() { # env file, then compose arguments
@@ -135,7 +138,7 @@ echo 'Health: the backend answers through the passenger nginx.'
 "${compose[@]}" logs --no-color backend 2>/dev/null | grep -E 'Successfully applied|is up to date|Schema .* is up to date' | tail -n 2 || true
 "${compose[@]}" ps --format '{{.Service}} {{.State}} {{.Image}}'
 
-# 5. The demo reset timer. Times are ship time. A stopped server misses a run, and the next run repairs the data.
+# 5. Install the demo reset and backup timers. Skip runs when the server is off.
 # systemd lists each time field separately: hours 08, 12, and 16, at minute 35, in Asia/Kuala_Lumpur.
 cat >/etc/systemd/system/cruise-portal-demo-reset.service <<UNIT
 [Unit]
@@ -158,7 +161,39 @@ Persistent=false
 [Install]
 WantedBy=timers.target
 UNIT
+cat >/etc/systemd/system/cruise-portal-backup.service <<UNIT
+[Unit]
+Description=Back up the Cruise Portal demo database and keys
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/backup.sh
+UNIT
+cat >/etc/systemd/system/cruise-portal-backup.timer <<'UNIT'
+[Unit]
+Description=Back up the Cruise Portal demo database at 19:30 ship time
+
+[Timer]
+OnCalendar=*-*-* 19:30:00 Asia/Kuala_Lumpur
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable --now cruise-portal-demo-reset.timer >/dev/null
+systemctl enable --now cruise-portal-backup.timer >/dev/null
 echo 'Demo reset timer: 08:35, 12:35, and 16:35 Asia/Kuala_Lumpur.'
+echo 'Backup timer: 19:30 Asia/Kuala_Lumpur.'
+
+# 6. The agent starts now and at each server boot.
+if ! rpm -q amazon-cloudwatch-agent >/dev/null; then
+  dnf install -y -q amazon-cloudwatch-agent || fail 'Cannot install the CloudWatch agent.'
+fi
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -c "file:$APP_DIR/cloudwatch-agent.json" -s \
+  || fail 'Cannot configure or start the CloudWatch agent.'
+echo 'CloudWatch agent: collecting root disk and memory use.'
 echo 'DEPLOY_RESULT=success'
