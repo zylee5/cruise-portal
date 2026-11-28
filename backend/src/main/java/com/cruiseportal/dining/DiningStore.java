@@ -15,10 +15,17 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+/** Restaurant and session SQL. Public for the dining capability packages. */
 @Repository
-class DiningStore {
-    record Restaurant(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats, long revision) {}
+public class DiningStore {
+    public record Restaurant(UUID id, String name, String priceType, String defaultAdmissionType, int defaultSeats, long revision) {}
     record RestaurantSettings(String name, String price, String admission, int seats) {}
+
+    /** Places held in the session {@code s}: active attendees of active reservations, plus walk-in entries. */
+    private static final String ACTIVE_PLACES = """
+            ((SELECT count(*) FROM dining_reservation_attendee a JOIN dining_reservation r ON r.id=a.reservation_id
+                WHERE a.session_id=s.id AND a.status='ACTIVE' AND r.status='ACTIVE')
+              + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND e.attendee_id IS NULL))""";
 
     private final JdbcTemplate jdbc;
 
@@ -30,7 +37,7 @@ class DiningStore {
         return jdbc.query("SELECT * FROM restaurant ORDER BY name,id", DiningStore::restaurant);
     }
 
-    Optional<Restaurant> restaurant(UUID id, boolean lock) {
+    public Optional<Restaurant> restaurant(UUID id, boolean lock) {
         return jdbc.query("SELECT * FROM restaurant WHERE id=?" + (lock ? " FOR UPDATE" : ""), DiningStore::restaurant, id)
                 .stream().findFirst();
     }
@@ -61,24 +68,23 @@ class DiningStore {
 
     List<DiningSession.PassengerView> passengerSessions(UUID voyage, LocalDate first, LocalDate last, Instant now) {
         return jdbc.query("""
-                SELECT s.*, r.name AS restaurant_name, r.price_type
+                SELECT s.*, r.name AS restaurant_name, r.price_type, %s AS active_places
                 FROM dining_session s JOIN restaurant r ON r.id=s.restaurant_id
                 WHERE s.voyage_id=? AND s.session_date BETWEEN ? AND ? AND s.ends_at>?
                 ORDER BY lower(r.name),r.id,s.starts_at
-                """, (rs, row) -> {
+                """.formatted(ACTIVE_PLACES), (rs, row) -> {
                     var session = DiningSession.read(rs, row);
                     return session.passengerView(rs.getString("restaurant_name"), rs.getString("price_type"),
-                            session.settings().seats() - activePlaces(session.id()), now);
+                            session.settings().seats() - rs.getInt("active_places"), now);
                 }, voyage, first, last, now.atOffset(ZoneOffset.UTC));
     }
 
-    int activePlaces(UUID session) {
-        return jdbc.queryForObject("""
-                SELECT (SELECT count(*) FROM dining_reservation_attendee a
-                JOIN dining_reservation r ON r.id=a.reservation_id
-                WHERE a.session_id=? AND a.status='ACTIVE' AND r.status='ACTIVE')
-                    + (SELECT count(*) FROM dining_entry WHERE session_id=? AND attendee_id IS NULL)
-                """, Integer.class, session, session);
+    public int activePlaces(UUID session) {
+        return jdbc.queryForObject("SELECT " + ACTIVE_PLACES + " FROM (SELECT ?::uuid AS id) s", Integer.class, session);
+    }
+
+    public DiningSession session(UUID id) {
+        return jdbc.queryForObject("SELECT * FROM dining_session WHERE id=?", DiningSession::read, id);
     }
 
     boolean hadReservations(UUID session) {
@@ -89,7 +95,7 @@ class DiningStore {
         return session.view(voyage, now, activePlaces(session.id()), hadReservations(session.id()));
     }
 
-    Optional<DiningSession> lockSession(UUID id) {
+    public Optional<DiningSession> lockSession(UUID id) {
         return jdbc.query("SELECT * FROM dining_session WHERE id=? FOR UPDATE", DiningSession::read, id).stream().findFirst();
     }
 

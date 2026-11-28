@@ -8,7 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
-record DiningRequest(JsonNode body) {
+/** Dining request fields. Public for the dining capability packages. */
+public record DiningRequest(JsonNode body) {
     static final Set<String> ADMISSION_TYPES = Set.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY");
 
     String text(String field) {
@@ -30,16 +31,16 @@ record DiningRequest(JsonNode body) {
         return value.intValue();
     }
 
-    UUID uuid(String field) {
+    public UUID uuid(String field) {
         return uuid(text(field), field);
     }
 
-    static UUID uuid(String value, String field) {
+    public static UUID uuid(String value, String field) {
         DiningProblem.require(value != null && value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"), field);
         return UUID.fromString(value);
     }
 
-    long revision() {
+    public long revision() {
         var value = body.path("expectedRevision");
         DiningProblem.require(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= 0, "expectedRevision");
         return value.longValue();

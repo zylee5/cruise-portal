@@ -219,7 +219,7 @@ class DiningMenusTests {
         assertThat(mapper.valueToTree(menus.passengerMenu(menus.session(session))).path("everyDay").size()).isEqualTo(1);
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, menus, files, manager);
+        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, null, menus, files);
         assertThat(api.handle("GET", "/dining/sessions/" + session + "/menu", "{}", UUID.randomUUID()).status()).isEqualTo(200);
         UUID later = session(today.plusDays(3), "DINNER", "18:00", "20:00");
         assertThat(mapper.valueToTree(api.handle("GET", "/dining/sessions/" + later + "/menu", "{}", UUID.randomUUID()).body()).path("code").asString()).isEqualTo("SESSION_NOT_FOUND");
@@ -405,7 +405,7 @@ class DiningMenusTests {
         session(today.plusDays(1), "LUNCH", "12:00", "14:00");
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, menus, files, manager);
+        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, null, menus, files);
         assertThat(api.handle("GET", "/dining/menu-files/" + file, "{}", UUID.randomUUID()).status()).isEqualTo(200);
         assertThat(api.handle("GET", "/dining/menu-files/" + cancelled, "{}", UUID.randomUUID()).status()).isEqualTo(404);
         UUID timedOut = UUID.fromString(json(upload(menu, good)).path("id").asString());

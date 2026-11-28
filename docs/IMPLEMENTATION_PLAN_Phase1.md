@@ -461,7 +461,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-03-ARC-04 — Reservation services, repositories and set-based reads
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 28 November 2026. See [review record](reviews/ARC-03-ARC-04.md).
 - **Result:** Dining reservation commands, views and SQL are in separate service and repository classes in `dining.reservation` (ARC-03). The passenger dining window and reservation views use a fixed number of queries (ARC-04). HTTP behavior does not change.
 - **Acceptance checks:** Existing reservation and concurrency tests pass. Responses are equal for a fixture. A rejected attendee change leaves no new row. The report records query counts for 1 and 30 sessions before and after. If the first counts show no fan-out, ARC-04 closes with those counts and no code change.
 - **References:** TDD 2.2, 4.1, 4.3, 7.3; R-02; R-07.

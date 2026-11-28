@@ -6,13 +6,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-final class DiningProblem extends RuntimeException {
+/** A rejected dining request. Public for the dining capability packages. */
+public final class DiningProblem extends RuntimeException {
     private final int status;
     private final String code;
     private final String field;
     private Map<String, Object> details = Map.of();
 
-    DiningProblem(int status, String code, String message) {
+    public DiningProblem(int status, String code, String message) {
         this(status, code, message, null);
     }
 
@@ -23,7 +24,7 @@ final class DiningProblem extends RuntimeException {
         this.field = field;
     }
 
-    DiningProblem details(Map<String, Object> value) {
+    public DiningProblem details(Map<String, Object> value) {
         details = value;
         return this;
     }
@@ -32,7 +33,7 @@ final class DiningProblem extends RuntimeException {
         return new DiningProblem(400, "INVALID_REQUEST", "Enter a valid value.", field);
     }
 
-    static void require(boolean valid, String field) {
+    public static void require(boolean valid, String field) {
         if (!valid) {
             throw field(field);
         }
