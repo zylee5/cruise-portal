@@ -440,9 +440,82 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 - **Verification:** Build both apps. Run the component, backend, and database tests. Preserve the existing HTTP contracts and module dependencies.
 - **Approval:** Codex approved these documentation changes on the developer’s behalf on 27 November 2026. The developer approved task completion on 27 November 2026. See the [task report](reviews/ORG-01.md). TDD §§1.1 and 2 govern this task.
 
+## Backend architecture before M4
+
+The [backend architecture assessment](design/backend-architecture-assessment.md) gives the reasons, the evidence and the full acceptance checks for tasks ARC-01 to ARC-16 (assessment §9.1). TDD §§2.2, 4.3, 5 and 6 govern them.
+
+- **Delivery:** Deliver the 16 tasks as the 8 combined tasks below (developer decision, 28 November 2026). Each combined task has one branch, one pull request and one report at `docs/reviews/<combined-id>.md`. The report has a separate section for each task ID.
+- **Owner:** Any agent can do a task in this section, unless the task names an owner (developer decision, 28 November 2026). The AGENTS.md rules for one writer at a time and one shared report still apply.
+- **Order:** Deliver the combined tasks in the order below. One writer works at a time.
+- **Migration rules:** Move a class only in the task that extracts its capability. Until ARC-16 is complete, each route has exactly one dispatcher. An automated test fails when a route has two dispatchers or none.
+- **Decision gate for M4:** Developer decision, 28 November 2026. Start A-01 only after each combined task in this section is approved, or is closed with recorded evidence.
+- **Pilot rejection:** If the developer rejects ARC-05, close the Spring MVC part of ARC-06 to ARC-16 as "not adopted" with the reason. The later combined tasks then extract services and repositories behind the current handlers, with the same grouping.
+
+### ARC-01-ARC-02 — Request-edge corrections
+
+- [ ] **Task complete**
+- **Result:** Framework authorization denies every path that no chain permits, and each unexpected `503` writes one sanitized log line (ARC-01). ARC-02 is closed: on 28 November 2026 the developer selected decision Q3 option B, and F-09 §4 records the accepted difference. ARC-02 needs no code change.
+- **Acceptance checks:** A path outside both API prefixes is denied with `403` (decision Q2), and the health endpoint and proxy tests pass. A forced failure logs only the request ID, route template, exception class and SQLState.
+- **Decision gate:** Decision Q2.
+- **References:** F-05; F-09; TDD 6.2, 8.2.
+
+### ARC-03-ARC-04 — Reservation services, repositories and set-based reads
+
+- [ ] **Task complete**
+- **Result:** Dining reservation commands, views and SQL are in separate service and repository classes in `dining.reservation` (ARC-03). The passenger dining window and reservation views use a fixed number of queries (ARC-04). HTTP behavior does not change.
+- **Acceptance checks:** Existing reservation and concurrency tests pass. Responses are equal for a fixture. A rejected attendee change leaves no new row. The report records query counts for 1 and 30 sessions before and after. If the first counts show no fan-out, ARC-04 closes with those counts and no code change.
+- **References:** TDD 2.2, 4.1, 4.3, 7.3; R-02; R-07.
+
+### ARC-05 — Spring MVC read pilot
+
+- [ ] **Task complete**
+- **Result:** `GET /api/v1/passenger/me/itinerary` and one staff read run through Spring MVC inside the portal request adapters.
+- **Acceptance checks:** Use the real filter chains. Cover success, anonymous access, a cookie of the other portal, revoked and expired sessions, a wrong method and an unknown path. Status, JSON, headers, renewal and OpenAPI are equal to the baseline. An injected commit failure sends no success response. Each route has exactly one dispatcher. Health and public routes still work.
+- **Decision gate:** The developer accepts or rejects Spring MVC for ARC-06 to ARC-16. The report states whether an OpenAPI generator supports Spring Boot 4.1 (decision Q11).
+- **References:** TDD 4.3, 5, 6.2.
+
+### ARC-06-ARC-08 — Passenger portal on Spring MVC
+
+- [ ] **Task complete**
+- **Result:** Every passenger route except the portal authentication routes runs through Spring MVC controllers, services and repositories.
+- **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass.
+- **References:** TDD 4.1, 4.3; R-02 to R-07; D-01-D-02.
+
+### ARC-09-ARC-10 — Staff access split and lock containment
+
+- [ ] **Task complete**
+- **Result:** Staff session storage, login, password change, authorization and the audit read are separate classes in `staffaccess` capability packages (ARC-09). Object storage calls run outside the shared staff advisory lock, a staff request that waits too long for the lock returns `503`, and the entry page read takes no session row lock (ARC-10).
+- **Acceptance checks:** The full backend suite passes with no change to test expectations after the split. With a 10-second storage delay, other staff requests do not wait for it. A lock wait over the limit returns `503 SERVICE_UNAVAILABLE`. Passenger reads are not affected. The report records lock waits and pool use before and after. The upload order still agrees with D-01-D-02.
+- **Decision gate:** Decision Q8.
+- **References:** TDD 2.2, 4.3; F-06 §4; D-01-D-02; D-03-D-05.
+
+### ARC-11-ARC-12 — Staff administration on Spring MVC
+
+- [ ] **Task complete**
+- **Result:** Staff accounts, password change, roles, assignments, the audit read and venue lists run through Spring MVC controllers, services and repositories. The `StaffVenueDirectory` registration is removed.
+- **Acceptance checks:** The ARC-05 checks apply to each route. Account receipts, impact previews and audit events are unchanged. Module verification passes.
+- **References:** TDD 2.2, 4.3, 6.2; F-05 to F-08.
+
+### ARC-13-ARC-14 — Dining sessions and entry on Spring MVC
+
+- [ ] **Task complete**
+- **Result:** Restaurants, dining sessions, batch create, session reservations and dining entry run through Spring MVC controllers, services and repositories.
+- **Acceptance checks:** The ARC-05 checks apply to each route. Each batch item keeps its own savepoint, and batch results are unchanged for a fixture. Entry keeps the passenger lock before the session lock. Existing entry concurrency tests pass.
+- **References:** TDD 3.2, 4.1, 4.3; R-01; R-01.1; D-03-D-05.
+
+### ARC-15-ARC-16 — Menus and legacy retirement
+
+- [ ] **Task complete**
+- **Result:** Menus, the menu plan, menu files and the two-phase upload run through Spring MVC controllers, services and repositories (ARC-15). `PassengerRouteHandler`, `StaffRouteHandler`, the legacy route tables and the hand-written route descriptions are removed. The portal authentication routes stay in the portal adapters (ARC-16).
+- **Acceptance checks:** The ARC-05 checks apply to each route. Upload authorization runs before the body is read, the size limit applies, and the recheck runs before the write. No legacy route remains outside the portal authentication routes. The OpenAPI description covers every route.
+- **Decision gate:** Decision Q11.
+- **References:** TDD 4.3, 5, 7.2; D-01-D-02.
+
 ## M4. ORDINARY ACTIVITY SERVICES
 
 Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.
+
+- **Decision gate:** Start A-01 only after every task in [Backend architecture before M4](#backend-architecture-before-m4) is approved, or is closed with recorded evidence (developer decision, 28 November 2026).
 
 ### A-01 — Manage and discover ordinary activity sessions
 

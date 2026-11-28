@@ -633,7 +633,8 @@ The implementation details above specify document fields, confirmations, and add
 - For this Phase 1 foundation, acquire one exclusive application-wide staff transaction advisory lock before CSRF/session row locks on staff API requests.
 - Use the same advisory lock for local staff setup and fixture-completion writes. Acquire account locks afterward in UUID order.
 - Preserve F-05 login guard locking after session locks. Never acquire the shared staff lock after a session/account lock.
-- This deliberately serializes staff requests, including login hashing. It favors a simple concurrency guarantee for the fictional MVP and limits staff throughput.
+- This deliberately serializes staff requests. It includes the Argon2id work of password change and temporary-password issue. Staff login verifies the password between two locked transactions, so login hashing does not hold the shared lock (F-05 login sequence). This rule favors a simple concurrency guarantee for the fictional MVP and limits staff throughput.
+- Do not call object storage or the malware scanner while the shared staff advisory lock is held, unless a feature contract states the reason (developer decision, 28 November 2026).
 - Session and login-guard cleanup must not acquire the shared staff lock after acquiring their own locks. They must not resurrect sessions.
 - Serialize duplicate checks with identity creation/replacement. Concurrent matching requests must not create two accounts.
 - Commit identity history, state/credential changes, session revocation, mutation receipt, and required audit together. Roll back all changes on failure.

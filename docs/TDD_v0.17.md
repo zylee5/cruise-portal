@@ -19,6 +19,7 @@ Read this technical design together with PRD v1.2. The PRD is authoritative for 
 | Module boundaries | Spring Modulith **2.1.2** |
 | Database | PostgreSQL **18.6**, one `public` schema |
 | Database migrations | Flyway with versioned SQL files |
+| Persistence access | Spring JDBC. Do not use JPA or Spring Data JPA in Phase 1. |
 | Frontends | Two separate React + TypeScript + Vite single-page applications (SPAs) |
 | Files | Private S3-compatible object storage |
 | Backend design | One modular monolith with the modules in §2.1 |
@@ -76,7 +77,19 @@ Each module owns its data and private implementation. Other modules use only the
 
 ### 2.2 Encapsulation and public interfaces
 
-Organize Java modules by business responsibility. Update this TDD in the same pull request when the module list, ownership, or allowed dependencies change. Use feature-first Java packages. Each module has a public API area for interfaces and immutable `record` DTOs, with private web, application, domain and persistence areas as needed. Keep JPA entities and repositories private to their module. Exchange UUIDv7 identifiers and immutable DTOs; map DTOs manually initially. Keep business transaction boundaries in the owning module. Never import another module's private classes or use its repository.
+Organize Java modules by business responsibility. Update this TDD in the same pull request when the module list, ownership, or allowed dependencies change. Use feature-first Java packages. Each module has a public API area for interfaces and immutable `record` DTOs. Exchange UUIDv7 identifiers and immutable DTOs; map DTOs manually initially. Never import another module's private classes or use its repository.
+
+**Feature structure decision, 28 November 2026:** Each database-backed HTTP feature has a controller, a service and a repository in the module that owns its data. The controller handles HTTP only. The service owns the business rules, the current authorization and the lock order, and it joins the request transaction (§4.3). The repository runs the SQL for tables of its own module. A service can be thin.
+
+These features are exceptions:
+
+1. Portal authentication routes and two-phase file uploads stay in the portal request handling.
+2. A module that owns no tables, such as Passenger Plans or Dashboard, has no repository. Its service calls other modules' public APIs.
+3. Object storage and malware scanning use adapters, not repositories.
+
+The portal request handling owns the commit boundary of each protected request. The owning module owns the business rules inside that transaction.
+
+Inside a module, put each capability in its own package with its controller, service and repository. Do not add application-wide controller, service or repository packages. The `api` package is the only part of a module that other modules use. Put portal request handling in the `portal` package of `passenger` and `staffaccess`. Put code that several modules share in the root package `com.cruiseportal`. A new direct subpackage of `com.cruiseportal` is a new module and needs a §2.1 change.
 
 Use Spring Modulith `@ApplicationModule(allowedDependencies = ...)`, `@NamedInterface` and `ApplicationModules.verify()`. Fail CI when modules have forbidden dependencies or cycles. Final interface names and method signatures are defined in feature contracts, not in this document.
 
@@ -222,7 +235,7 @@ For a dining reservation creation or capacity-changing operation:
 
 1. Resolve the authenticated passenger from the server session. Check attendee eligibility, booking-group membership and effective ship-local reservation rules; do not trust client-supplied identities.
 2. Check duplicate active attendee allocations and other applicable session rules.
-3. Lock the affected dining-session row (`SELECT ... FOR UPDATE` or an equivalent JPA lock). Re-read allocated places under the lock.
+3. Lock the affected dining-session row with `SELECT ... FOR UPDATE`. Re-read allocated places under the lock.
 4. Verify remaining capacity. Save the reservation, attendee allocations and required history in **one PostgreSQL transaction**.
 5. Return the reservation identifier, per-attendee results and consistent passenger view.
 
@@ -236,6 +249,15 @@ Use the same session lock for reservation changes, individual manual no-show rel
 - **Activity changes:** Record explicit actual-time confirmations and corrections with actor, reason, prior/new values and server time. Update published schedules, cutoffs and reminders only for the corresponding authorized schedule change, not an actual-time correction.
 - **Notifications:** Persist required jobs together with the relevant domain change where possible. Use duplicate-safe job processing; Section 7 describes the worker.
 - **File changes:** Use the staged-upload and partial-failure strategy in Section 7. Database and object storage do not share a transaction.
+
+### 4.3 Request transaction boundary
+
+**Developer decision, 28 November 2026.** These rules apply to each protected request in both portals. F-05, F-06 §4 and F-07 define the session, CSRF, lock-order and renewal details.
+
+1. The portal request handling opens one PostgreSQL transaction for the request and commits it. It holds the session row lock until commit.
+2. Do not send response bytes or cookies before the transaction commits.
+3. A service joins the request transaction. It does not open its own transaction, unless a feature contract defines a separate one.
+4. A rejected business write leaves no partial change. The session renewal and the required denial audit of that request still commit.
 
 ---
 
@@ -285,7 +307,7 @@ Benchmark on the actual server. Do not reveal which credential was incorrect. Av
 
 ### 6.2 Staff sessions and authorization
 
-Staff login uses immutable Staff ID and password. Multiple independent sessions are allowed. Track each session's last qualifying foreground action. End it after **30 minutes** without such an action; polling, background requests and downloads do not reset the timer. Define qualifying actions in the staff-session feature contract.
+Staff login uses immutable Staff ID and password. Multiple independent sessions are allowed. Track each session's last qualifying foreground action. End it after **30 minutes** without such an action. Polling, background requests and downloads do not reset the timer, except the requests that PRD §15.8 lists as exceptions. Define qualifying actions in the staff-session feature contract.
 
 Preserve current-session logout and account-wide session revocation after account disabling or password reset.
 Changes to roles and permissions affect subsequent authorization checks.
@@ -295,6 +317,8 @@ Do not add their APIs or screens in Phase 1. Retain the database-backed session 
 When the deferred functions are implemented, support individual revocation. Record the reason and audit when an administrator revokes another staff member's session.
 
 Store fine-grained permissions and shared configurable venue roles in PostgreSQL. Validate resource assignment and permission for every protected operation. Keep administrative permissions distinct and deny access unless authorized; a role at one venue grants no access at another. Support an audited impact preview before shared-role changes. Exact permission identifiers and the complete matrix—including external payment records and restricted corrections—belong to feature contracts.
+
+**Framework authorization decision, 28 November 2026:** Each portal declares its public routes explicitly. Every other route of a portal requires the principal of that portal. Deny every path that no portal declares. Check resource permissions and venue assignments in the service, against current, locked state.
 
 ### 6.3 Cookies, private objects and logging
 
@@ -440,6 +464,7 @@ Verify approved architectural decisions and important failure modes through the 
 | API and authentication | Server-side authorization, CSRF, session expiry/revocation, rate limits, wrong-venue and cross-group access |
 | Reservations and attendance | Atomic changes, race-safe capacity and uniqueness, state/history consistency and duplicate request handling |
 | Background jobs and storage | Retry/idempotency, missed or duplicate jobs, partial file publication and cleanup failures |
+| Request pipeline | Default denial, no response before commit, renewal after rejected writes |
 | Deployment and recovery | Terraform provisioning, ARM64 image compatibility, OIDC, monitoring, migrations, backup restoration and failure recovery |
 | Later-phase boundaries | Ship-network outage operation, real scanners, secure synchronization, child safety and verified data disposal when those features are implemented |
 
