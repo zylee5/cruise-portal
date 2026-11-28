@@ -1,6 +1,6 @@
 package com.cruiseportal.dining;
 
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -86,8 +86,8 @@ public record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String ti
     public record PassengerView(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
             String mealPeriod, String localStart, String localEnd, String timezone, String startsAt, String endsAt,
             String admissionType, int seats, int seatsLeft, String bookingOpensLocal, String bookingClosesLocal,
-            String availability, ReservationViews.Mine mine, ReservationViews.OwnConflict ownConflict) {
-        public PassengerView forViewer(ReservationViews.Mine value, ReservationViews.OwnConflict conflict) {
+            String availability, ReservationQueryService.Mine mine, ReservationQueryService.OwnConflict ownConflict) {
+        public PassengerView forViewer(ReservationQueryService.Mine value, ReservationQueryService.OwnConflict conflict) {
             return new PassengerView(id, restaurantId, restaurantName, priceType, sessionDate, mealPeriod,
                     localStart, localEnd, timezone, startsAt, endsAt, admissionType, seats, seatsLeft,
                     bookingOpensLocal, bookingClosesLocal, availability, value, conflict);

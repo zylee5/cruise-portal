@@ -449,6 +449,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Order:** Deliver the combined tasks in the order below. One writer works at a time.
 - **Migration rules:** Move a class only in the task that extracts its capability. Until ARC-16 is complete, each route has exactly one dispatcher. An automated test fails when a route has two dispatchers or none.
 - **Decision gate for M4:** Developer decision, 28 November 2026. Start A-01 only after each combined task in this section is approved, or is closed with recorded evidence.
+- **Naming and data rules:** Each combined task from ARC-05 applies the TDD §2.2 naming and data decisions to the capabilities that it extracts or moves. Existing code follows these decisions only when a task extracts or moves its capability. The task report states the result for each decision, or the reason for each exception. This also applies when the developer rejects ARC-05. A validation error keeps the current response: `fields` names the first invalid field in a fixed field order. The ARC-15-ARC-16 report lists the data rules that the portal authentication routes and the two-phase upload do not follow.
 - **Pilot rejection:** If the developer rejects ARC-05, close the Spring MVC part of ARC-06 to ARC-16 as "not adopted" with the reason. The later combined tasks then extract services and repositories behind the current handlers, with the same grouping.
 
 ### ARC-01-ARC-02 — Request-edge corrections
@@ -466,6 +467,13 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Acceptance checks:** Existing reservation and concurrency tests pass. Responses are equal for a fixture. A rejected attendee change leaves no new row. The report records query counts for 1 and 30 sessions before and after. If the first counts show no fan-out, ARC-04 closes with those counts and no code change.
 - **References:** TDD 2.2, 4.1, 4.3, 7.3; R-02; R-07.
 
+### ARC-03.1 — Reservation service names
+
+- [x] **Task complete** — Developer approved on 28 November 2026. See [review record](reviews/ARC-03.1.md).
+- **Result:** The reservation services are `ReservationCommandService` and `ReservationQueryService`. TDD §2.2 records the naming rule for controllers, services and repositories, and the data rule for HTTP records, domain records and errors (developer decisions, 28 November 2026). Later ARC tasks and M4 use these rules. HTTP behavior does not change.
+- **Acceptance checks:** No class uses the old names. Existing reservation tests and `ModuleArchitectureTests` pass.
+- **References:** TDD 2.2; backend architecture assessment §8.2.
+
 ### ARC-05 — Spring MVC read pilot
 
 - [ ] **Task complete**
@@ -478,7 +486,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 - [ ] **Task complete**
 - **Result:** Every passenger route except the portal authentication routes runs through Spring MVC controllers, services and repositories.
-- **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass.
+- **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass. The ARC-03 reservation code follows the TDD §2.2 data decision: write services do not receive the raw request body, and reservation and session responses use response records. The task decides how the write service receives the input for the idempotency digest, and keeps the replay result for a request that was saved before the change.
 - **References:** TDD 4.1, 4.3; R-02 to R-07; D-01-D-02.
 
 ### ARC-09-ARC-10 — Staff access split and lock containment

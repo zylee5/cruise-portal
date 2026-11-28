@@ -5,7 +5,7 @@ import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.dining.DiningSession.Settings;
 import com.cruiseportal.dining.DiningStore.Restaurant;
 import com.cruiseportal.dining.DiningStore.RestaurantSettings;
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueRef;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
@@ -56,13 +56,13 @@ class DiningApi implements StaffRouteHandler {
     private final AuditTrail audit;
     private final DiningStore store;
     private final DiningBatch batch;
-    private final ReservationViews reservationViews;
+    private final ReservationQueryService reservationQueries;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final TransactionTemplate writeTransaction;
 
     DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch,
-            ReservationViews reservationViews, DiningMenus menus, DiningEntry entry, JdbcTemplate jdbc,
+            ReservationQueryService reservationQueries, DiningMenus menus, DiningEntry entry, JdbcTemplate jdbc,
             ObjectMapper mapper, PlatformTransactionManager manager) {
         this.entry = entry;
         this.access = access;
@@ -71,7 +71,7 @@ class DiningApi implements StaffRouteHandler {
         this.audit = audit;
         this.store = store;
         this.batch = batch;
-        this.reservationViews = reservationViews;
+        this.reservationQueries = reservationQueries;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.writeTransaction = new TransactionTemplate(manager);
@@ -105,7 +105,7 @@ class DiningApi implements StaffRouteHandler {
             }
             if ("GET".equals(method)) {
                 if (path.startsWith("/dining/sessions/") && path.endsWith("/reservations")) {
-                    return new Response(200, reservationViews.sessionReservations(UUID.fromString(path.split("/")[3])));
+                    return new Response(200, reservationQueries.sessionReservations(UUID.fromString(path.split("/")[3])));
                 }
                 return new Response(200, Map.of("items", read(path, input)));
             }
@@ -135,7 +135,7 @@ class DiningApi implements StaffRouteHandler {
             boolean all = access.hasAdministrativePermission(RESTAURANT_PERMISSION)
                     || access.hasAdministrativePermission(StaffVenueDirectory.ASSIGNMENT_PERMISSION);
             var sessions = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
-            var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, ReservationViews.RESERVATIONS_PERMISSION));
+            var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, ReservationQueryService.RESERVATIONS_PERMISSION));
             var menuAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.PERMISSION));
             var scanAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.SCAN_PERMISSION));
             return store.restaurants().stream()
@@ -147,7 +147,7 @@ class DiningApi implements StaffRouteHandler {
         if ("/dining/voyages".equals(path)) {
             if (!access.hasAdministrativePermission(RESTAURANT_PERMISSION)
                     && access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION).isEmpty()
-                    && access.venuesWithPermission(VenueType.RESTAURANT, ReservationViews.RESERVATIONS_PERMISSION).isEmpty()
+                    && access.venuesWithPermission(VenueType.RESTAURANT, ReservationQueryService.RESERVATIONS_PERMISSION).isEmpty()
                     && access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.PERMISSION).isEmpty()
                     && access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.SCAN_PERMISSION).isEmpty()) {
                 throw new AccessDeniedException("Access denied");
@@ -156,7 +156,7 @@ class DiningApi implements StaffRouteHandler {
         }
         UUID restaurantId = UUID.fromString(path.split("/")[3]);
         restaurant(restaurantId, false);
-        boolean readable = List.of(SESSION_PERMISSION, ReservationViews.RESERVATIONS_PERMISSION,
+        boolean readable = List.of(SESSION_PERMISSION, ReservationQueryService.RESERVATIONS_PERMISSION,
                 DiningMenus.PERMISSION, DiningMenus.SCAN_PERMISSION).stream()
                 .anyMatch(permission -> access.venuesWithPermission(VenueType.RESTAURANT, permission).contains(restaurantId));
         if (!readable) {

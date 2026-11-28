@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.cruiseportal.dining.reservation.ReservationServices;
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.voyage.api.VoyageDirectory;
@@ -49,7 +49,7 @@ class PassengerDiningReadQueryTests {
     private SingleConnectionDataSource countedSource;
     private JdbcTemplate fixtures;
     private PassengerDiningApi api;
-    private ReservationViews plans;
+    private ReservationQueryService plans;
     private UUID voyage;
     private UUID ada;
     private LocalDate today;
@@ -99,8 +99,8 @@ class PassengerDiningReadQueryTests {
         var store = new DiningStore(jdbc);
         var services = ReservationServices.create(jdbc, store, new DiningLocks(jdbc), new DiningSavepoint(new DataSourceTransactionManager(countedSource)),
                 passengers, voyages, mock(StaffAccess.class), mapper);
-        api = new PassengerDiningApi(passengers, voyages, store, jdbc, services.commands(), services.views(), null, null);
-        plans = services.views();
+        api = new PassengerDiningApi(passengers, voyages, store, jdbc, services.commands(), services.queries(), null, null);
+        plans = services.queries();
     }
 
     @AfterEach

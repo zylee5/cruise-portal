@@ -1,7 +1,7 @@
 package com.cruiseportal.dining;
 
-import com.cruiseportal.dining.reservation.ReservationCommands;
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationCommandService;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import com.cruiseportal.voyage.api.VoyageDirectory;
@@ -26,11 +26,11 @@ class PassengerDiningApi implements PassengerRouteHandler {
     private final VoyageDirectory voyages;
     private final DiningStore store;
     private final JdbcTemplate jdbc;
-    private final ReservationCommands commands;
-    private final ReservationViews reservations;
+    private final ReservationCommandService commands;
+    private final ReservationQueryService reservations;
 
     PassengerDiningApi(PassengerAccess passengers, VoyageDirectory voyages, DiningStore store, JdbcTemplate jdbc,
-            ReservationCommands commands, ReservationViews reservations, DiningMenus menus, MenuFiles files) {
+            ReservationCommandService commands, ReservationQueryService reservations, DiningMenus menus, MenuFiles files) {
         this.passengers = passengers;
         this.menus = menus;
         this.files = files;

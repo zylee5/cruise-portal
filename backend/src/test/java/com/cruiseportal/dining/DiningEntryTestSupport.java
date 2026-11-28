@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
-import com.cruiseportal.dining.reservation.ReservationCommands;
+import com.cruiseportal.dining.reservation.ReservationCommandService;
 import com.cruiseportal.dining.reservation.ReservationServices;
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffActor;
@@ -48,8 +48,8 @@ abstract class DiningEntryTestSupport {
     JdbcTemplate jdbc;
     DataSourceTransactionManager manager;
     DiningStore store;
-    ReservationCommands reservations;
-    ReservationViews views;
+    ReservationCommandService reservations;
+    ReservationQueryService queries;
     DiningEntry service;
     PassengerAccess passengers;
     StaffAccess staff;
@@ -133,7 +133,7 @@ abstract class DiningEntryTestSupport {
         var services = ReservationServices.create(jdbc, store, locks, new DiningSavepoint(manager), passengers,
                 mock(com.cruiseportal.voyage.api.VoyageDirectory.class), staff, mapper);
         reservations = services.commands();
-        views = services.views();
+        queries = services.queries();
         service = new DiningEntry(jdbc, mapper, store, locks, passengers, staff, audit, manager);
     }
 

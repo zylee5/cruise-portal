@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  * Each read uses a fixed number of queries, independently of the window or reservation size (ARC-04).
  */
 @Service
-public class ReservationViews implements DiningPlans {
+public class ReservationQueryService implements DiningPlans {
     public static final String RESERVATIONS_PERMISSION = "dining.reservations.access";
 
     public record Person(UUID passengerId, String givenName, String surname) {
@@ -78,7 +78,7 @@ public class ReservationViews implements DiningPlans {
     private final VoyageDirectory voyages;
     private final StaffAccess staff;
 
-    ReservationViews(ReservationRepository repository, DiningStore store, PassengerAccess passengers, VoyageDirectory voyages,
+    ReservationQueryService(ReservationRepository repository, DiningStore store, PassengerAccess passengers, VoyageDirectory voyages,
             StaffAccess staff) {
         this.repository = repository;
         this.store = store;
