@@ -1,6 +1,6 @@
 package com.cruiseportal.dining.reservation;
 
-import static com.cruiseportal.dining.reservation.ReservationViews.missing;
+import static com.cruiseportal.dining.reservation.ReservationQueryService.missing;
 
 import com.cruiseportal.dining.DiningLocks;
 import com.cruiseportal.dining.DiningProblem;
@@ -9,10 +9,10 @@ import com.cruiseportal.dining.DiningSavepoint;
 import com.cruiseportal.dining.DiningSession;
 import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.reservation.ReservationRepository.Header;
-import com.cruiseportal.dining.reservation.ReservationViews.Conflict;
-import com.cruiseportal.dining.reservation.ReservationViews.Limit;
-import com.cruiseportal.dining.reservation.ReservationViews.Reservation;
-import com.cruiseportal.dining.reservation.ReservationViews.Target;
+import com.cruiseportal.dining.reservation.ReservationQueryService.Conflict;
+import com.cruiseportal.dining.reservation.ReservationQueryService.Limit;
+import com.cruiseportal.dining.reservation.ReservationQueryService.Reservation;
+import com.cruiseportal.dining.reservation.ReservationQueryService.Target;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerAccess.Eligibility;
 import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
@@ -35,24 +35,24 @@ import tools.jackson.databind.ObjectMapper;
  * Each write joins the request transaction and rolls back to its own savepoint when it is rejected.
  */
 @Service
-public class ReservationCommands {
+public class ReservationCommandService {
     private record ChangeResult(Reservation reservation) {}
     private enum Change { ADD, REMOVE, CANCEL }
     private static final String CREATE = "CREATE_RESERVATION";
     private static final String TRANSFER = "TRANSFER_RESERVATION";
 
     private final ReservationRepository repository;
-    private final ReservationViews views;
+    private final ReservationQueryService queries;
     private final DiningStore store;
     private final DiningLocks locks;
     private final DiningSavepoint savepoint;
     private final PassengerAccess passengers;
     private final ObjectMapper mapper;
 
-    ReservationCommands(ReservationRepository repository, ReservationViews views, DiningStore store, DiningLocks locks,
+    ReservationCommandService(ReservationRepository repository, ReservationQueryService queries, DiningStore store, DiningLocks locks,
             DiningSavepoint savepoint, PassengerAccess passengers, ObjectMapper mapper) {
         this.repository = repository;
-        this.views = views;
+        this.queries = queries;
         this.store = store;
         this.locks = locks;
         this.savepoint = savepoint;
@@ -110,8 +110,8 @@ public class ReservationCommands {
         validatePeople(actor, attendees);
         var session = store.lockSession(sessionId).filter(value -> value.voyageId().equals(actor.voyageId()))
                 .orElseThrow(() -> missing("SESSION_NOT_FOUND"));
-        Instant now = views.now();
-        var view = views.sessionView(session, now, actorId);
+        Instant now = queries.now();
+        var view = queries.sessionView(session, now, actorId);
         if (!List.of("OPEN", "FULL").contains(view.availability())) {
             var details = new LinkedHashMap<String, Object>();
             details.put("availability", view.availability());
@@ -123,7 +123,7 @@ public class ReservationCommands {
         UUID reservation = repository.insertHeader(sessionId, actorId);
         insertAttendees(reservation, attendees, session, view);
         repository.saveHistory(reservation, actorId, "CREATE");
-        return saveReceipt(actorId, mutation, CREATE, digest, 201, views.read(reservation, actorId, now));
+        return saveReceipt(actorId, mutation, CREATE, digest, 201, queries.read(reservation, actorId, now));
     }
 
     private Response transferReservation(UUID id, String json) {
@@ -140,10 +140,10 @@ public class ReservationCommands {
         long expectedRevision = request.revision();
         UUID newManagerId = request.uuid("newManagerId");
         var header = lockChange(id, actorId, null);
-        Instant now = views.now();
-        var current = views.reservation(header, actorId, now);
+        Instant now = queries.now();
+        var current = queries.reservation(header, actorId, now);
         if (header.revision() != expectedRevision) {
-            throw revisionConflict(views.readable(header, actorId) ? current : null);
+            throw revisionConflict(queries.readable(header, actorId) ? current : null);
         }
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
         if (!actorId.equals(header.manager()) || !actor.adult() || !actor.eligible()) {
@@ -165,7 +165,7 @@ public class ReservationCommands {
         repository.saveHistory(id, actorId, "TRANSFER");
         var updated = new Header(id, header.session(), header.creator(), newManagerId, header.status(), header.revision() + 1);
         // The authorized write returns its result even when the former manager no longer has read access.
-        return saveReceipt(actorId, mutation, TRANSFER, digest, 200, views.reservation(updated, actorId, now));
+        return saveReceipt(actorId, mutation, TRANSFER, digest, 200, queries.reservation(updated, actorId, now));
     }
 
     private Response change(UUID id, UUID target, String json, Change change) {
@@ -183,12 +183,12 @@ public class ReservationCommands {
         long expectedRevision = request.revision();
         var added = change == Change.ADD ? requestedAttendees(body) : null;
         var header = lockChange(id, actorId, added);
-        Instant now = views.now();
-        var current = views.reservation(header, actorId, now);
+        Instant now = queries.now();
+        var current = queries.reservation(header, actorId, now);
         if (header.revision() != expectedRevision) {
-            throw revisionConflict(views.readable(header, actorId) ? current : null);
+            throw revisionConflict(queries.readable(header, actorId) ? current : null);
         }
-        if (!views.readable(header, actorId)) {
+        if (!queries.readable(header, actorId)) {
             throw missing("RESERVATION_NOT_FOUND");
         }
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
@@ -230,7 +230,7 @@ public class ReservationCommands {
             }
         }
         var updated = repository.header(id, false).orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
-        var result = views.readable(updated, actorId) ? views.reservation(updated, actorId, now) : null;
+        var result = queries.readable(updated, actorId) ? queries.reservation(updated, actorId, now) : null;
         return saveReceipt(actorId, mutation, operation, digest, 200, new ChangeResult(result));
     }
 
@@ -248,7 +248,7 @@ public class ReservationCommands {
     }
 
     private void validatePeople(Eligibility actor, List<UUID> attendees) {
-        var people = views.people(attendees);
+        var people = queries.people(attendees);
         var ineligible = new ArrayList<Map<String, Object>>();
         for (UUID attendee : attendees) {
             var person = people.get(attendee);
@@ -265,7 +265,7 @@ public class ReservationCommands {
     }
 
     private void validatePlaces(List<UUID> attendees, DiningSession session, DiningSession.PassengerView view) {
-        var conflicts = views.limits(attendees, Target.of(session, view.priceType()));
+        var conflicts = queries.limits(attendees, Target.of(session, view.priceType()));
         if (!conflicts.isEmpty()) {
             throw diningLimit(conflicts);
         }
@@ -292,7 +292,7 @@ public class ReservationCommands {
         var locked = repository.header(id, true).orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
         // Do not acquire extra passenger locks after the session lock if another write added people meanwhile.
         if (added == null && !affected.containsAll(repository.attendeeIds(id))) {
-            throw revisionConflict(views.readable(locked, actor) ? views.reservation(locked, actor, views.now()) : null);
+            throw revisionConflict(queries.readable(locked, actor) ? queries.reservation(locked, actor, queries.now()) : null);
         }
         return locked;
     }

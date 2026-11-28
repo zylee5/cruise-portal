@@ -84,7 +84,7 @@ Do not add an interface for a service or repository that has one implementation.
 | 3 | `GET /me/itinerary`, `GET /me/managed-reservations` | `PassengerPlansApi` → `DiningPlans`, `PassengerAccess` | **Exception X2** | Controller → service → other modules' `api` interfaces. No repository: Passenger Plans owns no tables (TDD §3.6). |
 | 4 | `GET /dining/sessions`, `GET /dining/group` | `PassengerDiningApi`, `DiningStore`, `DiningReservations.forViewer` | Fits | Controller → `DiningWindowService` → `DiningSessionRepository`. The group read uses `PassengerAccess`, because Passenger owns that data. The window rule is now duplicated ([PassengerDiningApi:111-119](../../backend/src/main/java/com/cruiseportal/dining/PassengerDiningApi.java#L111) and [:135-141](../../backend/src/main/java/com/cruiseportal/dining/PassengerDiningApi.java#L135)). |
 | 5 | Passenger session menu and menu file | `PassengerDiningApi`, `DiningMenus`, `MenuFiles` | Fits, plus **X3** | Service → menu repository. Object storage goes through `MenuStorage`, an adapter, not a repository. |
-| 6 | Passenger reservations: create, read, add, remove, cancel, transfer | `DiningReservations` | **Best fit** | Controller → `ReservationCommands` and `ReservationViews` → `ReservationRepository`. Highest value: rules, locks, receipts and views are in one 536-line class now. |
+| 6 | Passenger reservations: create, read, add, remove, cancel, transfer | `DiningReservations` | **Best fit** | Controller → `ReservationCommandService` and `ReservationQueryService` → `ReservationRepository`. Highest value: rules, locks, receipts and views are in one 536-line class now. |
 | 7 | Staff auth: `csrf`, `login`, `session`, `logout` | `StaffAccessService`, `StaffApiFilter`, `StaffCsrfTokenRepository` | **Exception X1** | Stays in the portal adapter. |
 | 8 | `POST /auth/password` | `StaffAccessService.handle` | Fits, with care | A service changes the credential and revokes every session of the account. The adapter clears the cookie. Three Argon2id operations run under the global lock today ([StaffAccessService:505-512](../../backend/src/main/java/com/cruiseportal/staffaccess/StaffAccessService.java#L505)). |
 | 9 | Staff accounts | `StaffAccountManagement`, `StaffIdentityProtection` | Fits | `StaffAccountService` + `StaffAccountRepository`. `StaffIdentityProtection` stays a domain component. |
@@ -94,7 +94,7 @@ Do not add an interface for a service or repository that has one implementation.
 | 13 | Restaurants, sessions, batch create | `DiningApi`, `DiningBatch`, `DiningStore` | Fits | The batch service keeps one savepoint for each item ([DiningBatch:47](../../backend/src/main/java/com/cruiseportal/dining/DiningBatch.java#L47)). |
 | 14 | Menus, menu plan, menu files | `DiningMenus`, `MenuFiles`, `MenuContent` | Fits, plus **X1** for upload and **X3** | The upload is two-phase (D-01-D-02: authorize, read the body outside the transaction, recheck). A single service call cannot express it. |
 | 15 | Entry scan, admit, release | `DiningEntry` | Fits | Keep the passenger lock before the session lock ([DiningEntry:87-89](../../backend/src/main/java/com/cruiseportal/dining/DiningEntry.java#L87)). |
-| 16 | `GET /dining/sessions/{id}/reservations` | `DiningReservationQueries` | Fits | Becomes part of `ReservationViews`. |
+| 16 | `GET /dining/sessions/{id}/reservations` | `DiningReservationQueries` | Fits | Becomes part of `ReservationQueryService`. |
 
 Background work (`MenuFiles.poll`, `MenuFiles.cleanup`, login-guard and session cleanup) has no controller. It is outside the convention. It must reuse the same repositories and starts its own transactions, as now.
 
@@ -275,7 +275,7 @@ Persistence: Spring JDBC + Flyway. No JPA in Phase 1.
 5. **Shared code across modules goes in the root package `com.cruiseportal`**, as `LoginCapacity` does now. Do not add a new direct subpackage such as `com.cruiseportal.web`. Spring Modulith would detect it as an eleventh module, and `ModuleArchitectureTests` would fail. If the root-package shared code exceeds about five types, propose a shared module through a TDD §2.1 amendment.
 6. **Each portal adapter has a `portal` subpackage** in its owning module (`passenger.portal`, `staffaccess.portal`). It holds the security configuration, the request filter, session storage and the X1 routes.
 7. **A controller lives in the module that owns the data, not in the portal module.** For example, `dining.reservation.StaffReservationController` serves `/api/v1/staff/dining/sessions/{sid}/reservations`. The staff portal adapter wraps it at runtime without a compile-time dependency.
-8. **Name controllers by portal when both portals use a capability:** `PassengerReservationController`, `StaffReservationController`. Use `<Capability>Service`, or `<Capability>Commands` and `<Capability>Views` when reads and writes have different rules. Use `<TableGroup>Repository`.
+8. **Name controllers by portal when both portals use a capability:** `PassengerReservationController`, `StaffReservationController`. Use `<Capability>Service`, or `<Capability>CommandService` and `<Capability>QueryService` when reads and writes have different rules. Use `<TableGroup>Repository`. Developer decision, 28 November 2026: TDD §2.2 now records these names and governs them.
 9. **Request and response records** stay in the controller's package, as nested records or one `<Capability>Http` file.
 10. **Tests mirror the main tree:** `src/test/java/com/cruiseportal/<module>/<capability>/`. HTTP tests use the real security chain. Service and repository tests use real PostgreSQL.
 11. **Move files only with the task that extracts that capability.** Do not move the whole tree at once. Each move keeps `ModuleArchitectureTests` green.
@@ -322,8 +322,8 @@ backend/src/main/java/com/cruiseportal/
 │   │                                     DiningSessionRepository, DiningSession
 │   ├── window/                           PassengerDiningController, DiningWindowService
 │   ├── reservation/                      PassengerReservationController, StaffReservationController,
-│   │                                     ReservationCommands, ReservationViews,
-│   │                                     ReservationRepository, DiningPlansService (implements api)
+│   │                                     ReservationCommandService,
+│   │                                     ReservationQueryService (implements api), ReservationRepository
 │   ├── entry/                            DiningEntryController, DiningEntryService,
 │   │                                     DiningEntryRepository, DiningEntryTimes
 │   └── menu/                             MenuController, PassengerMenuController, MenuService,

@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.cruiseportal.dining.reservation.ReservationCommands;
+import com.cruiseportal.dining.reservation.ReservationCommandService;
 import com.cruiseportal.dining.reservation.ReservationServices;
-import com.cruiseportal.dining.reservation.ReservationViews;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
 import java.nio.charset.StandardCharsets;
@@ -215,7 +215,7 @@ class DiningReservationConcurrencyTests {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, reservation)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(2);
         assertThat(store.activePlaces(session)).isEqualTo(1);
-        assertThatThrownBy(() -> views(ada).read(reservation, ada, views(ada).now()))
+        assertThatThrownBy(() -> queries(ada).read(reservation, ada, queries(ada).now()))
                 .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("RESERVATION_NOT_FOUND"));
     }
 
@@ -348,7 +348,7 @@ class DiningReservationConcurrencyTests {
     void receiptFailureRollsBackAddRemovalSuccessionAndCancellation() {
         UUID slot = session("18:00", "20:00", 5);
         UUID id = createReservation(ada, slot, List.of(ada, ben));
-        var original = mapper.valueToTree(views(ada).read(id, ada, views(ada).now()));
+        var original = mapper.valueToTree(queries(ada).read(id, ada, queries(ada).now()));
         jdbc.execute("ALTER TABLE dining_passenger_receipt ADD CONSTRAINT r06_test_failure CHECK (result_status <> 200) NOT VALID");
         try {
             for (String action : List.of("ADD", "REMOVE", "LEAVE", "CANCEL")) {
@@ -361,7 +361,7 @@ class DiningReservationConcurrencyTests {
                     case "LEAVE" -> service(ada).remove(id, ada, input);
                     default -> service(ada).cancel(id, input);
                 })).isInstanceOf(DataIntegrityViolationException.class);
-                assertThat((Object) mapper.valueToTree(views(ada).read(id, ada, views(ada).now()))).isEqualTo(original);
+                assertThat((Object) mapper.valueToTree(queries(ada).read(id, ada, queries(ada).now()))).isEqualTo(original);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, id)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isZero();
                 assertThat(store.activePlaces(slot)).isEqualTo(2);
@@ -474,12 +474,12 @@ class DiningReservationConcurrencyTests {
         }
     }
 
-    private ReservationCommands service(UUID actor) {
+    private ReservationCommandService service(UUID actor) {
         return services(actor).commands();
     }
 
-    private ReservationViews views(UUID actor) {
-        return services(actor).views();
+    private ReservationQueryService queries(UUID actor) {
+        return services(actor).queries();
     }
 
     private ReservationServices.Services services(UUID actor) {

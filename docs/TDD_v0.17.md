@@ -83,13 +83,27 @@ Organize Java modules by business responsibility. Update this TDD in the same pu
 
 These features are exceptions:
 
-1. Portal authentication routes and two-phase file uploads stay in the portal request handling.
+1. Portal authentication routes and two-phase file uploads stay in the portal request handling. The data decision below does not apply to them.
 2. A module that owns no tables, such as Passenger Plans or Dashboard, has no repository. Its service calls other modules' public APIs.
 3. Object storage and malware scanning use adapters, not repositories.
 
 The portal request handling owns the commit boundary of each protected request. The owning module owns the business rules inside that transaction.
 
 Inside a module, put each capability in its own package with its controller, service and repository. Do not add application-wide controller, service or repository packages. The `api` package is the only part of a module that other modules use. Put portal request handling in the `portal` package of `passenger` and `staffaccess`. Put code that several modules share in the root package `com.cruiseportal`. A new direct subpackage of `com.cruiseportal` is a new module and needs a §2.1 change.
+
+**Naming decision, 28 November 2026:** Name the classes of a capability as follows:
+
+- **Controller:** `<Capability>Controller`. When both portals use a capability, use one controller for each portal: `Passenger<Capability>Controller` and `Staff<Capability>Controller`.
+- **Service:** `<Capability>Service`. When the reads and the writes of a capability have different rules, use two services: `<Capability>CommandService` for the writes and `<Capability>QueryService` for the reads.
+- **Repository:** `<TableGroup>Repository`.
+
+**Data decision, 28 November 2026:** Use these records for a capability. Put them in the capability package. Do not add `dto` or `domain` packages.
+
+- **HTTP records:** Name request records `<Action><Capability>Request`. Name response records `<Capability>Response` or `<Capability><View>Response`. A controller returns a response record. It never returns a `Map` or an `Object`. Put JSON annotations only on HTTP records and the shared error body.
+- **Validation:** Validate request records with Bean Validation. Use manual validation where Bean Validation cannot give the required error response.
+- **Services:** A service accepts and returns domain records or simple values. It never accepts or returns an HTTP record or the raw request body. The controller maps HTTP records to domain records, and domain records to HTTP records.
+- **Domain records:** Use immutable records without framework annotations. A domain record can contain rules without side effects. Read projections are domain records.
+- **Errors:** All modules use one shared error body. It can contain additional top-level detail fields.
 
 Use Spring Modulith `@ApplicationModule(allowedDependencies = ...)`, `@NamedInterface` and `ApplicationModules.verify()`. Fail CI when modules have forbidden dependencies or cycles. Final interface names and method signatures are defined in feature contracts, not in this document.
 
