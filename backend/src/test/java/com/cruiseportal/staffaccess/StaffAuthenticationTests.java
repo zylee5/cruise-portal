@@ -542,6 +542,27 @@ class StaffAuthenticationTests {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void unexpectedFailureLogsOneSanitizedLine(org.springframework.boot.test.system.CapturedOutput output) {
+        String id = account(true);
+        String cookie = login(id).cookie();
+        jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT arc01_staff_log_failure "
+                + "CHECK(action <> 'AUDIT_READ' OR actor_staff_id <> '" + id + "') NOT VALID");
+        try {
+            assertThat(call("GET", "/audit/events", cookie, null, Map.of("limit", "5")).status()).isEqualTo(503);
+        } finally {
+            jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT arc01_staff_log_failure");
+        }
+        var lines = output.getAll().lines().filter(line -> line.contains("Request failed")).toList();
+        assertThat(lines).hasSize(1);
+        assertThat(lines.getFirst()).matches(".*Request failed requestId=[0-9a-f-]{36} route=/api/v1/staff/audit/events "
+                + "exception=\\S+ rootCause=\\S+ sqlState=23514$");
+        // The SQL message names the constraint and the Staff ID. Neither the message nor any parameter may enter the log.
+        assertThat(output.getAll()).doesNotContain("arc01_staff_log_failure").doesNotContain(id).doesNotContain(cookie)
+                .doesNotContain("limit=5").doesNotContain("\tat ");
+    }
+
     private record Activity(long last, long accessed, long expiry) {}
 
     private boolean signedInNow(String id, String observer) {

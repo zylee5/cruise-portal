@@ -493,6 +493,30 @@ class PassengerAuthenticationTests {
     }
 
     @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void unexpectedFailureLogsOneSanitizedLine(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        var anonymous = csrf(null);
+        jdbc.execute("""
+                ALTER TABLE audit_event ADD CONSTRAINT arc01_passenger_log_failure
+                CHECK (action <> 'PASSENGER_LOGIN') NOT VALID
+                """);
+        MockHttpServletResponse failed;
+        try {
+            failed = login(anonymous, NOVEMBER, ADA_PIN);
+            assertError(failed, 503, "SERVICE_UNAVAILABLE");
+        } finally {
+            jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT arc01_passenger_log_failure");
+        }
+        var lines = output.getAll().lines().filter(line -> line.contains("Request failed")).toList();
+        assertThat(lines).hasSize(1);
+        assertThat(lines.getFirst()).matches(".*Request failed requestId=" + requestId(failed)
+                + " route=/api/v1/passenger/auth/login exception=\\S+ rootCause=\\S+ sqlState=23514$");
+        // The SQL message names the constraint. The message, the credentials and the cookie must stay out of the log.
+        assertThat(output.getAll()).doesNotContain("arc01_passenger_log_failure").doesNotContain(NOVEMBER)
+                .doesNotContain(ADA_PIN).doesNotContain(session(anonymous)).doesNotContain("\tat ");
+    }
+
+    @Test
     void databasePreventsConcurrentDuplicateLookupsWithinOneGroup() throws Exception {
         UUID ada = passengerId("Ada");
         UUID ben = passengerId("Ben");

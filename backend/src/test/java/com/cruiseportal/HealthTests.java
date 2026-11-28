@@ -45,7 +45,28 @@ class HealthTests {
     @Test
     void otherActuatorEndpointsAreNotExposed() throws Exception {
         for (String path : new String[]{"/api/v1", "/api/v1/env", "/api/v1/beans", "/actuator/health"}) {
-            assertThat(get(path).statusCode()).as(path).isEqualTo(404);
+            assertThat(get(path).statusCode()).as(path).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void pathsOutsideBothApiPrefixesAreDenied() throws Exception {
+        // Decision Q2: the final filter chain denies every path that no other chain permits, with 403.
+        for (String path : new String[]{"/", "/unknown", "/api", "/api/v1/unknown", "/api/v2/staff/auth/session",
+                "/logout", "/login", "/error", "/api/v1/health/extra"}) {
+            var response = get(path);
+            assertThat(response.statusCode()).as(path).isEqualTo(403);
+            assertThat(response.headers().firstValue("set-cookie")).as(path).isEmpty();
+        }
+        for (String method : new String[]{"POST", "PUT", "DELETE"}) {
+            var response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                    + "/api/v1/health")).method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(method).isEqualTo(403);
+        }
+        for (String path : new String[]{"/logout", "/unknown"}) {
+            var response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as("POST " + path).isEqualTo(403);
         }
     }
 }

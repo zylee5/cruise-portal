@@ -453,7 +453,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-01-ARC-02 — Request-edge corrections
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 28 November 2026. See [review record](reviews/ARC-01-ARC-02.md).
 - **Result:** Framework authorization denies every path that no chain permits, and each unexpected `503` writes one sanitized log line (ARC-01). ARC-02 is closed: on 28 November 2026 the developer selected decision Q3 option B, and F-09 §4 records the accepted difference. ARC-02 needs no code change.
 - **Acceptance checks:** A path outside both API prefixes is denied with `403` (decision Q2), and the health endpoint and proxy tests pass. A forced failure logs only the request ID, route template, exception class and SQLState.
 - **Decision gate:** Decision Q2.
