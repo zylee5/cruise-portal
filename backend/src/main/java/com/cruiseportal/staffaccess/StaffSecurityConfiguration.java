@@ -72,6 +72,7 @@ class StaffSecurityConfiguration {
         return repository;
     }
     @Bean
+    @org.springframework.core.annotation.Order(2)
     SecurityFilterChain staffChain(HttpSecurity http, StaffApiFilter filter, StaffCsrfTokenRepository repository) throws Exception {
         var handler = new CsrfTokenRequestAttributeHandler() {
             @Override
@@ -80,7 +81,8 @@ class StaffSecurityConfiguration {
                 return request.getHeader(token.getHeaderName());
             }
         };
-        return http.csrf(csrf -> csrf.csrfTokenRepository(repository).csrfTokenRequestHandler(handler)
+        return http.securityMatcher("/api/v1/staff/**")
+                .csrf(csrf -> csrf.csrfTokenRepository(repository).csrfTokenRequestHandler(handler)
                         .requireCsrfProtectionMatcher(request -> request.getRequestURI().startsWith("/api/v1/staff/")
                                 && CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)))
                 .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, denied) -> filter.csrfDenied(request)))

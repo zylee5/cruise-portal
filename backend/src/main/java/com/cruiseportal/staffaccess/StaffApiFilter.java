@@ -146,6 +146,8 @@ class StaffApiFilter extends OncePerRequestFilter {
             result = service.error(403, "ACCESS_DENIED", id);
         } catch (Exception unavailable) {
             // Never log credential bodies, cookies, or SQL parameter values.
+            var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
+            com.cruiseportal.RequestFailureLog.unavailable(id, route == null ? null : prefix + route.path(), unavailable);
             result = service.error(503, "SERVICE_UNAVAILABLE", id);
         } finally {
             if (admitted) {

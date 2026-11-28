@@ -131,8 +131,9 @@ class PassengerApi extends OncePerRequestFilter {
         }
         Result result;
         boolean admitted = false;
+        Route route = null;
         try {
-            Route route = Route.find(request);
+            route = Route.find(request);
             if (route == Route.OPENAPI) {
                 // The description holds no passenger data. It reads no session and does not restart the inactivity timer.
                 write(response, new Result(200, PassengerApiDescription.openApi(), null));
@@ -174,6 +175,7 @@ class PassengerApi extends OncePerRequestFilter {
             result = error(400, "INVALID_REQUEST", "Some details aren't valid. Check the highlighted fields.", id);
         } catch (Exception unavailable) {
             // Credential bodies, cookies and SQL parameter values must stay out of logs.
+            com.cruiseportal.RequestFailureLog.unavailable(id, route == null ? null : PREFIX + route.path, unavailable);
             result = error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id);
         } finally {
             if (admitted) {
