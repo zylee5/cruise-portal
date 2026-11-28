@@ -31,6 +31,7 @@ Identify the current **approved** document versions and **active phase** from do
 - Before implementing a task, check whether an approved feature contract is required. If required and missing or unapproved, draft or update it using the relevant PRD, TDD, implementation plan, and existing codebase. Identify unresolved product or technical decisions without inventing solutions. Present the contract for developer review and obtain explicit approval before implementing the dependent task. Continue independent authorized work when possible.
 - Follow the TDD's architecture, security, and data-consistency constraints, and the active plan's scope and verification requirements. Do not implement future-phase work without authorization.
 - Follow the active implementation plan one task at a time. Respect its developer-approval gates before committing, merging, marking a task complete, or starting the next task.
+- Follow the TDD §2.2 backend feature structure. Make a backend class package-private unless another package of its module uses it. Do not add an interface for a class with one implementation.
 
 ## Feature Contracts
 

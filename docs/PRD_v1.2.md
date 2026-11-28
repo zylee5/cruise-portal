@@ -1237,6 +1237,13 @@ Only qualifying user actions reset the timer.
 
 Background polling and file downloads must not reset it.
 
+**Exception, 28 November 2026, developer decision:** These requests reset the timer:
+
+- the automatic reload of the staff dining entry page
+- staff menu file downloads, and the staff menu editor reads while a file check runs
+
+Other background polling and file downloads do not reset the timer.
+
 **Session scope decision approved on 6 November 2026:**
 
 Independent 30-minute inactivity timers remain required in Phase 1.

@@ -67,7 +67,7 @@ Under A, these automatic requests have no effect on the timer:
 | `GET /audit/events` | Yes | Approved 7 November 2026. This changes the F-05 rule that F-05 reads do not restart the timer, for this route only. |
 | `GET /openapi` | No | Documentation. It does not use a staff session. |
 
-Rule for later routes: each new route must state its classification in its feature contract. Polling, background, and download routes are always non-qualifying (PRD §15.8, TDD §6.2). A route without a classification must fail an automated test.
+Rule for later routes: each new route must state its classification in its feature contract. Polling, background, and download routes are non-qualifying (PRD §15.8, TDD §6.2). The exceptions are the routes for the requests that PRD §15.8 lists. D-01-D-02 and D-03-D-05 classify those routes as qualifying. A route without a classification must fail an automated test.
 
 ### Decision 3 — Which outcomes restart the timer
 

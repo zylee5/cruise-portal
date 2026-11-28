@@ -110,7 +110,7 @@ TDD §10 leaves this open and says the staff time does not apply automatically.
 
 Reason for B: Passengers use their own phones on the ship, and a cabin can share a device. Phase 1 has no payment or document data in the passenger portal. 30 minutes is a balance between these risks and repeated sign-in.
 
-Use the F-07 model: one server-side route table, a framework timeout equal to the inactivity time, and the database clock. Polling, background, and download routes never qualify. Classification of F-09 routes:
+Use the F-07 model: one server-side route table, a framework timeout equal to the inactivity time, and the database clock. Polling, background, and download routes do not qualify, with one exception: `GET /dining/menu-files/{fileId}`, the passenger menu file download, qualifies (developer decision, 28 November 2026). Classification of F-09 routes:
 
 | Route | Qualifies |
 |---|---|
@@ -270,6 +270,8 @@ Apply the F-05 transaction rules, with passenger tables and keys:
 - Never retry login automatically. Each explicit submission counts once.
 - Run guard and session cleanup every minute with the F-05 rules.
 - PIN issue for one passenger is one transaction. A unique-constraint violation generates a new PIN (Decision 2).
+
+**Clarification, 28 November 2026, developer decision:** Passenger login verifies the PIN inside the login transaction. This is an exception to the F-05 rule "Release the transaction before hashing the password." `LoginCapacity` limits concurrent verifications to two for each backend process. Review this exception if the Argon2id benchmark on the target server shows a long verification time.
 
 ## 5. Acceptance Checks
 
