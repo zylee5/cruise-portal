@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.cruiseportal.dining.reservation.ReservationCommands;
+import com.cruiseportal.dining.reservation.ReservationServices;
+import com.cruiseportal.dining.reservation.ReservationViews;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +40,7 @@ class DiningReservationConcurrencyTests {
     private String database;
     private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
+    private DataSourceTransactionManager transactionManager;
     private DiningStore store;
     private UUID voyage;
     private UUID ada;
@@ -55,7 +59,8 @@ class DiningReservationConcurrencyTests {
         Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration").load().migrate();
         var source = new DriverManagerDataSource(url, username, password);
         jdbc = new JdbcTemplate(source);
-        transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
+        transactionManager = new DataSourceTransactionManager(source);
+        transactions = new TransactionTemplate(transactionManager);
         store = new DiningStore(jdbc);
         String fixtures = new ClassPathResource("fixtures/F04__fictional_foundation.sql").getContentAsString(StandardCharsets.UTF_8);
         transactions.executeWithoutResult(status -> jdbc.execute(fixtures));
@@ -210,7 +215,7 @@ class DiningReservationConcurrencyTests {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, reservation)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(2);
         assertThat(store.activePlaces(session)).isEqualTo(1);
-        assertThatThrownBy(() -> service(ada).read(reservation, ada, service(ada).now()))
+        assertThatThrownBy(() -> views(ada).read(reservation, ada, views(ada).now()))
                 .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("RESERVATION_NOT_FOUND"));
     }
 
@@ -343,7 +348,7 @@ class DiningReservationConcurrencyTests {
     void receiptFailureRollsBackAddRemovalSuccessionAndCancellation() {
         UUID slot = session("18:00", "20:00", 5);
         UUID id = createReservation(ada, slot, List.of(ada, ben));
-        var original = mapper.valueToTree(service(ada).read(id, ada, service(ada).now()));
+        var original = mapper.valueToTree(views(ada).read(id, ada, views(ada).now()));
         jdbc.execute("ALTER TABLE dining_passenger_receipt ADD CONSTRAINT r06_test_failure CHECK (result_status <> 200) NOT VALID");
         try {
             for (String action : List.of("ADD", "REMOVE", "LEAVE", "CANCEL")) {
@@ -356,7 +361,7 @@ class DiningReservationConcurrencyTests {
                     case "LEAVE" -> service(ada).remove(id, ada, input);
                     default -> service(ada).cancel(id, input);
                 })).isInstanceOf(DataIntegrityViolationException.class);
-                assertThat((Object) mapper.valueToTree(service(ada).read(id, ada, service(ada).now()))).isEqualTo(original);
+                assertThat((Object) mapper.valueToTree(views(ada).read(id, ada, views(ada).now()))).isEqualTo(original);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, id)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt WHERE mutation_id=?", Integer.class, mutation)).isZero();
                 assertThat(store.activePlaces(slot)).isEqualTo(2);
@@ -364,6 +369,46 @@ class DiningReservationConcurrencyTests {
         } finally {
             jdbc.execute("ALTER TABLE dining_passenger_receipt DROP CONSTRAINT r06_test_failure");
         }
+    }
+
+    @Test
+    void anInsertRejectedAfterTheFirstWriteRollsBackToTheSavepointAndTheRequestStillCommits() {
+        UUID slot = session("18:00", "20:00", 5);
+        UUID faye = passenger("Faye");
+        // A stale active place under a cancelled header. The limit check ignores it, so only the unique index rejects Ben.
+        UUID stale = jdbc.queryForObject("INSERT INTO dining_reservation(session_id,created_by,manager_id,status,cancelled_at) VALUES (?,?,?,'CANCELLED',clock_timestamp()) RETURNING id",
+                UUID.class, slot, ben, ben);
+        jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)", stale, slot, ben);
+
+        assertThat(rejectedInCommittedRequest("create", () -> service(ada).create(mapper.writeValueAsString(
+                Map.of("mutationId", UUID.randomUUID(), "sessionId", slot, "attendeeIds", List.of(ada, ben)))))).isEqualTo("DINING_LIMIT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation WHERE id<>?", Integer.class, stale)).isZero();
+
+        UUID id = createReservation(ada, slot, List.of(ada));
+        assertThat(rejectedInCommittedRequest("add", () -> service(ada).add(id, mapper.writeValueAsString(
+                Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "attendeeIds", List.of(faye, ben)))))).isEqualTo("DINING_LIMIT");
+        assertThat(jdbc.queryForList("SELECT passenger_id FROM dining_reservation_attendee WHERE reservation_id=?", UUID.class, id))
+                .containsExactly(ada);
+        assertThat(jdbc.queryForObject("SELECT revision FROM dining_reservation WHERE id=?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_passenger_receipt", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT name FROM restaurant WHERE name LIKE 'Fictional committed request %'", String.class))
+                .containsExactlyInAnyOrder("Fictional committed request create", "Fictional committed request add");
+    }
+
+    /** Runs a write that must be rejected, then commits a marker row in the same request transaction. */
+    private String rejectedInCommittedRequest(String label, java.util.function.Supplier<Response> write) {
+        return transactions.execute(status -> {
+            String code;
+            try {
+                write.get();
+                code = null;
+            } catch (DiningProblem problem) {
+                code = problem.code();
+            }
+            jdbc.update("INSERT INTO restaurant(name) VALUES (?)", "Fictional committed request " + label);
+            return code;
+        });
     }
 
     private UUID createReservation(UUID actor, UUID slot, List<UUID> attendees) {
@@ -429,7 +474,15 @@ class DiningReservationConcurrencyTests {
         }
     }
 
-    private DiningReservations service(UUID actor) {
+    private ReservationCommands service(UUID actor) {
+        return services(actor).commands();
+    }
+
+    private ReservationViews views(UUID actor) {
+        return services(actor).views();
+    }
+
+    private ReservationServices.Services services(UUID actor) {
         // Authentication and eligibility are covered through the HTTP chain in PassengerAuthenticationTests.
         // These tests isolate the production write transaction and real PostgreSQL locks and constraints.
         var access = mock(PassengerAccess.class);
@@ -442,7 +495,8 @@ class DiningReservationConcurrencyTests {
             List<UUID> ids = invocation.getArgument(0);
             return people.stream().filter(person -> ids.contains(person.passengerId())).toList();
         });
-        return new DiningReservations(jdbc, store, access, mapper);
+        return ReservationServices.create(jdbc, store, new DiningLocks(jdbc), new DiningSavepoint(transactionManager), access,
+                mock(com.cruiseportal.voyage.api.VoyageDirectory.class), mock(com.cruiseportal.staffaccess.api.StaffAccess.class), mapper);
     }
 
     private UUID session(String start, String end, int seats) {

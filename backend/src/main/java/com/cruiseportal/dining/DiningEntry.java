@@ -42,18 +42,18 @@ class DiningEntry {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final DiningStore store;
-    private final DiningReservations reservations;
+    private final DiningLocks locks;
     private final PassengerAccess passengers;
     private final StaffAccess staff;
     private final AuditTrail audit;
     private final TransactionTemplate transactions;
 
-    DiningEntry(JdbcTemplate jdbc, ObjectMapper mapper, DiningStore store, DiningReservations reservations,
+    DiningEntry(JdbcTemplate jdbc, ObjectMapper mapper, DiningStore store, DiningLocks locks,
             PassengerAccess passengers, StaffAccess staff, AuditTrail audit, PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.store = store;
-        this.reservations = reservations;
+        this.locks = locks;
         this.passengers = passengers;
         this.staff = staff;
         this.audit = audit;
@@ -84,7 +84,7 @@ class DiningEntry {
             var credential = body.path("credential");
             var holder = passengers.findByCard(credential.isString() ? credential.asString() : null, initial.voyageId()).orElse(null);
             if (holder != null) {
-                reservations.lockPassengers(List.of(holder.passengerId()));
+                locks.lockPassengers(List.of(holder.passengerId()));
             }
             var current = session(sid, true);
             Instant time = now();
@@ -108,7 +108,7 @@ class DiningEntry {
         DiningProblem.require(reasonNode.isMissingNode() || reasonNode.isNull() || reasonNode.isString(), "reason");
         DiningProblem.require(reason == null || reason.codePointCount(0, reason.length()) <= 200, "reason");
         DiningProblem.require("EXCEPTION".equals(decision.kind()) || reason == null || reason.isEmpty(), "reason");
-        reservations.lockPassengers(List.of(decision.passenger()));
+        locks.lockPassengers(List.of(decision.passenger()));
         var current = session(initial.id(), true);
         decision = decision(scanId, current.id());
         Instant time = now();

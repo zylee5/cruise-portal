@@ -1,5 +1,7 @@
 package com.cruiseportal.dining;
 
+import com.cruiseportal.dining.reservation.ReservationCommands;
+import com.cruiseportal.dining.reservation.ReservationViews;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import com.cruiseportal.voyage.api.VoyageDirectory;
@@ -11,9 +13,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 class PassengerDiningApi implements PassengerRouteHandler {
@@ -27,20 +26,19 @@ class PassengerDiningApi implements PassengerRouteHandler {
     private final VoyageDirectory voyages;
     private final DiningStore store;
     private final JdbcTemplate jdbc;
-    private final DiningReservations reservations;
-    private final TransactionTemplate writes;
+    private final ReservationCommands commands;
+    private final ReservationViews reservations;
 
     PassengerDiningApi(PassengerAccess passengers, VoyageDirectory voyages, DiningStore store, JdbcTemplate jdbc,
-            DiningReservations reservations, DiningMenus menus, MenuFiles files, PlatformTransactionManager manager) {
+            ReservationCommands commands, ReservationViews reservations, DiningMenus menus, MenuFiles files) {
         this.passengers = passengers;
         this.menus = menus;
         this.files = files;
         this.voyages = voyages;
         this.store = store;
         this.jdbc = jdbc;
+        this.commands = commands;
         this.reservations = reservations;
-        this.writes = new TransactionTemplate(manager);
-        this.writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
 
     @Override
@@ -70,26 +68,26 @@ class PassengerDiningApi implements PassengerRouteHandler {
                 return new Response(200, MenuContent.map("session", menus.sessionInfo(session, true), "menu", menus.passengerMenu(session)));
             }
             if ("POST".equals(method) && "/dining/reservations".equals(path)) {
-                return writes.execute(status -> reservations.create(body));
+                return commands.create(body);
             }
             if ("POST".equals(method) && path.startsWith("/dining/reservations/")) {
                 var parts = path.substring("/dining/reservations/".length()).split("/");
                 UUID id = DiningRequest.uuid(parts[0], "reservationId");
                 if (parts.length == 2 && "attendees".equals(parts[1])) {
-                    return writes.execute(status -> reservations.add(id, body));
+                    return commands.add(id, body);
                 }
                 if (parts.length == 4 && "attendees".equals(parts[1]) && "remove".equals(parts[3])) {
                     UUID passenger = DiningRequest.uuid(parts[2], "passengerId");
-                    return writes.execute(status -> reservations.remove(id, passenger, body));
+                    return commands.remove(id, passenger, body);
                 }
                 if (parts.length == 2 && "cancel".equals(parts[1])) {
-                    return writes.execute(status -> reservations.cancel(id, body));
+                    return commands.cancel(id, body);
                 }
             }
             if ("POST".equals(method) && path.startsWith("/dining/reservations/") && path.endsWith("/transfer")) {
                 UUID id = DiningRequest.uuid(path.substring("/dining/reservations/".length(), path.length() - "/transfer".length()),
                         "reservationId");
-                return writes.execute(status -> reservations.transfer(id, body));
+                return commands.transfer(id, body);
             }
             if ("GET".equals(method) && path.startsWith("/dining/reservations/")) {
                 UUID id = DiningRequest.uuid(path.substring("/dining/reservations/".length()), "reservationId");
@@ -140,8 +138,7 @@ class PassengerDiningApi implements PassengerRouteHandler {
         var last = today.plusDays(2).isAfter(voyage.endDate()) ? voyage.endDate() : today.plusDays(2);
         var dates = first.isAfter(last) ? List.<String>of() : first.datesUntil(last.plusDays(1)).map(Object::toString).toList();
         var viewer = passengers.eligibility(List.of(passengers.currentPassengerId().orElseThrow())).getFirst();
-        var items = store.passengerSessions(voyage.id(), first, last, now).stream()
-                .map(item -> reservations.forViewer(item, viewer.passengerId())).toList();
+        var items = reservations.forViewer(store.passengerSessions(voyage.id(), first, last, now), voyage.id(), viewer.passengerId());
         return new Response(200, new Window(voyage.shipTimezone(), today.toString(), dates, items,
                 new Viewer(viewer.passengerId(), viewer.adult(), viewer.eligible())));
     }

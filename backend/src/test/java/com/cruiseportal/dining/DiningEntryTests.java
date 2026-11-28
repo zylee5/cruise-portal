@@ -132,7 +132,7 @@ class DiningEntryTests extends DiningEntryTestSupport {
         assertThat(page(session).path("counts").path("seatsLeft").asInt()).isEqualTo(1);
         assertThat(page(session).path("released").get(0).path("releasedByName").asString()).isEqualTo("Sam Lee");
         for (UUID viewer : List.of(iris, joel)) {
-            var view = reservations.read(reservation, viewer, now());
+            var view = views.read(reservation, viewer, now());
             assertThat(view.status()).isEqualTo("ACTIVE");
             assertThat(view.attendees()).hasSize(2);
             assertThat(view.attendees().get(1).status()).isEqualTo("RELEASED");
@@ -141,7 +141,8 @@ class DiningEntryTests extends DiningEntryTestSupport {
         var voyages = org.mockito.Mockito.mock(com.cruiseportal.voyage.api.VoyageDirectory.class);
         var day = now().atZone(ZoneId.of(timezone)).toLocalDate();
         org.mockito.Mockito.when(voyages.find(voyage)).thenReturn(java.util.Optional.of(new com.cruiseportal.voyage.api.VoyageDirectory.Schedule(voyage, "Entry voyage", day.minusDays(2), day.plusDays(5), "ACTIVE", timezone)));
-        var queries = new DiningReservationQueries(jdbc, passengers, voyages, staff);
+        var queries = com.cruiseportal.dining.reservation.ReservationServices.create(jdbc, store, new DiningLocks(jdbc),
+                new DiningSavepoint(manager), passengers, voyages, staff, mapper).views();
         assertThat(queries.itinerary(joel).items().getFirst().attendees().get(1).status()).isEqualTo("RELEASED");
         assertThat(queries.managed(iris).getFirst().attendees()).hasSize(2);
         var late = scan(session, "Joel");
@@ -150,7 +151,7 @@ class DiningEntryTests extends DiningEntryTestSupport {
         assertThat(admitted.path("admission").asString()).isEqualTo("LATE");
         assertThat(admitted.path("placeWasReleased").asBoolean()).isTrue();
         assertThat(admitted.path("lateMinutes").asInt()).isGreaterThanOrEqualTo(20);
-        assertThat(reservations.read(reservation, joel, now()).attendees().get(1).releasedAt()).isNull();
+        assertThat(views.read(reservation, joel, now()).attendees().get(1).releasedAt()).isNull();
         assertThat(jdbc.queryForList("SELECT action FROM dining_reservation_history ORDER BY revision", String.class))
                 .containsExactly("PLACE_RELEASE", "RELEASED_PLACE_ADMIT");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE actor_staff_account_id=?", Integer.class, actor)).isEqualTo(2);

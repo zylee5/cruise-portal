@@ -1,5 +1,6 @@
 package com.cruiseportal.dining;
 
+import com.cruiseportal.dining.reservation.ReservationViews;
 import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,10 +13,11 @@ import java.time.ZoneId;
 import java.util.Set;
 import java.util.UUID;
 
-record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone, Settings settings,
+/** A dining session row. Public for the dining capability packages. */
+public record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone, Settings settings,
         Instant startsAt, Instant endsAt, long revision) {
 
-    record Settings(LocalDate date, String mealPeriod, LocalTime start, LocalTime end, int seats, String admission,
+    public record Settings(LocalDate date, String mealPeriod, LocalTime start, LocalTime end, int seats, String admission,
             LocalDateTime opens, LocalDateTime closes) {
         static Settings from(DiningRequest request, Schedule voyage) {
             LocalDate date = request.date("sessionDate");
@@ -76,23 +78,23 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
         }
     }
 
-    record View(UUID id, UUID restaurantId, UUID voyageId, String sessionDate, String mealPeriod, String localStart,
+    public record View(UUID id, UUID restaurantId, UUID voyageId, String sessionDate, String mealPeriod, String localStart,
             String localEnd, String timezone, String startsAt, String endsAt, int seats, String admissionType,
             String bookingOpensLocal, String bookingClosesLocal, String effectiveBookingOpensLocal,
             String effectiveBookingClosesLocal, boolean editable, long revision, int activePlaces, boolean hadReservations) {}
 
-    record PassengerView(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
+    public record PassengerView(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
             String mealPeriod, String localStart, String localEnd, String timezone, String startsAt, String endsAt,
             String admissionType, int seats, int seatsLeft, String bookingOpensLocal, String bookingClosesLocal,
-            String availability, DiningReservations.Mine mine, DiningReservations.OwnConflict ownConflict) {
-        PassengerView forViewer(DiningReservations.Mine value, DiningReservations.OwnConflict conflict) {
+            String availability, ReservationViews.Mine mine, ReservationViews.OwnConflict ownConflict) {
+        public PassengerView forViewer(ReservationViews.Mine value, ReservationViews.OwnConflict conflict) {
             return new PassengerView(id, restaurantId, restaurantName, priceType, sessionDate, mealPeriod,
                     localStart, localEnd, timezone, startsAt, endsAt, admissionType, seats, seatsLeft,
                     bookingOpensLocal, bookingClosesLocal, availability, value, conflict);
         }
     }
 
-    PassengerView passengerView(String restaurantName, String priceType, int seatsLeft, Instant now) {
+    public PassengerView passengerView(String restaurantName, String priceType, int seatsLeft, Instant now) {
         var zone = ZoneId.of(timezone);
         var opens = settings.effectiveOpens();
         var closes = settings.effectiveCloses(startsAt, zone);
@@ -113,7 +115,7 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
                 local(opens), local(closes), availability, null, null);
     }
 
-    View view(Schedule voyage, Instant now, int activePlaces, boolean hadReservations) {
+    public View view(Schedule voyage, Instant now, int activePlaces, boolean hadReservations) {
         return new View(id, restaurantId, voyageId, settings.date().toString(), settings.mealPeriod(),
                 settings.start().toString(), settings.end().toString(), timezone, startsAt.toString(), endsAt.toString(),
                 settings.seats(), settings.admission(), local(settings.opens()), local(settings.closes()),
@@ -125,7 +127,7 @@ record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone,
         return value == null ? null : value.toString();
     }
 
-    static DiningSession read(ResultSet rs, int row) throws SQLException {
+    public static DiningSession read(ResultSet rs, int row) throws SQLException {
         var settings = new Settings(rs.getObject("session_date", LocalDate.class), rs.getString("meal_period"),
                 rs.getObject("local_start", LocalTime.class), rs.getObject("local_end", LocalTime.class),
                 rs.getInt("seats"), rs.getString("admission_type"), rs.getObject("booking_opens_local", LocalDateTime.class),
