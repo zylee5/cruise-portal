@@ -160,6 +160,31 @@ public final class DiningJson {
         }
     }
 
+    /**
+     * Distinguishes an absent property (null), an explicit JSON null (Optional.empty()), and a JSON integer
+     * (Optional.of(value)); rejects non-integer tokens.
+     */
+    public static final class PresentLong extends ValueDeserializer<Optional<Long>> {
+        @Override
+        public Optional<Long> deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
+                context.handleUnexpectedToken(Long.class, parser);
+                return Optional.empty();
+            }
+            return Optional.of(parser.getLongValue());
+        }
+
+        @Override
+        public Optional<Long> getNullValue(DeserializationContext context) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Object getAbsentValue(DeserializationContext context) {
+            return null;
+        }
+    }
+
     /** Accepts a strict canonical UUID string only; rejects explicit JSON null and non-strings. */
     public static final class StrictUuid extends ValueDeserializer<UUID> {
         @Override

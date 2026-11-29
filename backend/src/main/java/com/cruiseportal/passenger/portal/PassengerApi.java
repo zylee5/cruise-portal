@@ -3,9 +3,9 @@ package com.cruiseportal.passenger.portal;
 import com.cruiseportal.ApiError;
 import com.cruiseportal.DeferredResponse;
 import com.cruiseportal.LoginCapacity;
+import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.RequestFailureLog;
 import com.cruiseportal.SessionActivity;
-import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import com.cruiseportal.passenger.login.PassengerLogin;
 import com.cruiseportal.passenger.profile.PassengerAccessService;
 import jakarta.servlet.FilterChain;
@@ -21,7 +21,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,57 +50,34 @@ class PassengerApi extends OncePerRequestFilter {
     private static final String CSRF_HEADER = "X-CSRF-TOKEN";
     private static final int BODY_LIMIT = 8192;
 
-    /** Route catalog shared by portal authentication routes and the OpenAPI description until ARC-16. */
-    enum Route {
-        CSRF("GET", "/auth/csrf", "Get a session-backed CSRF token", "200", false),
-        LOGIN("POST", "/auth/login", "Sign in with a booking reference and PIN", "200", false),
-        SESSION("GET", "/auth/session", "Get the given name of the signed-in passenger", "200", false),
-        LOGOUT("POST", "/auth/logout", "End the current passenger session", "204", false),
-        VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200", true),
-        ITINERARY("GET", "/me/itinerary", "Read the passenger itinerary for all voyage dates", "200", true),
-        MANAGED_RESERVATIONS("GET", "/me/managed-reservations", "Read active dining reservations managed by the passenger", "200", true),
-        DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200", true),
-        DINING_MENU("GET", "/dining/sessions/{sessionId}/menu", "Read the session menu in the passenger window", "200", true),
-        DINING_FILE("GET", "/dining/menu-files/{fileId}", "Read an authorized private menu file", "200", true),
-        DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200", true),
-        DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201", true),
-        DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200", true),
-        DINING_TRANSFER("POST", "/dining/reservations/{reservationId}/transfer", "Transfer dining reservation management", "200", true),
-        DINING_ADD("POST", "/dining/reservations/{reservationId}/attendees", "Add dining reservation attendees", "200", true),
-        DINING_REMOVE("POST", "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", "Remove an attendee or leave", "200", true),
-        DINING_CANCEL("POST", "/dining/reservations/{reservationId}/cancel", "Cancel a dining reservation", "200", true),
-        OPENAPI("GET", "/openapi", "Read the passenger API description", "200", false);
+    /** Portal authentication routes and OpenAPI that remain in the portal adapter (Exception X1, ARC-16). */
+    enum AuthRoute {
+        CSRF("GET", "/auth/csrf"),
+        LOGIN("POST", "/auth/login"),
+        SESSION("GET", "/auth/session"),
+        LOGOUT("POST", "/auth/logout"),
+        OPENAPI("GET", "/openapi");
 
         final String method;
         final String path;
-        final String summary;
-        final String success;
-        final boolean mvc;
 
-        Route(String method, String path, String summary, String success, boolean mvc) {
+        AuthRoute(String method, String path) {
             this.method = method;
             this.path = path;
-            this.summary = summary;
-            this.success = success;
-            this.mvc = mvc;
         }
 
-        static Route findLegacy(HttpServletRequest request) {
-            for (Route route : values()) {
-                if (route.mvc) {
-                    continue;
-                }
-                boolean matches = request.getRequestURI().matches(PREFIX + route.path.replace("{reservationId}", "[^/]+")
-                        .replace("{passengerId}", "[^/]+").replace("{sessionId}", "[^/]+").replace("{fileId}", "[^/]+"));
-                if (route.method.equals(request.getMethod()) && matches) {
+        static AuthRoute match(HttpServletRequest request) {
+            String uri = request.getRequestURI();
+            if (!uri.startsWith(PREFIX + "/")) {
+                return null;
+            }
+            String sub = uri.substring(PREFIX.length());
+            for (AuthRoute route : values()) {
+                if (route.method.equals(request.getMethod()) && route.path.equals(sub)) {
                     return route;
                 }
             }
             return null;
-        }
-
-        static List<Route> legacyRoutes() {
-            return Arrays.stream(values()).filter(route -> !route.mvc).toList();
         }
     }
 
@@ -115,14 +91,14 @@ class PassengerApi extends OncePerRequestFilter {
 
     private static class RequestState {
         final UUID id;
-        final Route route;
+        final AuthRoute route;
         final Input input;
         Session session;
         PassengerAccessService.SignedIn passenger;
         String newCsrfCookie;
         Result result;
 
-        RequestState(UUID id, Route route, Input input) {
+        RequestState(UUID id, AuthRoute route, Input input) {
             this.id = id;
             this.route = route;
             this.input = input;
@@ -134,15 +110,17 @@ class PassengerApi extends OncePerRequestFilter {
     private final PassengerSessions sessions;
     private final LoginCapacity loginSlots;
     private final ObjectMapper mapper;
+    private final PortalOpenApi openApi;
     private final TransactionTemplate transactions;
 
     PassengerApi(PassengerLogin login, PassengerAccessService access, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) {
+            PlatformTransactionManager manager, LoginCapacity loginSlots, PortalOpenApi openApi) {
         this.login = login;
         this.access = access;
         this.sessions = sessions;
         this.loginSlots = loginSlots;
         this.mapper = mapper;
+        this.openApi = openApi;
         this.transactions = new TransactionTemplate(manager);
     }
 
@@ -159,23 +137,25 @@ class PassengerApi extends OncePerRequestFilter {
         Result result;
         DeferredResponse deferred = null;
         boolean admitted = false;
-        Route route = null;
+        AuthRoute route = null;
         HttpServletRequest dispatched = request;
         try {
-            route = Route.findLegacy(request);
-            if (route == Route.OPENAPI) {
+            route = AuthRoute.match(request);
+            if (route == AuthRoute.OPENAPI) {
                 // The description holds no passenger data. It reads no session and does not restart the inactivity timer.
-                write(response, new Result(200, PassengerApiDescription.openApi(), null));
+                response.setStatus(200);
+                response.setContentType("application/json");
+                response.getOutputStream().write(openApi.passenger(request));
                 return;
             }
             Input input = null;
-            if (route != null && "POST".equals(route.method)) {
+            if (route == AuthRoute.LOGIN || route == AuthRoute.LOGOUT) {
                 byte[] body = request.getInputStream().readNBytes(BODY_LIMIT + 1);
                 if (body.length > BODY_LIMIT) {
                     write(response, error(413, "REQUEST_TOO_LARGE", "The request is too large.", id));
                     return;
                 }
-                if (route == Route.LOGIN) {
+                if (route == AuthRoute.LOGIN) {
                     var json = mapper.readTree(body);
                     if (json == null || !json.isObject() || json.size() != 2 || !json.path("bookingReference").isString()
                             || !json.path("pin").isString()) {
@@ -199,7 +179,7 @@ class PassengerApi extends OncePerRequestFilter {
             }
             var state = new RequestState(id, route, input);
             dispatched.setAttribute(REQUEST_STATE, state);
-            if (route == Route.LOGIN) {
+            if (route == AuthRoute.LOGIN) {
                 admitted = loginSlots.tryAcquire();
                 if (!admitted) {
                     write(response, error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id));
@@ -278,10 +258,7 @@ class PassengerApi extends OncePerRequestFilter {
                 login.logout(state.session, state.passenger, state.id);
                 yield new Result(204, null, "");
             }
-            case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case VOYAGE, ITINERARY, MANAGED_RESERVATIONS, DINING_MENU, DINING_FILE, DINING_SESSIONS, DINING_GROUP,
-                    DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER, DINING_ADD, DINING_REMOVE, DINING_CANCEL ->
-                    throw new IllegalStateException("MVC route reached legacy passenger dispatch");
+            case OPENAPI -> throw new IllegalStateException("OpenAPI route handled before security dispatch");
         };
     }
 
@@ -330,7 +307,7 @@ class PassengerApi extends OncePerRequestFilter {
         @Override
         public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
             var state = state(request);
-            if (state.route == Route.CSRF && token != null) {
+            if (state.route == AuthRoute.CSRF && token != null) {
                 state.session = sessions.saveCsrf(state.session, token.getToken());
                 state.newCsrfCookie = state.session.getId();
             }
@@ -349,7 +326,7 @@ class PassengerApi extends OncePerRequestFilter {
         return activity != null && activity.value() == SessionActivity.Kind.RENEWS;
     }
 
-    private static String routeTemplate(HttpServletRequest request, Route route) {
+    private static String routeTemplate(HttpServletRequest request, AuthRoute route) {
         if (route != null) {
             return PREFIX + route.path;
         }

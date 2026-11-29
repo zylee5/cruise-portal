@@ -2,19 +2,21 @@ package com.cruiseportal.passenger.portal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.SessionActivity;
-import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 class PassengerPortalRouteTests {
@@ -23,11 +25,14 @@ class PassengerPortalRouteTests {
     private RequestMappingHandlerMapping mappings;
 
     @Autowired
-    private ObjectProvider<PassengerRouteHandler> handlers;
+    private PortalOpenApi openApi;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Test
-    void passengerLegacyAndMvcRoutesAreDisjointAndComplete() {
-        Set<String> legacy = PassengerApi.Route.legacyRoutes().stream()
+    void passengerAuthAndMvcRoutesAreDisjointCompleteAndCoveredByOpenApi() throws Exception {
+        Set<String> adapterAuth = Arrays.stream(PassengerApi.AuthRoute.values())
                 .map(route -> route.method + " " + PassengerApi.PREFIX + route.path)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
@@ -53,7 +58,7 @@ class PassengerPortalRouteTests {
             }
         });
 
-        assertThat(legacy).containsExactlyInAnyOrder(
+        assertThat(adapterAuth).containsExactlyInAnyOrder(
                 "GET /api/v1/passenger/auth/csrf",
                 "POST /api/v1/passenger/auth/login",
                 "GET /api/v1/passenger/auth/session",
@@ -73,15 +78,16 @@ class PassengerPortalRouteTests {
                 "POST /api/v1/passenger/dining/reservations/{reservationId}/attendees",
                 "POST /api/v1/passenger/dining/reservations/{reservationId}/attendees/{passengerId}/remove",
                 "POST /api/v1/passenger/dining/reservations/{reservationId}/cancel");
-        assertThat(legacy).doesNotContainAnyElementsOf(mvc);
+        assertThat(adapterAuth).doesNotContainAnyElementsOf(mvc);
 
-        Set<String> union = new LinkedHashSet<>(legacy);
-        union.addAll(mvc);
-        Set<String> catalog = Arrays.stream(PassengerApi.Route.values())
-                .map(route -> route.method + " " + PassengerApi.PREFIX + route.path)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(union).isEqualTo(catalog);
-
-        assertThat(handlers.stream().toList()).isEmpty();
+        // ARC-16: generated OpenAPI covers every route except /openapi itself.
+        var spec = mapper.readTree(openApi.passenger(new MockHttpServletRequest("GET", PassengerApi.PREFIX + "/openapi")));
+        Set<String> documented = new LinkedHashSet<>();
+        spec.path("paths").properties().forEach(pathEntry -> pathEntry.getValue().properties().forEach(opEntry -> {
+            documented.add(opEntry.getKey().toUpperCase(Locale.ROOT) + " " + pathEntry.getKey());
+        }));
+        Set<String> expectedDocumented = new LinkedHashSet<>(mvc);
+        adapterAuth.stream().filter(route -> !route.endsWith("/openapi")).forEach(expectedDocumented::add);
+        assertThat(documented).isEqualTo(expectedDocumented);
     }
 }

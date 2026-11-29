@@ -2,7 +2,7 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
+import com.cruiseportal.SessionActivity;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
@@ -14,17 +14,24 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 @SpringBootTest
 @Transactional
 @ExtendWith(OutputCaptureExtension.class)
 class DiningEntryHttpTests extends StaffManagementTestSupport {
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
     @DynamicPropertySource
     static void cardKey(DynamicPropertyRegistry properties) throws Exception {
         var path = Files.createTempFile("disposable-card-key-", ".key");
@@ -40,14 +47,28 @@ class DiningEntryHttpTests extends StaffManagementTestSupport {
         String cookie = login(staff, PASSWORD);
         UUID restaurant = UUID.fromString(restaurant());
         UUID session = session(restaurant);
+        var entryRoutes = new java.util.ArrayList<String[]>();
+        mappings.getHandlerMethods().forEach((info, method) -> {
+            for (String pattern : info.getPatternValues()) {
+                if (pattern.startsWith("/api/v1/staff/") && pattern.contains("/entry")) {
+                    var activity = method.getMethodAnnotation(SessionActivity.class);
+                    assertThat(activity).isNotNull();
+                    assertThat(activity.value()).isEqualTo(SessionActivity.Kind.RENEWS);
+                    String rel = pattern.substring("/api/v1/staff".length());
+                    for (var httpMethod : info.getMethodsCondition().getMethods()) {
+                        entryRoutes.add(new String[] {httpMethod.name(), rel});
+                    }
+                }
+            }
+        });
+        assertThat(entryRoutes).hasSize(4);
         for (String permission : List.of("dining.sessions.manage", "dining.menus.manage", "dining.reservations.access")) {
             long revision = jdbc.queryForObject("SELECT assignment_revision FROM staff_account WHERE staff_id=?", Long.class, staff);
             assertThat(assign(admin, staff, restaurant.toString(), role(admin, permission).path("id").asString(), revision).status()).isEqualTo(200);
-            for (var route : StaffApiRoutes.ROUTES.stream().filter(value -> value.path().contains("/entry")).toList()) {
-                assertThat(route.activity()).isEqualTo(StaffApiRoutes.Activity.RENEWS);
-                String path = route.path().replace("{sessionId}", session.toString());
-                var response = route.method().equals("GET") ? read(path, cookie) : write("POST", path, cookie, Map.of("mutationId", UUID.randomUUID()));
-                assertThat(response.status()).as(route.path()).isEqualTo(403);
+            for (var route : entryRoutes) {
+                String path = route[1].replace("{sessionId}", session.toString());
+                var response = route[0].equals("GET") ? read(path, cookie) : write("POST", path, cookie, Map.of("mutationId", UUID.randomUUID()));
+                assertThat(response.status()).as(route[1]).isEqualTo(403);
                 assertThat(response.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
             }
             assertThat(read("/dining/restaurants", cookie).body().path("items").get(0).path("attendanceScan").asBoolean()).isFalse();

@@ -2,7 +2,6 @@ package com.cruiseportal.dining.restaurant;
 
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
-import com.cruiseportal.dining.DiningMenus;
 import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.DiningSavepoint;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
@@ -26,6 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 class RestaurantService {
     private static final String RESTAURANT_PERMISSION = "dining.restaurants.manage";
     private static final String SESSION_PERMISSION = "dining.sessions.manage";
+    private static final String MENU_PERMISSION = "dining.menus.manage";
+    private static final String SCAN_PERMISSION = "dining.attendance.scan";
     private static final Set<String> PRICE_TYPES = Set.of("COMPLIMENTARY");
     private static final Set<String> ADMISSION_TYPES = Set.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY");
 
@@ -62,8 +63,8 @@ class RestaurantService {
         var sessions = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
         var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT,
                 ReservationQueryService.RESERVATIONS_PERMISSION));
-        var menuAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.PERMISSION));
-        var scanAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.SCAN_PERMISSION));
+        var menuAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, MENU_PERMISSION));
+        var scanAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SCAN_PERMISSION));
         return repository.findAll().stream()
                 .filter(restaurant -> all || sessions.contains(restaurant.id()) || reservations.contains(restaurant.id())
                         || menuAccess.contains(restaurant.id()) || scanAccess.contains(restaurant.id()))

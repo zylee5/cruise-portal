@@ -1,6 +1,6 @@
 package com.cruiseportal.dining;
 
-import com.cruiseportal.staffaccess.api.StaffRouteHandler.Response;
+import com.cruiseportal.ApiError;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,15 +55,12 @@ public final class DiningProblem extends RuntimeException {
         return details;
     }
 
-    public Response response(UUID requestId) {
-        var body = new LinkedHashMap<String, Object>();
-        body.put("code", code);
-        body.put("message", getMessage());
-        body.put("requestId", requestId);
+    public ApiError toApiError(UUID requestId) {
+        var extra = new LinkedHashMap<String, Object>();
         if (field != null) {
-            body.put("fields", List.of(field));
+            extra.put("fields", List.of(field));
         }
-        body.putAll(details);
-        return new Response(status, body);
+        extra.putAll(details);
+        return ApiError.withDetails(code, getMessage(), requestId, extra);
     }
 }

@@ -7,6 +7,11 @@ import com.cruiseportal.dining.reservation.ReservationCommandService.CreateReser
 import com.cruiseportal.dining.reservation.ReservationCommandService.RemoveAttendee;
 import com.cruiseportal.dining.reservation.ReservationCommandService.ReservationChange;
 import com.cruiseportal.dining.reservation.ReservationCommandService.TransferReservation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -39,7 +44,8 @@ class PassengerReservationController {
     record CreateReservationRequest(
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID sessionId,
-            @NotNull @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
+            @NotNull @ArraySchema(minItems = 1, maxItems = 20, uniqueItems = true)
+            @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
 
     record TransferReservationRequest(
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
@@ -49,7 +55,8 @@ class PassengerReservationController {
     record AddReservationAttendeesRequest(
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
             @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision,
-            @NotNull @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
+            @NotNull @ArraySchema(minItems = 1, maxItems = 20, uniqueItems = true)
+            @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
 
     record RemoveReservationAttendeeRequest(
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
@@ -58,6 +65,8 @@ class PassengerReservationController {
     record CancelReservationRequest(
             @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
             @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision) {}
+
+    record ReservationConflictResponse(String code, String message, UUID requestId, ReservationResponse reservation) {}
 
     record ReservationChangeResponse(ReservationResponse reservation) {
         static ReservationChangeResponse from(ReservationChange source) {
@@ -75,6 +84,10 @@ class PassengerReservationController {
 
     @PostMapping
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Create a dining reservation for booking group members",
+            responses = @ApiResponse(responseCode = "201", description = "Created",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ReservationResponse.class))))
     ResponseEntity<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest request) {
         var reservation = commands.create(new CreateReservation(
                 request.mutationId(), request.sessionId(), request.attendeeIds()));
@@ -83,12 +96,22 @@ class PassengerReservationController {
 
     @GetMapping("/{reservationId}")
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Read a dining reservation")
     ReservationResponse read(@PathVariable UUID reservationId) {
         return ReservationResponse.from(queries.read(reservationId));
     }
 
     @PostMapping("/{reservationId}/transfer")
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Transfer dining reservation management",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Success",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict with current reservation when readable",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationConflictResponse.class)))
+            })
     ReservationResponse transfer(@PathVariable UUID reservationId, @Valid @RequestBody TransferReservationRequest request) {
         var reservation = commands.transfer(new TransferReservation(
                 reservationId, request.mutationId(), request.expectedRevision(), request.newManagerId()));
@@ -97,6 +120,15 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/attendees")
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Add dining reservation attendees",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Success",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationChangeResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict with current reservation when readable",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationConflictResponse.class)))
+            })
     ReservationChangeResponse addAttendees(@PathVariable UUID reservationId, @Valid @RequestBody AddReservationAttendeesRequest request) {
         var result = commands.add(new AddAttendees(
                 reservationId, request.mutationId(), request.expectedRevision(), request.attendeeIds()));
@@ -105,6 +137,15 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/attendees/{passengerId}/remove")
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Remove an attendee or leave",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Success",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationChangeResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict with current reservation when readable",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationConflictResponse.class)))
+            })
     ReservationChangeResponse removeAttendee(@PathVariable UUID reservationId, @PathVariable UUID passengerId,
             @Valid @RequestBody RemoveReservationAttendeeRequest request) {
         var result = commands.remove(new RemoveAttendee(
@@ -114,6 +155,15 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/cancel")
     @SessionActivity(SessionActivity.Kind.RENEWS)
+    @Operation(summary = "Cancel a dining reservation",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Success",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationChangeResponse.class))),
+                    @ApiResponse(responseCode = "409", description = "Conflict with current reservation when readable",
+                            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ReservationConflictResponse.class)))
+            })
     ReservationChangeResponse cancel(@PathVariable UUID reservationId, @Valid @RequestBody CancelReservationRequest request) {
         var result = commands.cancel(new CancelReservation(
                 reservationId, request.mutationId(), request.expectedRevision()));

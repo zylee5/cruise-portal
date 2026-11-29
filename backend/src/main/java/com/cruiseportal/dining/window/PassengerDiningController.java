@@ -3,6 +3,7 @@ package com.cruiseportal.dining.window;
 import com.cruiseportal.SessionActivity;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.dining.session.DiningSession;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.MediaType;
@@ -18,9 +19,10 @@ class PassengerDiningController {
     record SessionItem(UUID id, UUID restaurantId, String restaurantName, String priceType, String sessionDate,
             String mealPeriod, String localStart, String localEnd, String timezone, String startsAt, String endsAt,
             String admissionType, int seats, int seatsLeft, String bookingOpensLocal, String bookingClosesLocal,
-            String availability, Mine mine, OwnConflict ownConflict) {}
-    record Viewer(UUID passengerId, boolean adult, boolean eligible) {}
-    record PassengerDiningSessionsResponse(String timezone, String today, List<String> dates, List<SessionItem> items, Viewer viewer) {}
+            @Schema(allowableValues = {"WALK_IN_ONLY", "NOT_YET_OPEN", "CLOSED", "FULL", "OPEN"}) String availability,
+            Mine mine, OwnConflict ownConflict) {}
+    record DiningWindowViewer(UUID passengerId, boolean adult, boolean eligible) {}
+    record PassengerDiningSessionsResponse(String timezone, String today, List<String> dates, List<SessionItem> items, DiningWindowViewer viewer) {}
     record GroupMember(UUID passengerId, String givenName, String surname, boolean minor, boolean onboard, boolean viewer) {}
     record PassengerDiningGroupResponse(List<GroupMember> items) {}
 
@@ -39,7 +41,7 @@ class PassengerDiningController {
                 result.today(),
                 result.dates(),
                 result.items().stream().map(PassengerDiningController::sessionItem).toList(),
-                new Viewer(result.viewer().passengerId(), result.viewer().adult(), result.viewer().eligible()));
+                new DiningWindowViewer(result.viewer().passengerId(), result.viewer().adult(), result.viewer().eligible()));
     }
 
     @GetMapping("/group")

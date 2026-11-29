@@ -1,4 +1,4 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

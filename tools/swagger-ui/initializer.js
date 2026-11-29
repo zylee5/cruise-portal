@@ -21,6 +21,7 @@ const portal = document.currentScript?.dataset.portal === 'passenger' ? 'passeng
       spec,
       dom_id: '#swagger-ui',
       deepLinking: true,
+      defaultModelsExpandDepth: -1,
       validatorUrl: null,
       persistAuthorization: false,
       withCredentials: true,

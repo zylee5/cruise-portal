@@ -2,19 +2,30 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
+import com.cruiseportal.SessionActivity;
 import com.cruiseportal.staffaccess.portal.StaffMultipart;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 @SpringBootTest
 @Transactional
 class DiningMenuHttpTests extends StaffManagementTestSupport {
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
     @Test
     void menuAndScanOnlyRolesDiscoverRestaurantsVoyagesAndSessionsWithoutWritePermission() {
         String admin = venueAdmin();
@@ -50,18 +61,40 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
                 INSERT INTO dining_menu_file(restaurant_id,menu_id,object_key,status,original_name,size_bytes,sha256,actor_staff_id)
                 VALUES (?,?,uuidv7(),'CHECKING','file.pdf',1,sha256('test'::bytea),'STAFF-000001') RETURNING id
                 """, UUID.class, restaurant, menu);
-        for (var route : StaffApiRoutes.ROUTES.stream().filter(StaffApiRoutes::isMenuRoute).toList()) {
-            assertThat(route.activity()).isEqualTo(StaffApiRoutes.Activity.RENEWS);
-            String path = route.path().replace("{restaurantId}", restaurant.toString()).replace("{menuId}", menu.toString())
+        var menuRoutes = new ArrayList<String[]>();
+        mappings.getHandlerMethods().forEach((info, method) -> {
+            for (String pattern : info.getPatternValues()) {
+                if (!pattern.startsWith("/api/v1/staff/dining/")) {
+                    continue;
+                }
+                String rel = pattern.substring("/api/v1/staff".length());
+                if (rel.contains("/menus") || rel.contains("/menu-plan") || rel.contains("/menu-files")
+                        || rel.contains("/permanent-menu") || rel.endsWith("/menu")) {
+                    var activity = method.getMethodAnnotation(SessionActivity.class);
+                    assertThat(activity).as(rel).isNotNull();
+                    assertThat(activity.value()).as(rel).isEqualTo(SessionActivity.Kind.RENEWS);
+                    for (var httpMethod : info.getMethodsCondition().getMethods()) {
+                        menuRoutes.add(new String[] {httpMethod.name(), rel});
+                    }
+                }
+            }
+        });
+        assertThat(menuRoutes).hasSize(20);
+        for (var route : menuRoutes) {
+            String method = route[0];
+            String rel = route[1];
+            String path = rel.replace("{restaurantId}", restaurant.toString()).replace("{menuId}", menu.toString())
                     .replace("{sessionId}", session.toString()).replace("{fileId}", file.toString());
-            if (StaffApiRoutes.isFileUpload(route)) {
+            boolean fileUpload = rel.equals("/dining/menus/{menuId}/file")
+                    || rel.equals("/dining/restaurants/{restaurantId}/menu-files");
+            if (fileUpload) {
                 var csrf = read("/auth/csrf", cookie).body().path("token").asString();
                 assertThat(upload(path, cookie, csrf, true).getStatus()).isEqualTo(403);
                 assertThat(upload(path, cookie, null, true).getContentAsString()).contains("CSRF_INVALID");
             } else {
-                var result = route.method().equals("GET") ? request("GET", path, cookie, null, Map.of("voyageId", voyage))
-                        : write(route.method(), path, cookie, Map.of("mutationId", UUID.randomUUID()));
-                assertThat(result.status()).as(route.path()).isEqualTo(403);
+                var result = method.equals("GET") ? request("GET", path, cookie, null, Map.of("voyageId", voyage))
+                        : write(method, path, cookie, Map.of("mutationId", UUID.randomUUID()));
+                assertThat(result.status()).as(rel).isEqualTo(403);
                 assertThat(result.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
             }
         }
@@ -74,7 +107,6 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
         assertThat(java.util.Base64.getDecoder().decode(parsed.get("file"))).containsExactly(0, 255, 13, 10, 1);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> StaffMultipart.parse("application/json", body)).isInstanceOf(IllegalArgumentException.class);
     }
-
 
     @Test
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "MENU_STORAGE_ENDPOINT", matches = ".+")
@@ -92,14 +124,7 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
         var metadata = mapper.readTree(uploaded.getContentAsByteArray());
         assertThat(metadata.path("status").asString()).isEqualTo("CHECKING");
         assertThat(metadata.path("createdByName").asString()).startsWith("Fictional ");
-        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path);
-        request.setSecure(true);
-        request.setContentType("multipart/form-data; boundary=menu-boundary");
-        request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
-        request.addHeader("X-CSRF-TOKEN", csrf);
-        request.setContent(new byte[StaffMultipart.BODY_LIMIT + 1]);
-        var tooLarge = new org.springframework.mock.web.MockHttpServletResponse();
-        chain.doFilter(request, tooLarge, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
+        var tooLarge = performUpload(path, cookie, csrf, new byte[StaffMultipart.BODY_LIMIT + 1], false);
         assertThat(tooLarge.getStatus()).isEqualTo(413);
         assertThat(tooLarge.getContentAsString()).contains("FILE_TOO_LARGE");
     }
@@ -112,30 +137,36 @@ class DiningMenuHttpTests extends StaffManagementTestSupport {
                 """, UUID.class);
     }
 
-    private org.springframework.mock.web.MockHttpServletResponse upload(String path, String cookie, String csrf) throws Exception {
+    private MockHttpServletResponse upload(String path, String cookie, String csrf) throws Exception {
         return upload(path, cookie, csrf, false);
     }
 
-    private org.springframework.mock.web.MockHttpServletResponse upload(String path, String cookie, String csrf, boolean forbidBody) throws Exception {
-        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/staff" + path) {
-            @Override
-            public jakarta.servlet.ServletInputStream getInputStream() {
-                if (forbidBody) {
-                    throw new AssertionError("Read a denied upload body");
+    private MockHttpServletResponse upload(String path, String cookie, String csrf, boolean forbidBody) throws Exception {
+        return performUpload(path, cookie, csrf, multipart(new byte[] {1, 2, 3}), forbidBody);
+    }
+
+    private MockHttpServletResponse performUpload(String path, String cookie, String csrf, byte[] body, boolean forbidBody)
+            throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(chain).build();
+        return mvc.perform(servletContext -> {
+            var request = new MockHttpServletRequest(servletContext, "POST", "/api/v1/staff" + path) {
+                @Override
+                public jakarta.servlet.ServletInputStream getInputStream() {
+                    if (forbidBody) {
+                        throw new AssertionError("Read a denied upload body");
+                    }
+                    return super.getInputStream();
                 }
-                return super.getInputStream();
+            };
+            request.setSecure(true);
+            request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+            if (csrf != null) {
+                request.addHeader("X-CSRF-TOKEN", csrf);
             }
-        };
-        request.setSecure(true);
-        request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
-        if (csrf != null) {
-            request.addHeader("X-CSRF-TOKEN", csrf);
-        }
-        request.setContentType("multipart/form-data; boundary=menu-boundary");
-        request.setContent(multipart(new byte[] {1, 2, 3}));
-        var response = new org.springframework.mock.web.MockHttpServletResponse();
-        chain.doFilter(request, response, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
-        return response;
+            request.setContentType("multipart/form-data; boundary=menu-boundary");
+            request.setContent(body);
+            return request;
+        }).andReturn().getResponse();
     }
 
     private byte[] multipart(byte[] file) {

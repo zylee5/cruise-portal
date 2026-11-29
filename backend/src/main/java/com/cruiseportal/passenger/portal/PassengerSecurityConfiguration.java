@@ -1,12 +1,11 @@
 package com.cruiseportal.passenger.portal;
 
 import com.cruiseportal.LoginCapacity;
-import com.cruiseportal.passenger.api.PassengerRouteHandler;
+import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.passenger.login.PassengerLogin;
 import com.cruiseportal.passenger.profile.PassengerAccessService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -27,8 +26,8 @@ class PassengerSecurityConfiguration {
     @Order(1)
     SecurityFilterChain passengerChain(HttpSecurity http, PassengerLogin login, PassengerAccessService access,
             PassengerSessions sessions, ObjectMapper mapper, PlatformTransactionManager manager,
-            List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) throws Exception {
-        var api = new PassengerApi(login, access, sessions, mapper, manager, handlers, loginSlots);
+            LoginCapacity loginSlots, PortalOpenApi openApi) throws Exception {
+        var api = new PassengerApi(login, access, sessions, mapper, manager, loginSlots, openApi);
         var headersOnly = new CsrfTokenRequestAttributeHandler() {
             @Override
             public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {

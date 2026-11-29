@@ -1,9 +1,10 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 import java.io.DataOutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+
 class ClamdMenuScanner implements MenuScanner {
     private final String host;
     private final int port;

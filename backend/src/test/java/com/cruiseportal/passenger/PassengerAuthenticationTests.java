@@ -332,8 +332,8 @@ class PassengerAuthenticationTests {
         assertThat(login.path("requestBody").path("content").path("application/json").path("schema").path("required"))
                 .extracting(JsonNode::asString).containsExactly("bookingReference", "pin");
         assertThat(paths.path(PREFIX + "/auth/logout").path("post").path("responses").has("204")).isTrue();
-        assertThat(paths.path(PREFIX + "/me/voyage").path("get").path("responses").path("200").path("content")
-                .path("application/json").path("schema").path("properties").propertyNames())
+        assertThat(resolveSchema(description, paths.path(PREFIX + "/me/voyage").path("get").path("responses").path("200").path("content")
+                .path("application/json").path("schema")).path("properties").propertyNames())
                 .containsExactlyInAnyOrder("givenName", "surname", "bookingReference", "shipName", "voyageName",
                         "startDate", "endDate", "shipTimezone", "cabinLabel");
         assertThat(description.path("components").path("securitySchemes").path("passengerSession").path("name").asString())
@@ -342,75 +342,85 @@ class PassengerAuthenticationTests {
             var operation = paths.path(PREFIX + path).path("get");
             assertThat(operation.path("security").get(0).has("passengerSession")).isTrue();
             assertThat(operation.has("parameters")).isFalse();
-            var schema = operation.path("responses").path("200").path("content").path("application/json").path("schema");
-            assertThat(schema.path("properties").path("items").path("items").path("properties").path("attendees")
-                    .path("items").path("required")).extracting(JsonNode::asString)
+            var schema = resolveSchema(description, operation.path("responses").path("200").path("content").path("application/json").path("schema"));
+            var itemSchema = resolveSchema(description, schema.path("properties").path("items").path("items"));
+            var attendeeSchema = resolveSchema(description, itemSchema.path("properties").path("attendees").path("items"));
+            assertThat(attendeeSchema.path("required")).extracting(JsonNode::asString)
                     .containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "status", "releasedAt");
             if (path.equals("/me/itinerary")) {
                 assertThat(schema.path("required")).extracting(JsonNode::asString).containsExactlyInAnyOrder("today", "viewer", "items");
-                assertThat(schema.path("properties").path("viewer").path("required"))
+                assertThat(resolveSchema(description, schema.path("properties").path("viewer")).path("required"))
                         .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "adult");
             }
         }
         var dining = paths.path(PREFIX + "/dining/sessions").path("get");
         assertThat(dining.path("security").get(0).has("passengerSession")).isTrue();
-        var window = dining.path("responses").path("200").path("content").path("application/json").path("schema");
+        var window = resolveSchema(description, dining.path("responses").path("200").path("content").path("application/json").path("schema"));
         assertThat(window.path("required")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("timezone", "today", "dates", "items", "viewer");
         var reserve = paths.path(PREFIX + "/dining/reservations").path("post");
         assertThat(reserve.path("parameters").get(0).path("name").asString()).isEqualTo("X-CSRF-TOKEN");
         assertThat(reserve.path("security").get(0).has("passengerSession")).isTrue();
-        var attendees = reserve.path("requestBody").path("content").path("application/json").path("schema")
+        var attendees = resolveSchema(description, reserve.path("requestBody").path("content").path("application/json").path("schema"))
                 .path("properties").path("attendeeIds");
         assertThat(attendees.path("minItems").asInt()).isEqualTo(1);
         assertThat(attendees.path("maxItems").asInt()).isEqualTo(20);
         assertThat(attendees.path("uniqueItems").asBoolean()).isTrue();
         var group = paths.path(PREFIX + "/dining/group").path("get");
         assertThat(group.path("security").get(0).has("passengerSession")).isTrue();
-        assertThat(group.path("responses").path("200").path("content").path("application/json").path("schema")
-                .path("properties").path("items").path("items").path("required")).extracting(JsonNode::asString)
+        var groupSchema = resolveSchema(description, group.path("responses").path("200").path("content").path("application/json").path("schema"));
+        assertThat(resolveSchema(description, groupSchema.path("properties").path("items").path("items")).path("required")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "onboard", "viewer");
-        var result = reserve.path("responses").path("201").path("content").path("application/json").path("schema");
+        var result = resolveSchema(description, reserve.path("responses").path("201").path("content").path("application/json").path("schema"));
         assertThat(result.path("required")).extracting(JsonNode::asString).containsExactlyInAnyOrder("id", "status", "revision",
                 "session", "createdBy", "manager", "attendees", "viewer", "addUntilLocal", "changeUntilLocal");
         assertThat(paths.path(PREFIX + "/dining/reservations/{reservationId}").path("get").path("parameters")
                 .get(0).path("name").asString()).isEqualTo("reservationId");
-        assertThat(window.path("properties").path("items").path("items").path("properties").path("availability").path("enum"))
+        var sessionItemSchema = resolveSchema(description, window.path("properties").path("items").path("items"));
+        assertThat(sessionItemSchema.path("properties").path("availability").path("enum"))
                 .extracting(JsonNode::asString).containsExactly("WALK_IN_ONLY", "NOT_YET_OPEN", "CLOSED", "FULL", "OPEN");
         var transfer = paths.path(PREFIX + "/dining/reservations/{reservationId}/transfer").path("post");
         assertThat(transfer.path("security").get(0).has("passengerSession")).isTrue();
         assertThat(transfer.path("parameters")).extracting(parameter -> parameter.path("name").asString())
                 .containsExactly("X-CSRF-TOKEN", "reservationId");
-        assertThat(transfer.path("requestBody").path("content").path("application/json").path("schema").path("required"))
+        assertThat(resolveSchema(description, transfer.path("requestBody").path("content").path("application/json").path("schema")).path("required"))
                 .extracting(JsonNode::asString).containsExactlyInAnyOrder("mutationId", "expectedRevision", "newManagerId");
         assertThat(transfer.path("responses").has("200")).isTrue();
-        assertThat(transfer.path("responses").path("409").path("content").path("application/json")
-                .path("schema").path("properties").has("reservation")).isTrue();
-        assertThat(result.path("properties").path("attendees").path("items").path("required"))
+        assertThat(resolveSchema(description, transfer.path("responses").path("409").path("content").path("application/json")
+                .path("schema")).path("properties").has("reservation")).isTrue();
+        assertThat(resolveSchema(description, result.path("properties").path("attendees").path("items")).path("required"))
                 .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage", "status", "releasedAt");
-        assertThat(result.path("properties").path("leavePreview").path("required")).extracting(JsonNode::asString)
+        assertThat(resolveSchema(description, result.path("properties").path("leavePreview")).path("required")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("successor", "cancels", "losing");
         for (String suffix : List.of("/attendees", "/attendees/{passengerId}/remove", "/cancel")) {
             var operation = paths.path(PREFIX + "/dining/reservations/{reservationId}" + suffix).path("post");
             assertThat(operation.path("security").get(0).has("passengerSession")).isTrue();
             assertThat(operation.path("parameters")).extracting(p -> p.path("name").asString())
                     .contains("X-CSRF-TOKEN", "reservationId");
-            var schema = operation.path("requestBody").path("content").path("application/json").path("schema");
+            var schema = resolveSchema(description, operation.path("requestBody").path("content").path("application/json").path("schema"));
             assertThat(schema.path("required")).extracting(JsonNode::asString).contains("mutationId", "expectedRevision");
             if (suffix.equals("/attendees")) {
                 assertThat(schema.path("properties").path("attendeeIds").path("maxItems").asInt()).isEqualTo(20);
             } else if (suffix.contains("{passengerId}")) {
                 assertThat(operation.path("parameters")).extracting(p -> p.path("name").asString()).contains("passengerId");
             }
-            assertThat(operation.path("responses").path("200").path("content").path("application/json").path("schema")
+            assertThat(resolveSchema(description, operation.path("responses").path("200").path("content").path("application/json").path("schema"))
                     .path("required")).extracting(JsonNode::asString).containsExactly("reservation");
-            assertThat(operation.path("responses").path("409").path("content").path("application/json").path("schema")
+            assertThat(resolveSchema(description, operation.path("responses").path("409").path("content").path("application/json").path("schema"))
                     .path("properties").has("reservation")).isTrue();
         }
         var insecure = new MockHttpServletRequest("GET", PREFIX + "/openapi");
         var refused = new MockHttpServletResponse();
         security.doFilter(insecure, refused, (req, res) -> { throw new AssertionError("Escaped the security chain"); });
         assertThat(refused.getStatus()).isEqualTo(403);
+    }
+
+    private static JsonNode resolveSchema(JsonNode root, JsonNode node) {
+        String ref = node.path("$ref").asString("");
+        if (ref.startsWith("#/components/schemas/")) {
+            return root.path("components").path("schemas").path(ref.substring("#/components/schemas/".length()));
+        }
+        return node;
     }
 
     @Test

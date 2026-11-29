@@ -2,11 +2,11 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.cruiseportal.SessionActivity;
 import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
 import com.cruiseportal.staffaccess.account.StaffIdentityProtection.ProtectedIdentity;
 import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
 import com.cruiseportal.staffaccess.login.StaffLogin;
-import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
 import com.cruiseportal.staffaccess.portal.StaffResult;
 import com.cruiseportal.staffaccess.portal.StaffSessions;
 import java.time.Instant;
@@ -32,6 +32,8 @@ class StaffAuthenticationTests {
     @Autowired private com.cruiseportal.LoginCapacity loginSlots;
     @Autowired private StaffIdentityProtection protection;
     @Autowired private org.springframework.transaction.PlatformTransactionManager manager;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    private org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings;
     private static final String PASSWORD = "Disposable-Mixed-Case-Only";
     private String account(boolean permission) {
         return new org.springframework.transaction.support.TransactionTemplate(manager).execute(status -> {
@@ -423,15 +425,24 @@ class StaffAuthenticationTests {
                 "GET /dining/sessions/{sessionId}/entry", "POST /dining/sessions/{sessionId}/entry/scan",
                 "POST /dining/sessions/{sessionId}/entry/admit", "POST /dining/sessions/{sessionId}/entry/release");
         var inactive = Set.of("GET /auth/csrf", "GET /auth/session", "POST /auth/logout", "GET /openapi");
-        for (var route : StaffApiRoutes.ROUTES) {
-            String name = route.method() + " " + route.path();
-            assertThat(switch (route.activity()) {
-                case STARTS -> name.equals("POST /auth/login");
-                case RENEWS -> renews.contains(name);
-                case NONE -> inactive.contains(name);
-            }).as(name).isTrue();
-        }
-        assertThat(StaffApiRoutes.ROUTES).hasSize(1 + renews.size() + inactive.size());
+        var mvcRoutes = new java.util.LinkedHashSet<String>();
+        mappings.getHandlerMethods().forEach((info, method) -> {
+            for (String pattern : info.getPatternValues()) {
+                if (!pattern.startsWith("/api/v1/staff/")) {
+                    continue;
+                }
+                var activity = method.getMethodAnnotation(SessionActivity.class);
+                assertThat(activity).as(pattern).isNotNull();
+                assertThat(activity.value()).as(pattern).isEqualTo(SessionActivity.Kind.RENEWS);
+                String rel = pattern.substring("/api/v1/staff".length());
+                for (var httpMethod : info.getMethodsCondition().getMethods()) {
+                    mvcRoutes.add(httpMethod.name() + " " + rel);
+                }
+            }
+        });
+        assertThat(mvcRoutes).isEqualTo(renews);
+        assertThat(inactive).doesNotContainAnyElementsOf(mvcRoutes);
+        assertThat(1 + mvcRoutes.size() + inactive.size()).isEqualTo(59);
     }
 
     @Test

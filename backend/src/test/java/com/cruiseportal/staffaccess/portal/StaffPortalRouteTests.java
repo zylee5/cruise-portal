@@ -2,9 +2,13 @@ package com.cruiseportal.staffaccess.portal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.SessionActivity;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -13,7 +17,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 class StaffPortalRouteTests {
@@ -26,16 +32,28 @@ class StaffPortalRouteTests {
     @Autowired
     private StaffSessions sessions;
 
+    @Autowired
+    private PortalOpenApi openApi;
+
+    @Autowired
+    private ObjectMapper mapper;
+
     @Test
     void defaultStaffLockWaitTimeoutIsBounded() {
         assertThat(sessions.lockWaitTimeoutMs()).isEqualTo(5000L);
     }
 
     @Test
-    void staffLegacyAndMvcRoutesAreDisjointCompleteAndDeclareActivity() {
-        Set<String> legacy = StaffApiRoutes.legacyRoutes().stream()
-                .map(route -> route.method() + " " + PREFIX + route.path())
+    void staffPortalAuthAndMvcRoutesAreDisjointCompleteAndCoveredByOpenApi() throws Exception {
+        Set<String> adapterAuth = Arrays.stream(StaffApiFilter.AuthRoute.values())
+                .map(route -> route.method + " " + PREFIX + route.path)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+        assertThat(adapterAuth).containsExactlyInAnyOrder(
+                "GET /api/v1/staff/auth/csrf",
+                "POST /api/v1/staff/auth/login",
+                "GET /api/v1/staff/auth/session",
+                "POST /api/v1/staff/auth/logout",
+                "GET /api/v1/staff/openapi");
 
         Map<String, SessionActivity.Kind> mvc = new LinkedHashMap<>();
         mappings.getHandlerMethods().forEach((info, method) -> {
@@ -59,7 +77,7 @@ class StaffPortalRouteTests {
         });
 
         Map<String, SessionActivity.Kind> expectedMvc = new LinkedHashMap<>();
-        for (String route : java.util.List.of(
+        for (String route : List.of(
                 "POST /api/v1/staff/auth/password",
                 "GET /api/v1/staff/accounts",
                 "POST /api/v1/staff/accounts",
@@ -88,6 +106,26 @@ class StaffPortalRouteTests {
                 "PUT /api/v1/staff/dining/sessions/{sessionId}",
                 "GET /api/v1/staff/dining/sessions/{sessionId}/reservations",
                 "POST /api/v1/staff/dining/sessions/{sessionId}/delete",
+                "GET /api/v1/staff/dining/restaurants/{restaurantId}/menus",
+                "POST /api/v1/staff/dining/restaurants/{restaurantId}/menus",
+                "GET /api/v1/staff/dining/menus/{menuId}",
+                "PUT /api/v1/staff/dining/menus/{menuId}",
+                "POST /api/v1/staff/dining/menus/{menuId}/delete",
+                "POST /api/v1/staff/dining/menus/{menuId}/file",
+                "POST /api/v1/staff/dining/restaurants/{restaurantId}/menu-files",
+                "GET /api/v1/staff/dining/menu-files/{fileId}",
+                "GET /api/v1/staff/dining/menu-files/{fileId}/status",
+                "POST /api/v1/staff/dining/menu-files/{fileId}/cancel",
+                "POST /api/v1/staff/dining/menu-files/{fileId}/dismiss",
+                "GET /api/v1/staff/dining/restaurants/{restaurantId}/permanent-menu",
+                "PUT /api/v1/staff/dining/restaurants/{restaurantId}/permanent-menu",
+                "GET /api/v1/staff/dining/restaurants/{restaurantId}/menu-plan",
+                "PUT /api/v1/staff/dining/restaurants/{restaurantId}/menu-plan/cells",
+                "POST /api/v1/staff/dining/restaurants/{restaurantId}/menu-plan/cells/remove",
+                "POST /api/v1/staff/dining/restaurants/{restaurantId}/menu-plan/rotation-preview",
+                "POST /api/v1/staff/dining/restaurants/{restaurantId}/menu-plan/rotation",
+                "GET /api/v1/staff/dining/sessions/{sessionId}/menu",
+                "PUT /api/v1/staff/dining/sessions/{sessionId}/menu",
                 "GET /api/v1/staff/dining/sessions/{sessionId}/entry",
                 "POST /api/v1/staff/dining/sessions/{sessionId}/entry/scan",
                 "POST /api/v1/staff/dining/sessions/{sessionId}/entry/admit",
@@ -97,13 +135,16 @@ class StaffPortalRouteTests {
             expectedMvc.put(route, SessionActivity.Kind.RENEWS);
         }
         assertThat(mvc).containsExactlyInAnyOrderEntriesOf(expectedMvc);
-        assertThat(legacy).doesNotContainAnyElementsOf(mvc.keySet());
+        assertThat(adapterAuth).doesNotContainAnyElementsOf(mvc.keySet());
 
-        Set<String> union = new LinkedHashSet<>(legacy);
-        union.addAll(mvc.keySet());
-        Set<String> catalog = StaffApiRoutes.ROUTES.stream()
-                .map(route -> route.method() + " " + PREFIX + route.path())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        assertThat(union).isEqualTo(catalog);
+        // ARC-16: generated OpenAPI covers every route except /openapi itself.
+        var spec = mapper.readTree(openApi.staff(new MockHttpServletRequest("GET", PREFIX + "/openapi")));
+        Set<String> documented = new LinkedHashSet<>();
+        spec.path("paths").properties().forEach(pathEntry -> pathEntry.getValue().properties().forEach(opEntry -> {
+            documented.add(opEntry.getKey().toUpperCase(Locale.ROOT) + " " + pathEntry.getKey());
+        }));
+        Set<String> expectedDocumented = new LinkedHashSet<>(mvc.keySet());
+        adapterAuth.stream().filter(route -> !route.endsWith("/openapi")).forEach(expectedDocumented::add);
+        assertThat(documented).isEqualTo(expectedDocumented);
     }
 }
