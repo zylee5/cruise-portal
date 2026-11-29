@@ -1,4 +1,4 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.portal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,6 +21,14 @@ class StaffPortalRouteTests {
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mappings;
+
+    @Autowired
+    private StaffSessions sessions;
+
+    @Test
+    void defaultStaffLockWaitTimeoutIsBounded() {
+        assertThat(sessions.lockWaitTimeoutMs()).isEqualTo(5000L);
+    }
 
     @Test
     void staffLegacyAndMvcRoutesAreDisjointCompleteAndDeclareActivity() {

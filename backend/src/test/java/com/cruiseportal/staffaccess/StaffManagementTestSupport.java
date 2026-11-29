@@ -2,6 +2,8 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import com.cruiseportal.staffaccess.api.StaffActor;
+import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
+import com.cruiseportal.staffaccess.portal.StaffSessions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +24,8 @@ abstract class StaffManagementTestSupport {
     static final String NEW_PASSWORD = "Fictional replacement passphrase 83";
     @Autowired JdbcTemplate jdbc;
     @Autowired StaffAccountManagement accounts;
-    @Autowired StaffAccessService access;
+    @Autowired StaffAuthorization access;
+    @Autowired StaffSessions sessions;
     @Autowired StaffIdentityProtection protection;
     @Autowired Argon2PasswordEncoder encoder;
     @Autowired ObjectMapper mapper;

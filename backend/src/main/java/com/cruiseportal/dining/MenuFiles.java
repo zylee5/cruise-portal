@@ -80,6 +80,35 @@ public class MenuFiles {
     }
 
     /**
+     * Stages upload bytes in private object storage outside the shared staff advisory lock and request transaction
+     * (F-06 §4, D-01-D-02). Returns null when pre-storage validation fails so the locked transaction returns the
+     * standard error without writing an unused object.
+     */
+    String stageUpload(Map<String, String> input) {
+        if (!input.containsKey("_file")) {
+            return null;
+        }
+        try {
+            var body = mapper.readTree(input.getOrDefault("_body", "{}"));
+            String mutation = body.path("mutationId").isString() ? body.get("mutationId").asString() : null;
+            if (mutation == null || !UUID.fromString(mutation).toString().equalsIgnoreCase(mutation)) {
+                return null;
+            }
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+        byte[] content = Base64.getDecoder().decode(input.get("_file"));
+        if (content.length > MenuFileChecks.LIMIT) {
+            return null;
+        }
+        UUID key = UUID.randomUUID();
+        // Record the key before the external write. A failed or rejected request leaves a cleanup candidate.
+        separate.executeWithoutResult(status -> jdbc.update("INSERT INTO dining_menu_file_deletion(object_key) VALUES (?)", key));
+        storage.put(key.toString(), content);
+        return key.toString();
+    }
+
+    /**
      * Uploads a file and starts its checks. With a menu, the file is a replacement. Without a menu, the file is for a new file menu:
      * the check starts when staff choose the file, and the file gets its menu when staff save the menu.
      */
@@ -96,10 +125,15 @@ public class MenuFiles {
             throw new DiningProblem(413, "FILE_TOO_LARGE", "Use a file of 5 MB or less.");
         }
         UUID id = jdbc.queryForObject("SELECT uuidv7()", UUID.class);
-        UUID key = UUID.randomUUID();
-        // Record the key before the external write. A rolled-back request leaves a cleanup candidate.
-        separate.executeWithoutResult(status -> jdbc.update("INSERT INTO dining_menu_file_deletion(object_key) VALUES (?)", key));
-        storage.put(key.toString(), content);
+        UUID key;
+        if (input.containsKey("_stagedKey")) {
+            key = UUID.fromString(input.get("_stagedKey"));
+        } else {
+            key = UUID.randomUUID();
+            // Record the key before the external write. A rolled-back request leaves a cleanup candidate.
+            separate.executeWithoutResult(status -> jdbc.update("INSERT INTO dining_menu_file_deletion(object_key) VALUES (?)", key));
+            storage.put(key.toString(), content);
+        }
         jdbc.update("""
                 INSERT INTO dining_menu_file(id,restaurant_id,menu_id,object_key,status,original_name,size_bytes,sha256,actor,actor_staff_id)
                 VALUES (?,?,?,?,'CHECKING',?,?,sha256(?),?,?)
@@ -197,7 +231,7 @@ public class MenuFiles {
         }
     }
 
-    public StaffRouteHandler.FileBody download(UUID id) {
+    StaffRouteHandler.DeferredFileBody prepareDownload(UUID id) {
         var row = row(id);
         if (!row.get("status").equals("PASSED") || row.get("object_deleted_at") != null) {
             throw new DiningProblem(404, "FILE_NOT_FOUND", "The file is not available.");
@@ -214,7 +248,13 @@ public class MenuFiles {
         var headers = Map.of("Content-Type", type.equals("PDF") ? "application/pdf" : "image/" + (type.equals("PNG") ? "png" : "jpeg"),
                 "Content-Disposition", "inline; filename=\"" + slug + "." + ext + "\"", "X-Content-Type-Options", "nosniff",
                 "Content-Security-Policy", "sandbox; default-src 'none'", "Cache-Control", "private, no-store");
-        return new StaffRouteHandler.FileBody(storage.get(row.get("object_key").toString()), headers);
+        String objectKey = row.get("object_key").toString();
+        return new StaffRouteHandler.DeferredFileBody(() -> storage.get(objectKey), headers);
+    }
+
+    public StaffRouteHandler.FileBody download(UUID id) {
+        var prepared = prepareDownload(id);
+        return new StaffRouteHandler.FileBody(prepared.fetch().get(), prepared.headers());
     }
 
     static String originalName(String name) {

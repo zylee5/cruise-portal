@@ -91,6 +91,10 @@ public class DiningMenus {
         return restaurant;
     }
 
+    String stageUpload(Map<String, String> input) {
+        return files.stageUpload(input);
+    }
+
     private Object read(String[] parts, UUID id, UUID restaurant, Map<String, String> input) {
         if (parts[2].equals("menus")) {
             var row = menu(id, true);
@@ -101,7 +105,7 @@ public class DiningMenus {
         }
         if (parts[2].equals("menu-files")) {
             // GET /menu-files/{fileId}/status reads the check result. GET /menu-files/{fileId} opens the file.
-            return parts.length > 4 ? files.summary(id) : files.download(id);
+            return parts.length > 4 ? files.summary(id) : files.prepareDownload(id);
         }
         if (parts[2].equals("sessions")) {
             return sessionView(session(id));
