@@ -10,6 +10,7 @@ import com.cruiseportal.dining.restaurant.RestaurantService.VisibleRestaurant;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/dining/restaurants")
+@RequestMapping(value = "/api/v1/staff/dining/restaurants", produces = MediaType.APPLICATION_JSON_VALUE)
 class RestaurantController {
     record CreateRestaurantRequest(
             @JsonDeserialize(using = DiningJson.StrictUuid.class) UUID mutationId,

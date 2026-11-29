@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/accounts")
+@RequestMapping(value = "/api/v1/staff/accounts", produces = MediaType.APPLICATION_JSON_VALUE)
 class StaffAccountController {
     private static final Pattern STAFF_ID = Pattern.compile("^STAFF-[0-9]{6,19}$");
 

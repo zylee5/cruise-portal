@@ -5,12 +5,13 @@ import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.dining.session.DiningSession;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/passenger/dining")
+@RequestMapping(value = "/api/v1/passenger/dining", produces = MediaType.APPLICATION_JSON_VALUE)
 class PassengerDiningController {
     record Mine(UUID reservationId, boolean manager, boolean attending, List<String> attendeeNames, String managerGivenName) {}
     record OwnConflict(String reason, String restaurantName, String mealPeriod, String localStart, String sessionDate) {}

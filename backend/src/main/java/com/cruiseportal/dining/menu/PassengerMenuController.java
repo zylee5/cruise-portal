@@ -4,6 +4,7 @@ import com.cruiseportal.SessionActivity;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/passenger/dining")
+@RequestMapping(value = "/api/v1/passenger/dining", produces = MediaType.APPLICATION_JSON_VALUE)
 class PassengerMenuController {
     record Session(UUID id, String sessionDate, String mealPeriod, String localStart, String localEnd, String restaurantName) {}
     record Dish(String name, String description) {}
@@ -33,7 +34,8 @@ class PassengerMenuController {
         return new MenuSessionResponse(session(result.session()), menu(result.menu()));
     }
 
-    @GetMapping("/menu-files/{fileId}")
+    @GetMapping(value = "/menu-files/{fileId}", produces = {
+            MediaType.APPLICATION_PDF_VALUE, MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_JPEG_VALUE})
     @SessionActivity(SessionActivity.Kind.RENEWS)
     ResponseEntity<byte[]> menuFile(@PathVariable UUID fileId) {
         var file = queries.menuFile(fileId);

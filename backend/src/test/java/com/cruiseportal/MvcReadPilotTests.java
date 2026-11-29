@@ -3,6 +3,7 @@ package com.cruiseportal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
 import java.net.URI;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -36,6 +38,7 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.TransactionSystemException;
@@ -69,6 +72,9 @@ class MvcReadPilotTests {
 
     @MockitoSpyBean
     private PlatformTransactionManager transactionManager;
+
+    @MockitoSpyBean
+    private ReservationQueryService reservationQueries;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private boolean createdShip;
@@ -386,6 +392,118 @@ class MvcReadPilotTests {
         assertThat(send("GET", "/outside-both-portals", null, null, null, true).statusCode()).isEqualTo(403);
     }
 
+    @Test
+    void acceptHeaderContentTypeAndUnexpectedArgumentFailures(CapturedOutput output) throws Exception {
+        String passengerCookie = loginPassenger(bookingReference, PASSENGER_PIN);
+        String passengerCookieHeader = "PASSENGER_SESSION=" + passengerCookie;
+        String passengerCsrf = passengerCsrf(passengerCookie);
+        String staffCookie = loginStaff(authorizedStaffId);
+        String staffPath = "/api/v1/staff/dining/sessions/" + sessionId + "/reservations";
+
+        // ARC-12.1: a non-JSON Accept header gives 406 with the JSON error body, no renewal and no failure log.
+        long passengerOlder = databaseTime() - 60_000;
+        setPassengerLastAction(passengerCookie, passengerOlder);
+        for (String accept : List.of("text/html", "application/xml", "application/pdf")) {
+            var refused = sendWith("GET", "/api/v1/passenger/me/itinerary", passengerCookieHeader, null,
+                    Map.of("Accept", accept), null, null);
+            assertError(refused, 406, "NOT_ACCEPTABLE");
+            assertThat(refused.headers().firstValue("content-type").orElse("")).contains("application/json");
+            assertThat(mapper.readTree(refused.body()).path("message").asString())
+                    .isEqualTo("This resource is available as JSON only.");
+            assertNoFailureLog(output, refused);
+        }
+        assertThat(passengerLastAction(passengerCookie)).isEqualTo(passengerOlder);
+        for (String accept : List.of("application/json", "*/*", "text/html, application/json;q=0.5")) {
+            assertThat(sendWith("GET", "/api/v1/passenger/me/itinerary", passengerCookieHeader, null,
+                    Map.of("Accept", accept), null, null).statusCode()).as("Accept %s", accept).isEqualTo(200);
+        }
+        var staffRefused = sendWith("GET", staffPath, "STAFF_SESSION=" + staffCookie, null,
+                Map.of("Accept", "text/html"), null, null);
+        assertError(staffRefused, 406, "NOT_ACCEPTABLE");
+        assertNoFailureLog(output, staffRefused);
+
+        // The route check runs before the handler: an invalid write body gives 406, not 400, and writes nothing.
+        int reservationsBefore = jdbc.queryForObject("SELECT count(*) FROM dining_reservation", Integer.class);
+        var refusedWrite = sendWith("POST", "/api/v1/passenger/dining/reservations", passengerCookieHeader,
+                passengerCsrf, Map.of("Accept", "text/html"), "application/json", "{}");
+        assertError(refusedWrite, 406, "NOT_ACCEPTABLE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation", Integer.class))
+                .isEqualTo(reservationsBefore);
+
+        // The menu file route sends file types. Its JSON error body still reaches a client that asks for a file.
+        String filePath = "/api/v1/passenger/dining/menu-files/" + UUID.randomUUID();
+        assertError(sendWith("GET", filePath, passengerCookieHeader, null, Map.of("Accept", "text/html"), null, null),
+                406, "NOT_ACCEPTABLE");
+        var missingFile = sendWith("GET", filePath, passengerCookieHeader, null,
+                Map.of("Accept", "application/pdf"), null, null);
+        assertThat(missingFile.statusCode()).as("Body: %s", missingFile.body()).isEqualTo(404);
+        assertThat(missingFile.headers().firstValue("content-type").orElse("")).contains("application/json");
+        assertNoFailureLog(output, missingFile);
+
+        // A malformed Content-Type header is client input: 400 INVALID_REQUEST without a failure log.
+        var malformed = sendWith("POST", "/api/v1/passenger/dining/reservations", passengerCookieHeader,
+                passengerCsrf, Map.of(), "not-a-media-type", "{}");
+        assertError(malformed, 400, "INVALID_REQUEST");
+        assertNoFailureLog(output, malformed);
+
+        // Bean Validation keeps the passenger field error: 400, "Enter a valid value." and the first invalid field
+        // in declaration order. The rejected write still restarts the inactivity timer.
+        String reservationPath = "/api/v1/passenger/dining/reservations";
+        String changePath = reservationPath + "/" + UUID.randomUUID();
+        var fieldCases = List.of(
+                List.of(reservationPath, "{}", "mutationId"),
+                List.of(reservationPath, "{\"mutationId\":\"" + UUID.randomUUID() + "\"}", "sessionId"),
+                List.of(reservationPath, "{\"mutationId\":\"" + UUID.randomUUID() + "\",\"sessionId\":\""
+                        + UUID.randomUUID() + "\"}", "attendeeIds"),
+                List.of(changePath + "/transfer", "{\"mutationId\":\"" + UUID.randomUUID()
+                        + "\",\"expectedRevision\":-1}", "expectedRevision"),
+                List.of(changePath + "/transfer", "{\"mutationId\":\"" + UUID.randomUUID()
+                        + "\",\"expectedRevision\":0}", "newManagerId"),
+                List.of(changePath + "/attendees", "{\"expectedRevision\":0}", "mutationId"),
+                List.of(changePath + "/attendees/" + UUID.randomUUID() + "/remove", "{\"mutationId\":\""
+                        + UUID.randomUUID() + "\"}", "expectedRevision"),
+                List.of(changePath + "/cancel", "{\"mutationId\":\"" + UUID.randomUUID()
+                        + "\",\"expectedRevision\":null}", "expectedRevision"));
+        for (var fieldCase : fieldCases) {
+            long fieldOlder = databaseTime() - 60_000;
+            setPassengerLastAction(passengerCookie, fieldOlder);
+            var invalid = sendWith("POST", fieldCase.get(0), passengerCookieHeader, passengerCsrf, Map.of(),
+                    "application/json", fieldCase.get(1));
+            assertError(invalid, 400, "INVALID_REQUEST");
+            JsonNode invalidBody = mapper.readTree(invalid.body());
+            assertThat(invalidBody.path("message").asString()).isEqualTo("Enter a valid value.");
+            assertThat(invalidBody.path("fields").toString()).as("Body %s", fieldCase.get(1))
+                    .isEqualTo("[\"" + fieldCase.get(2) + "\"]");
+            assertThat(passengerLastAction(passengerCookie)).isGreaterThan(fieldOlder);
+            assertNoFailureLog(output, invalid);
+        }
+
+        // An IllegalArgumentException that reaches the controller is a defect: 503 and one sanitized log line.
+        // Stub the spy behind the transactional proxy. The log names the defect as the root cause, not a rollback.
+        ReservationQueryService spy = AopTestUtils.getUltimateTargetObject(reservationQueries);
+        doThrow(new IllegalArgumentException("Simulated defect")).when(spy).sessionReservations(any());
+        try {
+            var defect = send("GET", staffPath, "STAFF_SESSION=" + staffCookie, null, null, true);
+            assertError(defect, 503, "SERVICE_UNAVAILABLE");
+            String requestId = defect.headers().firstValue("x-request-id").orElseThrow();
+            var lines = output.getAll().lines().filter(line -> line.contains("requestId=" + requestId)).toList();
+            assertThat(lines).hasSize(1);
+            assertThat(lines.getFirst()).contains("rootCause=java.lang.IllegalArgumentException")
+                    .doesNotContain("Simulated defect");
+        } finally {
+            reset(spy);
+        }
+        assertThat(send("GET", staffPath, "STAFF_SESSION=" + staffCookie, null, null, true).statusCode()).isEqualTo(200);
+        logoutStaff(staffCookie);
+        logoutPassenger(passengerCookie);
+    }
+
+    private static void assertNoFailureLog(CapturedOutput output, HttpResponse<String> response) {
+        String requestId = response.headers().firstValue("x-request-id").orElseThrow();
+        assertThat(output.getAll()).doesNotContain("requestId=" + requestId)
+                .doesNotContain("DefaultHandlerExceptionResolver");
+    }
+
     private void failNextCommit() {
         doAnswer(invocation -> {
             TransactionStatus status = invocation.getArgument(0);
@@ -470,6 +588,26 @@ class MvcReadPilotTests {
         String csrf = staffCsrf(cookie);
         var res = send("POST", "/api/v1/staff/auth/logout", "STAFF_SESSION=" + cookie, csrf, null, true);
         assertThat(res.statusCode()).isEqualTo(204);
+    }
+
+    private HttpResponse<String> sendWith(String method, String path, String cookie, String csrf,
+            Map<String, String> headers, String contentType, String body) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        builder.header("X-Forwarded-Proto", "https");
+        if (cookie != null) {
+            builder.header("Cookie", cookie);
+        }
+        if (csrf != null) {
+            builder.header("X-CSRF-TOKEN", csrf);
+        }
+        headers.forEach(builder::header);
+        if (body != null) {
+            builder.header("Content-Type", contentType);
+            builder.method(method, HttpRequest.BodyPublishers.ofString(body));
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> send(String method, String path, String cookie, String csrf, Object body, boolean https)

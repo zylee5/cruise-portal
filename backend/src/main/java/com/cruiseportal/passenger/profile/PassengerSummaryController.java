@@ -1,12 +1,13 @@
 package com.cruiseportal.passenger.profile;
 
 import com.cruiseportal.SessionActivity;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/passenger/me")
+@RequestMapping(value = "/api/v1/passenger/me", produces = MediaType.APPLICATION_JSON_VALUE)
 class PassengerSummaryController {
     record PassengerSummaryResponse(String givenName, String surname, String bookingReference, String shipName,
             String voyageName, String startDate, String endDate, String shipTimezone, String cabinLabel) {}

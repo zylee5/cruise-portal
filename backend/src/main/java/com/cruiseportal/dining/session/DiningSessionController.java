@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,7 +38,7 @@ import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/dining")
+@RequestMapping(value = "/api/v1/staff/dining", produces = MediaType.APPLICATION_JSON_VALUE)
 class DiningSessionController {
     record CreateDiningSessionRequest(
             @JsonDeserialize(using = DiningJson.StrictUuid.class) UUID mutationId,

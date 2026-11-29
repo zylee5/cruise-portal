@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,6 +24,7 @@ class StaffExceptionHandler {
                 ? ApiError.of(problem.code(), problem.getMessage(), requestId)
                 : ApiError.withDetails(problem.code(), problem.getMessage(), requestId,
                         Map.of("fields", List.of(problem.fieldName())));
-        return ResponseEntity.status(problem.status()).body(body);
+        // A preset JSON content type skips Accept negotiation for the error body (ARC-12.1).
+        return ResponseEntity.status(problem.status()).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

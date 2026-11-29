@@ -13,6 +13,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 @SpringBootTest
@@ -38,6 +39,12 @@ class PassengerPortalRouteTests {
                 }
                 var activity = method.getMethodAnnotation(SessionActivity.class);
                 assertThat(activity).as("Missing @SessionActivity on %s", method).isNotNull();
+                // ARC-12.1: each route declares its formats, so a non-JSON Accept header gives 406 before the handler runs.
+                var produces = info.getProducesCondition().getProducibleMediaTypes();
+                assertThat(produces).as("Missing produces on %s", method).isNotEmpty();
+                if (!pattern.endsWith("/menu-files/{fileId}")) {
+                    assertThat(produces).as("Non-JSON produces on %s", method).containsExactly(MediaType.APPLICATION_JSON);
+                }
                 for (var httpMethod : info.getMethodsCondition().getMethods()) {
                     assertThat(mvc.add(httpMethod.name() + " " + pattern))
                             .as("Duplicate MVC mapping %s %s", httpMethod, pattern)

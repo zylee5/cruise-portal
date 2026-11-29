@@ -6,6 +6,7 @@ import com.cruiseportal.staffaccess.StaffJson;
 import com.cruiseportal.staffaccess.portal.StaffSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/auth/password")
+@RequestMapping(value = "/api/v1/staff/auth/password", produces = MediaType.APPLICATION_JSON_VALUE)
 class PasswordController {
     record ChangePasswordRequest(
             @JsonDeserialize(using = StaffJson.StrictString.class) String temporaryPassword,

@@ -449,7 +449,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Order:** Deliver the combined tasks in the order below. One writer works at a time.
 - **Migration rules:** Move a class only in the task that extracts its capability. Until ARC-16 is complete, each route has exactly one dispatcher. An automated test fails when a route has two dispatchers or none.
 - **Decision gate for M4:** Developer decision, 28 November 2026. Start A-01 only after each combined task in this section is approved, or is closed with recorded evidence.
-- **Naming and data rules:** Each combined task from ARC-05 applies the TDD §2.2 naming and data decisions to the capabilities that it extracts or moves. Existing code follows these decisions only when a task extracts or moves its capability. The task report states the result for each decision, or the reason for each exception. This also applies when the developer rejects ARC-05. A validation error keeps the current response: `fields` names the first invalid field in a fixed field order. The ARC-15-ARC-16 report lists the data rules that the portal authentication routes and the two-phase upload do not follow.
+- **Naming and data rules:** Each combined task from ARC-05 applies the TDD §2.2 naming and data decisions to the capabilities that it extracts or moves. Existing code follows these decisions only when a task extracts or moves its capability. The task report states the result for each decision, or the reason for each exception. This also applies when the developer rejects ARC-05. A validation error keeps the current response: `fields` names the first invalid field in the declaration order of the request record (developer decision, 29 November 2026). The ARC-15-ARC-16 report lists the data rules that the portal authentication routes and the two-phase upload do not follow.
 - **Pilot rejection:** If the developer rejects ARC-05, close the Spring MVC part of ARC-06 to ARC-16 as "not adopted" with the reason. The later combined tasks then extract services and repositories behind the current handlers, with the same grouping.
 
 ### ARC-01-ARC-02 — Request-edge corrections
@@ -510,6 +510,24 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Result:** Restaurants, dining sessions, batch create, session reservations and dining entry run through Spring MVC controllers, services and repositories.
 - **Acceptance checks:** The ARC-05 checks apply to each route. Each batch item keeps its own savepoint, and batch results are unchanged for a fixture. Entry keeps the passenger lock before the session lock. Existing entry concurrency tests pass.
 - **References:** TDD 3.2, 4.1, 4.3; R-01; R-01.1; D-03-D-05.
+
+### ARC-12.1 — Spring MVC corrections
+
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-12.1.md).
+- **Scope:** Developer request, 29 November 2026, after the audit of ARC-05 to ARC-12. Do this task after ARC-13-ARC-14 and before ARC-15-ARC-16.
+- **Result:**
+  1. When a Spring MVC route cannot send a format that the `Accept` header permits, it returns `406 NOT_ACCEPTABLE` with the shared error body. The message is "This resource is available as JSON only." The route does not return `503` and it writes no failure log line.
+  2. Only the client-input exceptions that the handler names give `400 INVALID_REQUEST`. Another `IllegalArgumentException` gives `503 SERVICE_UNAVAILABLE` and one sanitized log line.
+  3. The upload recheck compares the CSRF token in constant time.
+  4. The passenger reservation request records use Bean Validation. Bean Validation runs before the controller method, so it applies only where validation comes before the service rules. The staff routes keep their manual checks in the services, because F-06 requires authorization before validation. Rules that Bean Validation cannot express, such as cross-field rules and state rules, stay as manual checks.
+- **Developer decisions, 29 November 2026:**
+  - A validation error names one field in `fields`: the first invalid field in the declaration order of the request record. A field of a nested record follows the position of its parent field.
+  - Bean Validation applies to the passenger reservation routes only. A staff route uses manual validation after authorization, as the TDD §2.2 exception permits. A passenger route has no denied audit event and checks the body before the service rules, so its responses do not change.
+  - A request that does not accept the response format gets `406`. This changes decision Q1 for this case only. The rule applies to the Spring MVC routes only. The portal authentication routes and `/openapi` stay in the portal adapters and always send JSON.
+  - `HEAD` and `OPTIONS` on Spring MVC routes return `200`. This difference stays until the Q1 review after ARC-16.
+  - The upload writes the staged object to object storage before the second check. D-01-D-02 records this order.
+- **Acceptance checks:** A request with `Accept: text/html` to each Spring MVC route family returns `406` with the shared error body. The request writes no failure log line and no stack trace. Requests with `Accept: application/json` or `*/*` are unchanged. The menu file download still sends its file types. An `IllegalArgumentException` from controller code gives `503` and one sanitized log line. A malformed `Content-Type` header gives `400 INVALID_REQUEST`. Existing tests that check `fields` pass with no change to their expected values. A request with two invalid fields gets the first field in declaration order. Both security scripts pass after the validation dependency is added.
+- **References:** TDD 2.2, 4.3; decision Q1; ARC-01; ARC-05; ARC-10; D-01-D-02; F-07.
 
 ### ARC-15-ARC-16 — Menus and legacy retirement
 

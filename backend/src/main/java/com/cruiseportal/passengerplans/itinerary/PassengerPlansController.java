@@ -4,12 +4,13 @@ import com.cruiseportal.SessionActivity;
 import com.cruiseportal.dining.api.DiningPlans;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/passenger/me")
+@RequestMapping(value = "/api/v1/passenger/me", produces = MediaType.APPLICATION_JSON_VALUE)
 class PassengerPlansController {
     record Viewer(UUID passengerId, boolean adult) {}
     record Person(UUID passengerId, String givenName, String surname, boolean minor) {}

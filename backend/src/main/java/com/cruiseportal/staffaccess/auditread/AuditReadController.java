@@ -8,13 +8,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/staff/audit/events")
+@RequestMapping(value = "/api/v1/staff/audit/events", produces = MediaType.APPLICATION_JSON_VALUE)
 class AuditReadController {
     record AuditEventItemResponse(UUID id, Instant occurredAt, UUID actorAccountId, String actorStaffId, String action,
             String targetType, String targetId, @JsonInclude(JsonInclude.Include.NON_NULL) Long targetRevision,
