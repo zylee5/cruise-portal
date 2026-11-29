@@ -1,5 +1,6 @@
 package com.cruiseportal.passenger;
 
+import com.cruiseportal.passenger.login.PassengerPinLookup;
 import java.sql.Connection;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;

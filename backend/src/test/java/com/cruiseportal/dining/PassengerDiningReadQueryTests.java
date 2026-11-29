@@ -5,8 +5,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.reservation.ReservationServices;
+import com.cruiseportal.dining.window.PassengerDiningService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.voyage.api.VoyageDirectory;
@@ -48,7 +49,7 @@ class PassengerDiningReadQueryTests {
     private SingleConnectionDataSource plainSource;
     private SingleConnectionDataSource countedSource;
     private JdbcTemplate fixtures;
-    private PassengerDiningApi api;
+    private PassengerDiningService window;
     private ReservationQueryService plans;
     private UUID voyage;
     private UUID ada;
@@ -99,8 +100,8 @@ class PassengerDiningReadQueryTests {
         var store = new DiningStore(jdbc);
         var services = ReservationServices.create(jdbc, store, new DiningLocks(jdbc), new DiningSavepoint(new DataSourceTransactionManager(countedSource)),
                 passengers, voyages, mock(StaffAccess.class), mapper);
-        api = new PassengerDiningApi(passengers, voyages, store, jdbc, services.commands(), services.queries(), null, null);
         plans = services.queries();
+        window = new PassengerDiningService(passengers, voyages, store, plans);
     }
 
     @AfterEach
@@ -121,8 +122,7 @@ class PassengerDiningReadQueryTests {
         var reservations = new ArrayList<UUID>(reservedSessions(1, List.of("Ada")));
         var small = counts(reservations);
         reservations.addAll(reservedSessions(29, List.of("Ada", "Ben", "Faye", "Gus")));
-        assertThat(mapper.valueToTree(api.handle("GET", "/dining/sessions", null, UUID.randomUUID()).body()).path("items").size())
-                .isEqualTo(30);
+        assertThat(window.sessions().items()).hasSize(30);
         // 30 sessions in the window, and a reservation read with 4 attendees instead of 1.
         assertThat(counts(reservations)).isEqualTo(small);
     }
@@ -130,15 +130,11 @@ class PassengerDiningReadQueryTests {
     /** Returns the SQL statement count and the passenger lookup count of each read. The read uses the newest reservation. */
     private Map<String, List<Integer>> counts(List<UUID> reservations) {
         var result = new LinkedHashMap<String, List<Integer>>();
-        result.put("window", count(() -> api.handle("GET", "/dining/sessions", null, UUID.randomUUID())));
+        result.put("window", count(() -> window.sessions()));
         result.put("itinerary", count(() -> plans.itinerary(ada)));
         result.put("managed", count(() -> plans.managed(ada)));
-        result.put("reservation read", count(() -> read(reservations.getLast())));
+        result.put("reservation read", count(() -> plans.read(reservations.getLast())));
         return result;
-    }
-
-    private com.cruiseportal.passenger.api.PassengerRouteHandler.Response read(UUID reservation) {
-        return api.handle("GET", "/dining/reservations/" + reservation, null, UUID.randomUUID());
     }
 
     private List<Integer> count(Runnable read) {

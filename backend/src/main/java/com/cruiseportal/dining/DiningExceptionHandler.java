@@ -1,6 +1,8 @@
 package com.cruiseportal.dining;
 
 import com.cruiseportal.ApiError;
+import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.reservation.ReservationResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +23,9 @@ class DiningExceptionHandler {
         if (problem.fieldName() != null) {
             extra.put("fields", List.of(problem.fieldName()));
         }
-        extra.putAll(problem.details());
+        problem.details().forEach((key, value) -> extra.put(
+                key, value instanceof ReservationQueryService.Reservation reservation
+                        ? ReservationResponse.from(reservation) : value));
         Object value = request.getAttribute(ApiError.REQUEST_ID_ATTRIBUTE);
         UUID requestId = value instanceof UUID id ? id : UUID.randomUUID();
         return ResponseEntity.status(problem.status())

@@ -9,8 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.cruiseportal.audit.api.AuditTrail;
+import com.cruiseportal.dining.menu.MenuQueries;
 import com.cruiseportal.dining.menu.MenuScannerConfiguration;
 import com.cruiseportal.dining.menu.MenuStorage;
+import com.cruiseportal.dining.window.PassengerDiningService;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffActor;
@@ -219,17 +221,20 @@ class DiningMenusTests {
         assertThat(mapper.valueToTree(menus.passengerMenu(menus.session(session))).path("everyDay").size()).isEqualTo(1);
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, null, menus, files);
-        assertThat(api.handle("GET", "/dining/sessions/" + session + "/menu", "{}", UUID.randomUUID()).status()).isEqualTo(200);
+        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, store, null), store, menus, files);
+        assertThat(passengerMenus.sessionMenuSessionId(session)).isEqualTo(session);
         UUID later = session(today.plusDays(3), "DINNER", "18:00", "20:00");
-        assertThat(mapper.valueToTree(api.handle("GET", "/dining/sessions/" + later + "/menu", "{}", UUID.randomUUID()).body()).path("code").asString()).isEqualTo("SESSION_NOT_FOUND");
+        assertThatThrownBy(() -> passengerMenus.sessionMenuSessionId(later))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("SESSION_NOT_FOUND"));
         UUID edge = session(today.plusDays(2), "LUNCH", "12:00", "14:00");
-        assertThat(api.handle("GET", "/dining/sessions/" + edge + "/menu", "{}", UUID.randomUUID()).status()).isEqualTo(200);
+        assertThat(passengerMenus.sessionMenuSessionId(edge)).isEqualTo(edge);
         jdbc.update("UPDATE voyage_voyage SET end_date=? WHERE id=?", today.plusDays(1), voyage);
-        assertThat(api.handle("GET", "/dining/sessions/" + edge + "/menu", "{}", UUID.randomUUID()).status()).isEqualTo(404);
+        assertThatThrownBy(() -> passengerMenus.sessionMenuSessionId(edge))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.status()).isEqualTo(404));
         UUID other = jdbc.queryForObject("INSERT INTO voyage_voyage(ship_id,name,start_date,end_date,status,ship_timezone) SELECT ship_id,'Other menu voyage',start_date,end_date,status,ship_timezone FROM voyage_voyage WHERE id=? RETURNING id", UUID.class, voyage);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(other));
-        assertThat(api.handle("GET", "/dining/menu-files/" + UUID.randomUUID(), "{}", UUID.randomUUID()).status()).isEqualTo(404);
+        assertThatThrownBy(() -> passengerMenus.menuFileBytes(UUID.randomUUID()))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.status()).isEqualTo(404));
     }
 
     @Test
@@ -405,9 +410,10 @@ class DiningMenusTests {
         session(today.plusDays(1), "LUNCH", "12:00", "14:00");
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var api = new PassengerDiningApi(passenger, voyages, store, jdbc, null, null, menus, files);
-        assertThat(api.handle("GET", "/dining/menu-files/" + file, "{}", UUID.randomUUID()).status()).isEqualTo(200);
-        assertThat(api.handle("GET", "/dining/menu-files/" + cancelled, "{}", UUID.randomUUID()).status()).isEqualTo(404);
+        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, store, null), store, menus, files);
+        assertThat(passengerMenus.menuFileBytes(file)).isEqualTo(good);
+        assertThatThrownBy(() -> passengerMenus.menuFileBytes(cancelled))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.status()).isEqualTo(404));
         UUID timedOut = UUID.fromString(json(upload(menu, good)).path("id").asString());
         jdbc.update("UPDATE dining_menu_file SET created_at=clock_timestamp()-interval '3 minutes' WHERE id=?", timedOut);
         scan.set(null);

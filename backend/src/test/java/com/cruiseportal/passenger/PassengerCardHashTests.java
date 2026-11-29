@@ -2,6 +2,7 @@ package com.cruiseportal.passenger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cruiseportal.passenger.login.PassengerPinLookup;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

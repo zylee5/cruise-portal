@@ -1,5 +1,6 @@
 package com.cruiseportal.passenger;
 
+import com.cruiseportal.passenger.login.PassengerPinLookup;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;

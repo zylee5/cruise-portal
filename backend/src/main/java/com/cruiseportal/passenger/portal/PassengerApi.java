@@ -5,13 +5,20 @@ import com.cruiseportal.DeferredResponse;
 import com.cruiseportal.LoginCapacity;
 import com.cruiseportal.RequestFailureLog;
 import com.cruiseportal.SessionActivity;
-import com.cruiseportal.passenger.PassengerAuthentication;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
+import com.cruiseportal.passenger.login.PassengerLogin;
+import com.cruiseportal.passenger.profile.PassengerAccessService;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
@@ -44,25 +51,25 @@ class PassengerApi extends OncePerRequestFilter {
     private static final String CSRF_HEADER = "X-CSRF-TOKEN";
     private static final int BODY_LIMIT = 8192;
 
-    /** Route catalog shared by legacy dispatch and the OpenAPI description during MVC coexistence. */
+    /** Route catalog shared by portal authentication routes and the OpenAPI description until ARC-16. */
     enum Route {
         CSRF("GET", "/auth/csrf", "Get a session-backed CSRF token", "200", false),
         LOGIN("POST", "/auth/login", "Sign in with a booking reference and PIN", "200", false),
         SESSION("GET", "/auth/session", "Get the given name of the signed-in passenger", "200", false),
         LOGOUT("POST", "/auth/logout", "End the current passenger session", "204", false),
-        VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200", false),
+        VOYAGE("GET", "/me/voyage", "Read the voyage summary of the signed-in passenger", "200", true),
         ITINERARY("GET", "/me/itinerary", "Read the passenger itinerary for all voyage dates", "200", true),
-        MANAGED_RESERVATIONS("GET", "/me/managed-reservations", "Read active dining reservations managed by the passenger", "200", false),
-        DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200", false),
-        DINING_MENU("GET", "/dining/sessions/{sessionId}/menu", "Read the session menu in the passenger window", "200", false),
-        DINING_FILE("GET", "/dining/menu-files/{fileId}", "Read an authorized private menu file", "200", false),
-        DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200", false),
-        DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201", false),
-        DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200", false),
-        DINING_TRANSFER("POST", "/dining/reservations/{reservationId}/transfer", "Transfer dining reservation management", "200", false),
-        DINING_ADD("POST", "/dining/reservations/{reservationId}/attendees", "Add dining reservation attendees", "200", false),
-        DINING_REMOVE("POST", "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", "Remove an attendee or leave", "200", false),
-        DINING_CANCEL("POST", "/dining/reservations/{reservationId}/cancel", "Cancel a dining reservation", "200", false),
+        MANAGED_RESERVATIONS("GET", "/me/managed-reservations", "Read active dining reservations managed by the passenger", "200", true),
+        DINING_SESSIONS("GET", "/dining/sessions", "Read dining sessions in the passenger reservation window", "200", true),
+        DINING_MENU("GET", "/dining/sessions/{sessionId}/menu", "Read the session menu in the passenger window", "200", true),
+        DINING_FILE("GET", "/dining/menu-files/{fileId}", "Read an authorized private menu file", "200", true),
+        DINING_GROUP("GET", "/dining/group", "Read eligible members of the passenger booking group", "200", true),
+        DINING_RESERVE("POST", "/dining/reservations", "Create a dining reservation for booking group members", "201", true),
+        DINING_RESERVATION("GET", "/dining/reservations/{reservationId}", "Read a dining reservation", "200", true),
+        DINING_TRANSFER("POST", "/dining/reservations/{reservationId}/transfer", "Transfer dining reservation management", "200", true),
+        DINING_ADD("POST", "/dining/reservations/{reservationId}/attendees", "Add dining reservation attendees", "200", true),
+        DINING_REMOVE("POST", "/dining/reservations/{reservationId}/attendees/{passengerId}/remove", "Remove an attendee or leave", "200", true),
+        DINING_CANCEL("POST", "/dining/reservations/{reservationId}/cancel", "Cancel a dining reservation", "200", true),
         OPENAPI("GET", "/openapi", "Read the passenger API description", "200", false);
 
         final String method;
@@ -98,6 +105,7 @@ class PassengerApi extends OncePerRequestFilter {
         }
     }
 
+    private record Name(String givenName) {}
     private record Input(String reference, String pin) {}
     private record Result(int status, Object body, String cookie, Long retryAfter) {
         Result(int status, Object body, String cookie) {
@@ -109,37 +117,33 @@ class PassengerApi extends OncePerRequestFilter {
         final UUID id;
         final Route route;
         final Input input;
-        final String path;
-        final String body;
         Session session;
-        PassengerAuthentication.SignedIn passenger;
+        PassengerAccessService.SignedIn passenger;
         String newCsrfCookie;
         Result result;
 
-        RequestState(UUID id, Route route, Input input, String path, String body) {
+        RequestState(UUID id, Route route, Input input) {
             this.id = id;
             this.route = route;
             this.input = input;
-            this.path = path;
-            this.body = body;
         }
     }
 
-    private final PassengerAuthentication authentication;
+    private final PassengerLogin login;
+    private final PassengerAccessService access;
     private final PassengerSessions sessions;
     private final LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
-    private final List<PassengerRouteHandler> handlers;
 
-    PassengerApi(PassengerAuthentication authentication, PassengerSessions sessions, ObjectMapper mapper,
+    PassengerApi(PassengerLogin login, PassengerAccessService access, PassengerSessions sessions, ObjectMapper mapper,
             PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) {
-        this.authentication = authentication;
+        this.login = login;
+        this.access = access;
         this.sessions = sessions;
         this.loginSlots = loginSlots;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
-        this.handlers = List.copyOf(handlers);
     }
 
     @Override
@@ -156,6 +160,7 @@ class PassengerApi extends OncePerRequestFilter {
         DeferredResponse deferred = null;
         boolean admitted = false;
         Route route = null;
+        HttpServletRequest dispatched = request;
         try {
             route = Route.findLegacy(request);
             if (route == Route.OPENAPI) {
@@ -164,7 +169,6 @@ class PassengerApi extends OncePerRequestFilter {
                 return;
             }
             Input input = null;
-            String moduleBody = "{}";
             if (route != null && "POST".equals(route.method)) {
                 byte[] body = request.getInputStream().readNBytes(BODY_LIMIT + 1);
                 if (body.length > BODY_LIMIT) {
@@ -178,19 +182,23 @@ class PassengerApi extends OncePerRequestFilter {
                         throw new IllegalArgumentException("Invalid login input");
                     }
                     input = new Input(json.path("bookingReference").asString(), json.path("pin").asString());
-                } else if (route == Route.DINING_RESERVE || route == Route.DINING_TRANSFER || route == Route.DINING_ADD
-                        || route == Route.DINING_REMOVE || route == Route.DINING_CANCEL) {
-                    moduleBody = new String(body, StandardCharsets.UTF_8);
                 } else if (body.length != 0) {
                     throw new IllegalArgumentException("Logout requires an empty body");
                 }
-            } else if (route == null && ("POST".equals(request.getMethod()) || "PUT".equals(request.getMethod()))
-                    && request.getContentLengthLong() > BODY_LIMIT) {
-                write(response, error(413, "REQUEST_TOO_LARGE", "The request is too large.", id));
-                return;
+            } else if (route == null && ("POST".equals(request.getMethod()) || "PUT".equals(request.getMethod()))) {
+                if (request.getContentLengthLong() > BODY_LIMIT) {
+                    write(response, error(413, "REQUEST_TOO_LARGE", "The request is too large.", id));
+                    return;
+                }
+                byte[] body = request.getInputStream().readNBytes(BODY_LIMIT + 1);
+                if (body.length > BODY_LIMIT) {
+                    write(response, error(413, "REQUEST_TOO_LARGE", "The request is too large.", id));
+                    return;
+                }
+                dispatched = new CachedBodyRequest(request, body);
             }
-            var state = new RequestState(id, route, input, request.getRequestURI().substring(PREFIX.length()), moduleBody);
-            request.setAttribute(REQUEST_STATE, state);
+            var state = new RequestState(id, route, input);
+            dispatched.setAttribute(REQUEST_STATE, state);
             if (route == Route.LOGIN) {
                 admitted = loginSlots.tryAcquire();
                 if (!admitted) {
@@ -200,12 +208,13 @@ class PassengerApi extends OncePerRequestFilter {
             }
             var buffered = new DeferredResponse(response);
             deferred = buffered;
-            result = transactions.execute(status -> transact(request, buffered, chain, state));
+            HttpServletRequest activeRequest = dispatched;
+            result = transactions.execute(status -> transact(activeRequest, buffered, chain, state));
         } catch (IllegalArgumentException | JacksonException invalid) {
             result = error(400, "INVALID_REQUEST", "Some details aren't valid. Check the highlighted fields.", id);
         } catch (Exception unavailable) {
             // Credential bodies, cookies and SQL parameter values must stay out of logs.
-            RequestFailureLog.unavailable(id, routeTemplate(request, route), unavailable);
+            RequestFailureLog.unavailable(id, routeTemplate(dispatched, route), unavailable);
             result = error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id);
         } finally {
             if (admitted) {
@@ -226,13 +235,13 @@ class PassengerApi extends OncePerRequestFilter {
         state.session = sessions.lock(cookie(request));
         UUID passengerId = PassengerSessions.passengerId(state.session);
         if (passengerId != null) {
-            state.passenger = authentication.eligiblePassenger(passengerId).orElse(null);
+            state.passenger = access.eligiblePassenger(passengerId).orElse(null);
             if (state.passenger == null) {
                 sessions.end(state.session);
                 return authenticationRequired(state.id, "");
             }
             SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                    new PassengerAuthentication.Actor(passengerId, state.passenger.voyageId()), null,
+                    new PassengerAccessService.Actor(passengerId, state.passenger.voyageId()), null,
                     List.of(new SimpleGrantedAuthority(AUTHORITY))));
         }
         try {
@@ -262,51 +271,33 @@ class PassengerApi extends OncePerRequestFilter {
                 String value = token.getToken();
                 yield new Result(200, Map.of("token", value, "headerName", token.getHeaderName()), state.newCsrfCookie);
             }
-            case LOGIN -> login(state);
+            case LOGIN -> signIn(state);
             case SESSION -> state.passenger == null ? authenticationRequired(state.id, null)
-                    : new Result(200, new PassengerAuthentication.Name(state.passenger.summary().givenName()), null);
+                    : new Result(200, new Name(state.passenger.summary().givenName()), null);
             case LOGOUT -> {
-                authentication.logout(state.session, state.passenger, state.id);
+                login.logout(state.session, state.passenger, state.id);
                 yield new Result(204, null, "");
             }
-            case VOYAGE -> {
-                if (state.passenger == null) {
-                    yield authenticationRequired(state.id, null);
-                }
-                sessions.renew(state.session);
-                yield new Result(200, state.passenger.summary(), null);
-            }
             case OPENAPI -> new Result(200, PassengerApiDescription.openApi(), null);
-            case DINING_MENU, DINING_FILE, DINING_SESSIONS, DINING_GROUP, DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER,
-                    DINING_ADD, DINING_REMOVE, DINING_CANCEL, MANAGED_RESERVATIONS -> moduleRoute(state);
-            case ITINERARY -> throw new IllegalStateException("MVC route reached legacy passenger dispatch");
+            case VOYAGE, ITINERARY, MANAGED_RESERVATIONS, DINING_MENU, DINING_FILE, DINING_SESSIONS, DINING_GROUP,
+                    DINING_RESERVE, DINING_RESERVATION, DINING_TRANSFER, DINING_ADD, DINING_REMOVE, DINING_CANCEL ->
+                    throw new IllegalStateException("MVC route reached legacy passenger dispatch");
         };
     }
 
-    private Result moduleRoute(RequestState state) {
-        if (state.passenger == null) {
-            return authenticationRequired(state.id, null);
-        }
-        var handler = handlers.stream().filter(candidate -> candidate.supports(state.path))
-                .findFirst().orElseThrow(() -> new IllegalStateException("Passenger route handler is unavailable"));
-        var result = handler.handle(state.route.method, state.path, state.body, state.id);
-        sessions.renew(state.session);
-        return new Result(result.status(), result.body(), null);
-    }
-
-    private Result login(RequestState state) {
+    private Result signIn(RequestState state) {
         if (state.passenger != null) {
             return error(409, "ALREADY_AUTHENTICATED", "You are already signed in.", state.id);
         }
-        var login = authentication.login(state.session, state.input.reference(), state.input.pin(), state.id);
-        if (login.retryAfter() != null) {
+        var outcome = login.login(state.session, state.input.reference(), state.input.pin(), state.id);
+        if (outcome.retryAfter() != null) {
             var error = error(429, "LOGIN_RESTRICTED", "Sign-in is temporarily restricted. Try again later.", state.id);
-            return new Result(error.status(), error.body(), null, login.retryAfter());
+            return new Result(error.status(), error.body(), null, outcome.retryAfter());
         }
-        if (login.passenger() == null) {
+        if (outcome.passenger() == null) {
             return error(401, "INVALID_CREDENTIALS", "Sign-in failed. Check your booking reference and PIN.", state.id);
         }
-        return new Result(200, new PassengerAuthentication.Name(login.passenger().summary().givenName()), state.session.getId());
+        return new Result(200, new Name(outcome.passenger().summary().givenName()), state.session.getId());
     }
 
     void authenticationRequired(HttpServletRequest request) {
@@ -402,12 +393,64 @@ class PassengerApi extends OncePerRequestFilter {
         if (result.retryAfter() != null) {
             response.setHeader("Retry-After", result.retryAfter().toString());
         }
-        if (result.body() instanceof PassengerRouteHandler.FileBody file) {
-            file.headers().forEach(response::setHeader);
-            response.getOutputStream().write(file.bytes());
-        } else if (result.body() != null) {
+        if (result.body() != null) {
             response.setContentType("application/json");
             mapper.writeValue(response.getOutputStream(), result.body());
+        }
+    }
+
+    private static final class CachedBodyRequest extends HttpServletRequestWrapper {
+        private final byte[] body;
+
+        CachedBodyRequest(HttpServletRequest request, byte[] body) {
+            super(request);
+            this.body = body;
+        }
+
+        @Override
+        public int getContentLength() {
+            return body.length;
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return body.length;
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+            var input = new ByteArrayInputStream(body);
+            return new ServletInputStream() {
+                @Override
+                public boolean isFinished() {
+                    return input.available() == 0;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener readListener) {
+                    // Buffered synchronous input.
+                }
+
+                @Override
+                public int read() {
+                    return input.read();
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) {
+                    return input.read(b, off, len);
+                }
+            };
+        }
+
+        @Override
+        public BufferedReader getReader() {
+            return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.cruiseportal.passenger;
 
+import com.cruiseportal.passenger.login.PassengerPinLookup;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;

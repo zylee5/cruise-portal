@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 
+import com.cruiseportal.passenger.api.PassengerAccess;
+import com.cruiseportal.passenger.login.PassengerLogin;
+import com.cruiseportal.passenger.login.PassengerPinLookup;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,7 +64,8 @@ class PassengerAuthenticationTests {
     @MockitoSpyBean private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private PassengerPinLookup lookup;
-    @Autowired private PassengerAuthentication authentication;
+    @Autowired private PassengerAccess authentication;
+    @Autowired private PassengerLogin passengerLogin;
 
     @DynamicPropertySource
     static void disposableKey(DynamicPropertyRegistry properties) throws Exception {
@@ -275,7 +279,7 @@ class PassengerAuthenticationTests {
 
         jdbc.update("UPDATE passenger_login_failure SET failed_at = clock_timestamp() - interval '15 minutes'");
         jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp()");
-        authentication.cleanup();
+        passengerLogin.cleanup();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_failure", Integer.class)).isZero();
     }

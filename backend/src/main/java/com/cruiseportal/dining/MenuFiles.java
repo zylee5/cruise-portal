@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-class MenuFiles {
+public class MenuFiles {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final StaffAccess access;
@@ -197,7 +197,7 @@ class MenuFiles {
         }
     }
 
-    StaffRouteHandler.FileBody download(UUID id) {
+    public StaffRouteHandler.FileBody download(UUID id) {
         var row = row(id);
         if (!row.get("status").equals("PASSED") || row.get("object_deleted_at") != null) {
             throw new DiningProblem(404, "FILE_NOT_FOUND", "The file is not available.");

@@ -42,21 +42,78 @@ class ReservationRepository {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
 
-    byte[] createDigest(String json) {
-        return jdbc.queryForObject("SELECT sha256(convert_to((?::jsonb)::text,'UTF8'))", byte[].class, json);
+    byte[] createDigest(UUID mutationId, UUID sessionId, List<UUID> attendeeIds) {
+        return jdbc.queryForObject("""
+                SELECT sha256(convert_to(
+                    jsonb_build_object(
+                        'mutationId', ?::text,
+                        'sessionId', ?::text,
+                        'attendeeIds', to_jsonb(?::text[])
+                    )::text,
+                    'UTF8'))
+                """, byte[].class, mutationId.toString(), sessionId.toString(), orderedIds(attendeeIds));
     }
 
-    byte[] transferDigest(UUID reservation, String json) {
+    byte[] transferDigest(UUID reservation, UUID mutationId, long expectedRevision, UUID newManagerId) {
         // The path is part of the input. A mutation ID cannot transfer two different reservations.
         return jdbc.queryForObject("""
-                SELECT sha256(convert_to(jsonb_build_object('reservationId',?::uuid,'body',?::jsonb)::text,'UTF8'))
-                """, byte[].class, reservation, json);
+                SELECT sha256(convert_to(
+                    jsonb_build_object(
+                        'reservationId', ?::uuid,
+                        'body', jsonb_build_object(
+                            'mutationId', ?::text,
+                            'expectedRevision', ?::bigint,
+                            'newManagerId', ?::text
+                        )
+                    )::text,
+                    'UTF8'))
+                """, byte[].class, reservation, mutationId.toString(), expectedRevision, newManagerId.toString());
     }
 
-    byte[] changeDigest(UUID reservation, UUID passenger, String json) {
+    byte[] addDigest(UUID reservation, UUID mutationId, long expectedRevision, List<UUID> attendeeIds) {
         return jdbc.queryForObject("""
-                SELECT sha256(convert_to(jsonb_build_object('reservationId',?::uuid,'passengerId',?::uuid,'body',?::jsonb)::text,'UTF8'))
-                """, byte[].class, reservation, passenger, json);
+                SELECT sha256(convert_to(
+                    jsonb_build_object(
+                        'reservationId', ?::uuid,
+                        'passengerId', NULL::uuid,
+                        'body', jsonb_build_object(
+                            'mutationId', ?::text,
+                            'expectedRevision', ?::bigint,
+                            'attendeeIds', to_jsonb(?::text[])
+                        )
+                    )::text,
+                    'UTF8'))
+                """, byte[].class, reservation, mutationId.toString(), expectedRevision, orderedIds(attendeeIds));
+    }
+
+    byte[] removeDigest(UUID reservation, UUID passenger, UUID mutationId, long expectedRevision) {
+        return jdbc.queryForObject("""
+                SELECT sha256(convert_to(
+                    jsonb_build_object(
+                        'reservationId', ?::uuid,
+                        'passengerId', ?::uuid,
+                        'body', jsonb_build_object(
+                            'mutationId', ?::text,
+                            'expectedRevision', ?::bigint
+                        )
+                    )::text,
+                    'UTF8'))
+                """, byte[].class, reservation, passenger, mutationId.toString(), expectedRevision);
+    }
+
+    byte[] cancelDigest(UUID reservation, UUID mutationId, long expectedRevision) {
+        return jdbc.queryForObject("""
+                SELECT sha256(convert_to(
+                    jsonb_build_object(
+                        'reservationId', ?::uuid,
+                        'passengerId', NULL::uuid,
+                        'body', jsonb_build_object(
+                            'mutationId', ?::text,
+                            'expectedRevision', ?::bigint
+                        )
+                    )::text,
+                    'UTF8'))
+                """, byte[].class, reservation, mutationId.toString(), expectedRevision);
     }
 
     void lockReceipt(UUID actor, UUID mutation) {
@@ -279,5 +336,9 @@ class ReservationRepository {
 
     private static String[] ids(Collection<UUID> values) {
         return values.stream().distinct().map(UUID::toString).toArray(String[]::new);
+    }
+
+    private static String[] orderedIds(List<UUID> values) {
+        return values.stream().map(UUID::toString).toArray(String[]::new);
     }
 }

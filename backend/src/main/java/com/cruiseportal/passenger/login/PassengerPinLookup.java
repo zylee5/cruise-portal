@@ -1,4 +1,4 @@
-package com.cruiseportal.passenger;
+package com.cruiseportal.passenger.login;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,11 +13,12 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/** Keyed HMAC lookup for passenger PINs and cruise cards. Public within the passenger module only. */
 @Component
-class PassengerPinLookup {
+public class PassengerPinLookup {
     private final SecretKeySpec key;
 
-    PassengerPinLookup(@Value("${passenger.pin-lookup-key-file:${PASSENGER_PIN_LOOKUP_KEY_FILE:}}") String keyFile) {
+    public PassengerPinLookup(@Value("${passenger.pin-lookup-key-file:${PASSENGER_PIN_LOOKUP_KEY_FILE:}}") String keyFile) {
         if (keyFile.isBlank()) {
             key = null;
             return;
@@ -37,17 +38,17 @@ class PassengerPinLookup {
         }
     }
 
-    void requireKey() {
+    public void requireKey() {
         if (key == null) {
             throw new IllegalStateException("Passenger PIN lookup key is not configured");
         }
     }
 
-    byte[] cardHash(String credential) {
+    public byte[] cardHash(String credential) {
         return HexFormat.of().parseHex(lookup("cruise-card:" + credential));
     }
 
-    String lookup(String pin) {
+    public String lookup(String pin) {
         requireKey();
         try {
             Mac mac = Mac.getInstance(key.getAlgorithm());

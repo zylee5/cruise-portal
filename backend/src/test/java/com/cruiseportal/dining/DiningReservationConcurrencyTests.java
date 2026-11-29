@@ -5,16 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.cruiseportal.dining.reservation.ReservationCommandService;
-import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.reservation.ReservationResponse;
+import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -120,7 +119,7 @@ class DiningReservationConcurrencyTests {
             assertThat(mapper.writeValueAsString(first.body())).isEqualTo(mapper.writeValueAsString(second.body()));
             String saved = jdbc.queryForObject("SELECT result_body FROM dining_passenger_receipt WHERE passenger_id=? AND mutation_id=?",
                     String.class, ada, mutation);
-            assertThat((Object) mapper.valueToTree(first.body())).isEqualTo(mapper.readTree(saved));
+            assertThat((Object) mapper.readTree(mapper.writeValueAsString(first.body()))).isEqualTo(mapper.readTree(saved));
         }
         assertOneSuccessfulWrite();
     }
@@ -168,8 +167,8 @@ class DiningReservationConcurrencyTests {
     void databaseGuardsRejectDuplicatePlacesMismatchedSessionsAndHistoryMutations() {
         UUID first = session("18:00", "20:00", 5);
         UUID second = session("20:00", "21:00", 5);
-        var saved = transactions.execute(status -> service(ada).create(input(first, ada, UUID.randomUUID())));
-        UUID reservation = UUID.fromString(mapper.valueToTree(saved.body()).path("id").asString());
+        var saved = transactions.execute(status -> service(ada).create(UUID.randomUUID(), first, List.of(ada)));
+        UUID reservation = saved.id();
         UUID other = jdbc.queryForObject("INSERT INTO dining_reservation(session_id,created_by,manager_id) VALUES (?,?,?) RETURNING id",
                 UUID.class, first, ada, ada);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)",
@@ -193,9 +192,8 @@ class DiningReservationConcurrencyTests {
     @Test
     void simultaneousTransferRetriesReturnOneSavedResultAfterNonAttendingManagerLosesAccess() throws Exception {
         UUID session = session("18:00", "20:00", 5);
-        var created = transactions.execute(status -> service(ada).create(mapper.writeValueAsString(
-                Map.of("mutationId", UUID.randomUUID(), "sessionId", session, "attendeeIds", List.of(ben)))));
-        UUID reservation = UUID.fromString(mapper.valueToTree(created.body()).path("id").asString());
+        var created = transactions.execute(status -> service(ada).create(UUID.randomUUID(), session, List.of(ben)));
+        UUID reservation = created.id();
         UUID mutation = UUID.randomUUID();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);
@@ -222,9 +220,8 @@ class DiningReservationConcurrencyTests {
     @Test
     void transferChecksRevisionAfterWaitingForTheReservationLock() throws Exception {
         UUID session = session("18:00", "20:00", 5);
-        var created = transactions.execute(status -> service(ada).create(mapper.writeValueAsString(
-                Map.of("mutationId", UUID.randomUUID(), "sessionId", session, "attendeeIds", List.of(ada, ben)))));
-        UUID reservation = UUID.fromString(mapper.valueToTree(created.body()).path("id").asString());
+        var created = transactions.execute(status -> service(ada).create(UUID.randomUUID(), session, List.of(ada, ben)));
+        UUID reservation = created.id();
         UUID mutation = UUID.randomUUID();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var locked = new CountDownLatch(1);
@@ -326,11 +323,10 @@ class DiningReservationConcurrencyTests {
         UUID slot = session("18:00", "20:00", 5);
         UUID id = createReservation(ada, slot, List.of(ada, ben));
         UUID mutation = UUID.randomUUID();
-        String input = mapper.writeValueAsString(Map.of("mutationId", mutation, "expectedRevision", 0));
         try (var executor = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);
-            var one = executor.submit(() -> remove(start, ben, id, ben, input));
-            var two = executor.submit(() -> remove(start, ben, id, ben, input));
+            var one = executor.submit(() -> remove(start, ben, id, ben, mutation, 0));
+            var two = executor.submit(() -> remove(start, ben, id, ben, mutation, 0));
             start.countDown();
             var first = one.get(30, TimeUnit.SECONDS);
             var second = two.get(30, TimeUnit.SECONDS);
@@ -353,13 +349,12 @@ class DiningReservationConcurrencyTests {
         try {
             for (String action : List.of("ADD", "REMOVE", "LEAVE", "CANCEL")) {
                 UUID mutation = UUID.randomUUID();
-                String input = mapper.writeValueAsString(Map.of("mutationId", mutation, "expectedRevision", 0,
-                        "attendeeIds", List.of(passenger("Faye"))));
+                UUID faye = passenger("Faye");
                 assertThatThrownBy(() -> transactions.execute(status -> switch (action) {
-                    case "ADD" -> service(ada).add(id, input);
-                    case "REMOVE" -> service(ada).remove(id, ben, input);
-                    case "LEAVE" -> service(ada).remove(id, ada, input);
-                    default -> service(ada).cancel(id, input);
+                    case "ADD" -> service(ada).add(id, mutation, 0, List.of(faye));
+                    case "REMOVE" -> service(ada).remove(id, ben, mutation, 0);
+                    case "LEAVE" -> service(ada).remove(id, ada, mutation, 0);
+                    default -> service(ada).cancel(id, mutation, 0);
                 })).isInstanceOf(DataIntegrityViolationException.class);
                 assertThat((Object) mapper.valueToTree(queries(ada).read(id, ada, queries(ada).now()))).isEqualTo(original);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history WHERE reservation_id=?", Integer.class, id)).isEqualTo(1);
@@ -380,13 +375,13 @@ class DiningReservationConcurrencyTests {
                 UUID.class, slot, ben, ben);
         jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)", stale, slot, ben);
 
-        assertThat(rejectedInCommittedRequest("create", () -> service(ada).create(mapper.writeValueAsString(
-                Map.of("mutationId", UUID.randomUUID(), "sessionId", slot, "attendeeIds", List.of(ada, ben)))))).isEqualTo("DINING_LIMIT");
+        assertThat(rejectedInCommittedRequest("create", () -> service(ada).create(
+                UUID.randomUUID(), slot, List.of(ada, ben)))).isEqualTo("DINING_LIMIT");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation WHERE id<>?", Integer.class, stale)).isZero();
 
         UUID id = createReservation(ada, slot, List.of(ada));
-        assertThat(rejectedInCommittedRequest("add", () -> service(ada).add(id, mapper.writeValueAsString(
-                Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "attendeeIds", List.of(faye, ben)))))).isEqualTo("DINING_LIMIT");
+        assertThat(rejectedInCommittedRequest("add", () -> service(ada).add(
+                id, UUID.randomUUID(), 0, List.of(faye, ben)))).isEqualTo("DINING_LIMIT");
         assertThat(jdbc.queryForList("SELECT passenger_id FROM dining_reservation_attendee WHERE reservation_id=?", UUID.class, id))
                 .containsExactly(ada);
         assertThat(jdbc.queryForObject("SELECT revision FROM dining_reservation WHERE id=?", Long.class, id)).isZero();
@@ -397,7 +392,7 @@ class DiningReservationConcurrencyTests {
     }
 
     /** Runs a write that must be rejected, then commits a marker row in the same request transaction. */
-    private String rejectedInCommittedRequest(String label, java.util.function.Supplier<Response> write) {
+    private String rejectedInCommittedRequest(String label, java.util.function.Supplier<?> write) {
         return transactions.execute(status -> {
             String code;
             try {
@@ -412,26 +407,25 @@ class DiningReservationConcurrencyTests {
     }
 
     private UUID createReservation(UUID actor, UUID slot, List<UUID> attendees) {
-        var result = transactions.execute(status -> service(actor).create(mapper.writeValueAsString(
-                Map.of("mutationId", UUID.randomUUID(), "sessionId", slot, "attendeeIds", attendees))));
-        return UUID.fromString(mapper.valueToTree(result.body()).path("id").asString());
+        return transactions.execute(status -> service(actor).create(UUID.randomUUID(), slot, attendees)).id();
     }
 
     private Response add(CountDownLatch start, UUID actor, UUID id, UUID person) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            return transactions.execute(status -> service(actor).add(id, mapper.writeValueAsString(
-                    Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0, "attendeeIds", List.of(person)))));
+            var result = transactions.execute(status -> service(actor).add(id, UUID.randomUUID(), 0, List.of(person)));
+            return new Response(200, java.util.Collections.singletonMap("reservation", ReservationResponse.from(result.reservation())));
         } catch (DiningProblem problem) {
             var response = problem.response(UUID.randomUUID());
             return new Response(response.status(), response.body());
         }
     }
 
-    private Response remove(CountDownLatch start, UUID actor, UUID id, UUID person, String input) throws InterruptedException {
+    private Response remove(CountDownLatch start, UUID actor, UUID id, UUID person, UUID mutation, long revision) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            return transactions.execute(status -> service(actor).remove(id, person, input));
+            var result = transactions.execute(status -> service(actor).remove(id, person, mutation, revision));
+            return new Response(200, java.util.Collections.singletonMap("reservation", ReservationResponse.from(result.reservation())));
         } catch (DiningProblem problem) {
             var response = problem.response(UUID.randomUUID());
             return new Response(response.status(), response.body());
@@ -441,8 +435,8 @@ class DiningReservationConcurrencyTests {
     private Response transfer(CountDownLatch start, UUID reservation, UUID mutation) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            return transactions.execute(status -> service(ada).transfer(reservation, mapper.writeValueAsString(
-                    Map.of("mutationId", mutation, "expectedRevision", 0, "newManagerId", ben))));
+            var result = transactions.execute(status -> service(ada).transfer(reservation, mutation, 0, ben));
+            return new Response(200, ReservationResponse.from(result));
         } catch (DiningProblem problem) {
             var response = problem.response(UUID.randomUUID());
             return new Response(response.status(), response.body());
@@ -466,15 +460,15 @@ class DiningReservationConcurrencyTests {
     private Response reserve(CountDownLatch start, UUID actor, UUID session, UUID mutation, List<UUID> attendees) throws InterruptedException {
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
         try {
-            return transactions.execute(status -> service(actor).create(mapper.writeValueAsString(
-                    Map.of("mutationId", mutation, "sessionId", session, "attendeeIds", attendees))));
+            var result = transactions.execute(status -> service(actor).create(mutation, session, attendees));
+            return new Response(201, ReservationResponse.from(result));
         } catch (DiningProblem problem) {
             var response = problem.response(UUID.randomUUID());
             return new Response(response.status(), response.body());
         }
     }
 
-    private ReservationCommandService service(UUID actor) {
+    private ReservationServices.Commands service(UUID actor) {
         return services(actor).commands();
     }
 
@@ -509,10 +503,6 @@ class DiningReservationConcurrencyTests {
 
     private UUID passenger(String name) {
         return jdbc.queryForObject("SELECT id FROM passenger_passenger WHERE given_name=?", UUID.class, name);
-    }
-
-    private String input(UUID session, UUID actor, UUID mutation) {
-        return mapper.writeValueAsString(Map.of("mutationId", mutation, "sessionId", session, "attendeeIds", List.of(actor)));
     }
 
     private static Response failure(List<Response> results) {

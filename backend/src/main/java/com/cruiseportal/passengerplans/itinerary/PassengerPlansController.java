@@ -17,7 +17,10 @@ class PassengerPlansController {
     record Item(UUID reservationId, String sessionDate, String mealPeriod, String localStart, String localEnd,
             String startsAt, String endsAt, String restaurantName, boolean ended, List<Attendee> attendees,
             Person manager, boolean viewerManages) {}
+    record ManagedItem(UUID reservationId, String sessionDate, String mealPeriod, String localStart, String localEnd,
+            String restaurantName, List<Attendee> attendees, boolean viewerAttends) {}
     record PassengerPlansItineraryResponse(String today, Viewer viewer, List<Item> items) {}
+    record PassengerPlansManagedResponse(List<ManagedItem> items) {}
 
     private final PassengerPlansService service;
 
@@ -35,6 +38,13 @@ class PassengerPlansController {
                 itinerary.items().stream().map(PassengerPlansController::item).toList());
     }
 
+    @GetMapping("/managed-reservations")
+    @SessionActivity(SessionActivity.Kind.RENEWS)
+    PassengerPlansManagedResponse managedReservations() {
+        return new PassengerPlansManagedResponse(
+                service.managedReservations().stream().map(PassengerPlansController::managedItem).toList());
+    }
+
     private static Item item(DiningPlans.ItineraryItem source) {
         return new Item(
                 source.reservationId(),
@@ -49,6 +59,18 @@ class PassengerPlansController {
                 source.attendees().stream().map(PassengerPlansController::attendee).toList(),
                 person(source.manager()),
                 source.viewerManages());
+    }
+
+    private static ManagedItem managedItem(DiningPlans.ManagedItem source) {
+        return new ManagedItem(
+                source.reservationId(),
+                source.sessionDate(),
+                source.mealPeriod(),
+                source.localStart(),
+                source.localEnd(),
+                source.restaurantName(),
+                source.attendees().stream().map(PassengerPlansController::attendee).toList(),
+                source.viewerAttends());
     }
 
     private static Attendee attendee(DiningPlans.Attendee source) {

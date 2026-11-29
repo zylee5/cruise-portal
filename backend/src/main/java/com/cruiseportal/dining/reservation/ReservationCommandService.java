@@ -4,39 +4,47 @@ import static com.cruiseportal.dining.reservation.ReservationQueryService.missin
 
 import com.cruiseportal.dining.DiningLocks;
 import com.cruiseportal.dining.DiningProblem;
-import com.cruiseportal.dining.DiningRequest;
 import com.cruiseportal.dining.DiningSavepoint;
 import com.cruiseportal.dining.DiningSession;
 import com.cruiseportal.dining.DiningStore;
-import com.cruiseportal.dining.reservation.ReservationRepository.Header;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Conflict;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Limit;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Reservation;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Target;
+import com.cruiseportal.dining.reservation.ReservationRepository.Header;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerAccess.Eligibility;
-import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Passenger reservation writes: create, transfer, add, remove and cancel.
  * Each write joins the request transaction and rolls back to its own savepoint when it is rejected.
  */
 @Service
-public class ReservationCommandService {
-    private record ChangeResult(Reservation reservation) {}
+class ReservationCommandService {
+    record CreateReservation(UUID mutationId, UUID sessionId, List<UUID> attendeeIds) {}
+    record TransferReservation(UUID reservationId, UUID mutationId, long expectedRevision, UUID newManagerId) {}
+    record AddAttendees(UUID reservationId, UUID mutationId, long expectedRevision, List<UUID> attendeeIds) {}
+    record RemoveAttendee(UUID reservationId, UUID passengerId, UUID mutationId, long expectedRevision) {}
+    record CancelReservation(UUID reservationId, UUID mutationId, long expectedRevision) {}
+    record ReservationChange(Reservation reservation) {}
+
     private enum Change { ADD, REMOVE, CANCEL }
     private static final String CREATE = "CREATE_RESERVATION";
     private static final String TRANSFER = "TRANSFER_RESERVATION";
@@ -60,44 +68,50 @@ public class ReservationCommandService {
         this.mapper = mapper;
     }
 
-    public Response create(String json) {
-        return write(() -> createReservation(json));
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    Reservation create(CreateReservation command) {
+        return write(() -> createReservation(command));
     }
 
-    public Response transfer(UUID id, String json) {
-        return write(() -> transferReservation(id, json));
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    Reservation transfer(TransferReservation command) {
+        return write(() -> transferReservation(command));
     }
 
-    public Response add(UUID id, String json) {
-        return write(() -> change(id, null, json, Change.ADD));
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    ReservationChange add(AddAttendees command) {
+        return write(() -> change(command.reservationId(), null, command.mutationId(), command.expectedRevision(),
+                command.attendeeIds(), Change.ADD));
     }
 
-    public Response remove(UUID id, UUID passenger, String json) {
-        return write(() -> change(id, passenger, json, Change.REMOVE));
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    ReservationChange remove(RemoveAttendee command) {
+        return write(() -> change(command.reservationId(), command.passengerId(), command.mutationId(),
+                command.expectedRevision(), null, Change.REMOVE));
     }
 
-    public Response cancel(UUID id, String json) {
-        return write(() -> change(id, null, json, Change.CANCEL));
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    ReservationChange cancel(CancelReservation command) {
+        return write(() -> change(command.reservationId(), null, command.mutationId(), command.expectedRevision(),
+                null, Change.CANCEL));
     }
 
-    private Response write(Supplier<Response> command) {
+    private <T> T write(Supplier<T> command) {
         return savepoint.run(command);
     }
 
-    private Response createReservation(String json) {
-        var body = mapper.readTree(json);
-        DiningProblem.require(body != null && body.isObject(), "attendeeIds");
-        var request = new DiningRequest(body);
-        UUID mutation = request.uuid("mutationId");
+    private Reservation createReservation(CreateReservation command) {
+        DiningProblem.require(command != null && command.mutationId() != null, "mutationId");
+        DiningProblem.require(command.sessionId() != null, "sessionId");
+        DiningProblem.require(command.attendeeIds() != null, "attendeeIds");
         UUID actorId = passengers.currentPassengerId().orElseThrow();
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
-        byte[] digest = repository.createDigest(json);
-        var replay = replay(actorId, mutation, CREATE, digest);
+        byte[] digest = repository.createDigest(command.mutationId(), command.sessionId(), command.attendeeIds());
+        var replay = replay(actorId, command.mutationId(), CREATE, digest, Reservation.class);
         if (replay != null) {
             return replay;
         }
-        UUID sessionId = request.uuid("sessionId");
-        var attendees = requestedAttendees(body);
+        var attendees = validateAttendees(command.attendeeIds());
         // All active-place writes must use this lock namespace and ascending order before the session lock.
         locks.lockPassengers(attendees);
         if (!actor.adult()) {
@@ -108,7 +122,7 @@ public class ReservationCommandService {
                     .details(Map.of("attendees", List.of(Map.of("passengerId", actorId, "reason", "NOT_ELIGIBLE"))));
         }
         validatePeople(actor, attendees);
-        var session = store.lockSession(sessionId).filter(value -> value.voyageId().equals(actor.voyageId()))
+        var session = store.lockSession(command.sessionId()).filter(value -> value.voyageId().equals(actor.voyageId()))
                 .orElseThrow(() -> missing("SESSION_NOT_FOUND"));
         Instant now = queries.now();
         var view = queries.sessionView(session, now, actorId);
@@ -120,29 +134,28 @@ public class ReservationCommandService {
             throw new DiningProblem(409, "BOOKING_NOT_OPEN", "Booking is not open for this session.").details(details);
         }
         validatePlaces(attendees, session, view);
-        UUID reservation = repository.insertHeader(sessionId, actorId);
+        UUID reservation = repository.insertHeader(command.sessionId(), actorId);
         insertAttendees(reservation, attendees, session, view);
         repository.saveHistory(reservation, actorId, "CREATE");
-        return saveReceipt(actorId, mutation, CREATE, digest, 201, queries.read(reservation, actorId, now));
+        return saveReceipt(actorId, command.mutationId(), CREATE, digest, 201,
+                queries.read(reservation, actorId, now), Reservation.class);
     }
 
-    private Response transferReservation(UUID id, String json) {
-        var body = mapper.readTree(json);
-        DiningProblem.require(body != null && body.isObject(), "newManagerId");
-        var request = new DiningRequest(body);
-        UUID mutation = request.uuid("mutationId");
+    private Reservation transferReservation(TransferReservation command) {
+        DiningProblem.require(command != null && command.mutationId() != null, "mutationId");
+        DiningProblem.require(command.expectedRevision() >= 0, "expectedRevision");
+        DiningProblem.require(command.newManagerId() != null, "newManagerId");
+        UUID id = command.reservationId();
         UUID actorId = passengers.currentPassengerId().orElseThrow();
-        byte[] digest = repository.transferDigest(id, json);
-        var replay = replay(actorId, mutation, TRANSFER, digest);
+        byte[] digest = repository.transferDigest(id, command.mutationId(), command.expectedRevision(), command.newManagerId());
+        var replay = replay(actorId, command.mutationId(), TRANSFER, digest, Reservation.class);
         if (replay != null) {
             return replay;
         }
-        long expectedRevision = request.revision();
-        UUID newManagerId = request.uuid("newManagerId");
         var header = lockChange(id, actorId, null);
         Instant now = queries.now();
         var current = queries.reservation(header, actorId, now);
-        if (header.revision() != expectedRevision) {
+        if (header.revision() != command.expectedRevision()) {
             throw revisionConflict(queries.readable(header, actorId) ? current : null);
         }
         var actor = passengers.eligibility(List.of(actorId)).getFirst();
@@ -155,6 +168,7 @@ public class ReservationCommandService {
         if (!now.isBefore(Instant.parse(current.session().startsAt()))) {
             throw new DiningProblem(409, "CHANGE_CLOSED", "The session started. Management cannot be transferred.");
         }
+        UUID newManagerId = command.newManagerId();
         boolean eligible = !actorId.equals(newManagerId) && current.attendees().stream()
                 .anyMatch(attendee -> newManagerId.equals(attendee.passengerId()) && attendee.canManage());
         if (!eligible) {
@@ -165,23 +179,29 @@ public class ReservationCommandService {
         repository.saveHistory(id, actorId, "TRANSFER");
         var updated = new Header(id, header.session(), header.creator(), newManagerId, header.status(), header.revision() + 1);
         // The authorized write returns its result even when the former manager no longer has read access.
-        return saveReceipt(actorId, mutation, TRANSFER, digest, 200, queries.reservation(updated, actorId, now));
+        return saveReceipt(actorId, command.mutationId(), TRANSFER, digest, 200,
+                queries.reservation(updated, actorId, now), Reservation.class);
     }
 
-    private Response change(UUID id, UUID target, String json, Change change) {
-        var body = mapper.readTree(json);
-        DiningProblem.require(body != null && body.isObject(), "mutationId");
-        var request = new DiningRequest(body);
-        UUID mutation = request.uuid("mutationId");
+    private ReservationChange change(UUID id, UUID target, UUID mutationId, long expectedRevision,
+            List<UUID> requestedAttendees, Change change) {
+        DiningProblem.require(mutationId != null, "mutationId");
+        DiningProblem.require(expectedRevision >= 0, "expectedRevision");
+        if (change == Change.ADD) {
+            DiningProblem.require(requestedAttendees != null, "attendeeIds");
+        }
         UUID actorId = passengers.currentPassengerId().orElseThrow();
         String operation = change.name() + "_RESERVATION_ATTENDEES";
-        byte[] digest = repository.changeDigest(id, target, json);
-        var replay = replay(actorId, mutation, operation, digest);
+        byte[] digest = switch (change) {
+            case ADD -> repository.addDigest(id, mutationId, expectedRevision, requestedAttendees);
+            case REMOVE -> repository.removeDigest(id, target, mutationId, expectedRevision);
+            case CANCEL -> repository.cancelDigest(id, mutationId, expectedRevision);
+        };
+        var replay = replay(actorId, mutationId, operation, digest, ReservationChange.class);
         if (replay != null) {
             return replay;
         }
-        long expectedRevision = request.revision();
-        var added = change == Change.ADD ? requestedAttendees(body) : null;
+        var added = change == Change.ADD ? validateAttendees(requestedAttendees) : null;
         var header = lockChange(id, actorId, added);
         Instant now = queries.now();
         var current = queries.reservation(header, actorId, now);
@@ -231,17 +251,15 @@ public class ReservationCommandService {
         }
         var updated = repository.header(id, false).orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
         var result = queries.readable(updated, actorId) ? queries.reservation(updated, actorId, now) : null;
-        return saveReceipt(actorId, mutation, operation, digest, 200, new ChangeResult(result));
+        return saveReceipt(actorId, mutationId, operation, digest, 200, new ReservationChange(result), ReservationChange.class);
     }
 
-    private List<UUID> requestedAttendees(JsonNode body) {
-        var ids = body.path("attendeeIds");
-        DiningProblem.require(ids.isArray() && ids.size() >= 1 && ids.size() <= 20, "attendeeIds");
-        var attendees = new ArrayList<UUID>();
-        for (var id : ids) {
-            DiningProblem.require(id.isString(), "attendeeIds");
-            UUID attendee = DiningRequest.uuid(id.asString(), "attendeeIds");
-            DiningProblem.require(!attendees.contains(attendee), "attendeeIds");
+    private static List<UUID> validateAttendees(List<UUID> ids) {
+        DiningProblem.require(ids != null && !ids.isEmpty() && ids.size() <= 20, "attendeeIds");
+        var seen = new HashSet<UUID>(ids.size());
+        var attendees = new ArrayList<UUID>(ids.size());
+        for (UUID attendee : ids) {
+            DiningProblem.require(attendee != null && seen.add(attendee), "attendeeIds");
             attendees.add(attendee);
         }
         return attendees;
@@ -307,7 +325,7 @@ public class ReservationCommandService {
         recordChange(id, actor, action);
     }
 
-    private Response replay(UUID actor, UUID mutation, String operation, byte[] digest) {
+    private <T> T replay(UUID actor, UUID mutation, String operation, byte[] digest, Class<T> type) {
         // Use the same lock for every operation, including managers who do not attend.
         repository.lockReceipt(actor, mutation);
         var receipt = repository.receipt(actor, mutation).orElse(null);
@@ -317,12 +335,29 @@ public class ReservationCommandService {
         if (!operation.equals(receipt.operation()) || !MessageDigest.isEqual(digest, receipt.digest())) {
             throw new DiningProblem(409, "REQUEST_ID_REUSED", "Use a new mutation ID for a different request.");
         }
-        return new Response(receipt.status(), mapper.readTree(receipt.body()));
+        return mapper.readValue(receipt.body(), type);
     }
 
-    private Response saveReceipt(UUID actor, UUID mutation, String operation, byte[] digest, int status, Object result) {
-        String saved = repository.saveReceipt(actor, mutation, operation, digest, status, mapper.writeValueAsString(result));
-        return new Response(status, mapper.readTree(saved));
+    private <T> T saveReceipt(UUID actor, UUID mutation, String operation, byte[] digest, int status, T result, Class<T> type) {
+        String saved = repository.saveReceipt(actor, mutation, operation, digest, status, receiptJson(result));
+        return mapper.readValue(saved, type);
+    }
+
+    private String receiptJson(Object result) {
+        var tree = mapper.valueToTree(result);
+        stripNullLeavePreview(tree);
+        return mapper.writeValueAsString(tree);
+    }
+
+    private static void stripNullLeavePreview(tools.jackson.databind.JsonNode node) {
+        if (node instanceof ObjectNode object) {
+            if (object.has("leavePreview") && object.get("leavePreview").isNull()) {
+                object.remove("leavePreview");
+            }
+            if (object.has("reservation")) {
+                stripNullLeavePreview(object.get("reservation"));
+            }
+        }
     }
 
     private static DiningProblem revisionConflict(Reservation current) {

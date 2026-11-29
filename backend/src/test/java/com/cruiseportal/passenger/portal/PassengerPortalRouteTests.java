@@ -6,10 +6,10 @@ import com.cruiseportal.SessionActivity;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,7 +22,7 @@ class PassengerPortalRouteTests {
     private RequestMappingHandlerMapping mappings;
 
     @Autowired
-    private List<PassengerRouteHandler> handlers;
+    private ObjectProvider<PassengerRouteHandler> handlers;
 
     @Test
     void passengerLegacyAndMvcRoutesAreDisjointAndComplete() {
@@ -46,7 +46,26 @@ class PassengerPortalRouteTests {
             }
         });
 
-        assertThat(mvc).containsExactly("GET /api/v1/passenger/me/itinerary");
+        assertThat(legacy).containsExactlyInAnyOrder(
+                "GET /api/v1/passenger/auth/csrf",
+                "POST /api/v1/passenger/auth/login",
+                "GET /api/v1/passenger/auth/session",
+                "POST /api/v1/passenger/auth/logout",
+                "GET /api/v1/passenger/openapi");
+        assertThat(mvc).containsExactlyInAnyOrder(
+                "GET /api/v1/passenger/me/voyage",
+                "GET /api/v1/passenger/me/itinerary",
+                "GET /api/v1/passenger/me/managed-reservations",
+                "GET /api/v1/passenger/dining/sessions",
+                "GET /api/v1/passenger/dining/sessions/{sessionId}/menu",
+                "GET /api/v1/passenger/dining/menu-files/{fileId}",
+                "GET /api/v1/passenger/dining/group",
+                "POST /api/v1/passenger/dining/reservations",
+                "GET /api/v1/passenger/dining/reservations/{reservationId}",
+                "POST /api/v1/passenger/dining/reservations/{reservationId}/transfer",
+                "POST /api/v1/passenger/dining/reservations/{reservationId}/attendees",
+                "POST /api/v1/passenger/dining/reservations/{reservationId}/attendees/{passengerId}/remove",
+                "POST /api/v1/passenger/dining/reservations/{reservationId}/cancel");
         assertThat(legacy).doesNotContainAnyElementsOf(mvc);
 
         Set<String> union = new LinkedHashSet<>(legacy);
@@ -56,6 +75,6 @@ class PassengerPortalRouteTests {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         assertThat(union).isEqualTo(catalog);
 
-        assertThat(handlers).noneMatch(handler -> handler.supports("/me/itinerary"));
+        assertThat(handlers.stream().toList()).isEmpty();
     }
 }
