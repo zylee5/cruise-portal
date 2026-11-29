@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class StaffSessions {
     public static final Duration INACTIVITY_LIMIT = Duration.ofMinutes(30);
+    public static final String CLEAR_COOKIE_ATTRIBUTE = StaffSessions.class.getName() + ".clearCookie";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> CREDENTIAL_MODES = Set.of("PERMANENT", "TEMPORARY");
 
@@ -150,6 +151,13 @@ public class StaffSessions {
 
     public void revokeAll(UUID accountId) {
         jdbc.update("DELETE FROM spring_session WHERE principal_name=?", accountId.toString());
+    }
+
+    public boolean hasActiveSession(UUID accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM spring_session WHERE principal_name = ?
+                  AND expiry_time > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint)
+                """, Boolean.class, accountId.toString()));
     }
 
     public void cleanupExpired() {

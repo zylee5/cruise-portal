@@ -2,6 +2,8 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection.ProtectedIdentity;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -423,21 +425,28 @@ class StaffAccountManagementTests extends StaffManagementTestSupport {
         LocalDate reference = LocalDate.of(2026, 11, 4);
         for (String date : List.of("2020-01-01", "2027-02-03", "2027-02-04")) {
             document.put("expirationDate", date);
-            assertThat(StaffIdentityProtection.warnings(mapper.valueToTree(document), reference)).containsExactly("PASSPORT_EXPIRING");
+            assertThat(StaffIdentityProtection.warnings(toProtected(document), reference)).containsExactly("PASSPORT_EXPIRING");
         }
         document.put("expirationDate", "2027-02-05");
-        assertThat(StaffIdentityProtection.warnings(mapper.valueToTree(document), reference)).isEmpty();
+        assertThat(StaffIdentityProtection.warnings(toProtected(document), reference)).isEmpty();
         document.put("expirationDate", "2027-02-28");
-        assertThat(StaffIdentityProtection.warnings(mapper.valueToTree(document), LocalDate.of(2026, 11, 30))).isNotEmpty();
+        assertThat(StaffIdentityProtection.warnings(toProtected(document), LocalDate.of(2026, 11, 30))).isNotEmpty();
         assertThat(protection.normalize("  STRAßE   Éva  ", false)).isEqualTo("strasse éva");
         assertThat(protection.normalize("00-AB 12", true)).isEqualTo("00ab12");
         UUID owner = UUID.randomUUID();
         UUID version = UUID.randomUUID();
-        var encrypted = protection.encrypt(owner, version, mapper.valueToTree(document));
-        assertThat(protection.decrypt(owner, version, encrypted.nonce(), encrypted.ciphertext())).isEqualTo(mapper.valueToTree(document));
+        ProtectedIdentity protectedDoc = toProtected(document);
+        var encrypted = protection.encrypt(owner, version, protectedDoc);
+        assertThat(protection.decrypt(owner, version, encrypted.nonce(), encrypted.ciphertext())).isEqualTo(protectedDoc);
         assertThatThrownBy(() -> protection.decrypt(UUID.randomUUID(), version, encrypted.nonce(), encrypted.ciphertext())).isInstanceOf(IllegalStateException.class);
         encrypted.ciphertext()[0] ^= 1;
         assertThatThrownBy(() -> protection.decrypt(owner, version, encrypted.nonce(), encrypted.ciphertext())).isInstanceOf(IllegalStateException.class);
+    }
+
+    private static ProtectedIdentity toProtected(Map<String, Object> document) {
+        return new ProtectedIdentity((String) document.get("fullName"), (String) document.get("dateOfBirth"),
+                (String) document.get("documentType"), (String) document.get("issuingCountry"),
+                (String) document.get("documentNumber"), (String) document.get("expirationDate"), null);
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"audit", "receipt", "session", "history", "credential", "account"})

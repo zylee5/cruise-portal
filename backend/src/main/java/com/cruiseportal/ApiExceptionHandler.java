@@ -63,10 +63,17 @@ class ApiExceptionHandler {
     private static String firstField(Throwable failure) {
         for (Throwable current = failure; current != null; current = current.getCause()) {
             if (current instanceof DatabindException databind && !databind.getPath().isEmpty()) {
+                var parts = new java.util.ArrayList<String>();
                 for (var reference : databind.getPath()) {
-                    if (reference.getPropertyName() != null && !reference.getPropertyName().isEmpty()) {
-                        return reference.getPropertyName();
+                    if (reference.getIndex() >= 0) {
+                        break;
                     }
+                    if (reference.getPropertyName() != null && !reference.getPropertyName().isEmpty()) {
+                        parts.add(reference.getPropertyName());
+                    }
+                }
+                if (!parts.isEmpty()) {
+                    return String.join(".", parts);
                 }
             }
         }

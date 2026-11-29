@@ -1,6 +1,6 @@
 package com.cruiseportal.staffaccess.portal;
 
-import com.cruiseportal.staffaccess.StaffIdentityProtection;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,23 +24,23 @@ public final class StaffApiRoutes {
             new Route("POST", "/auth/login", "Authenticate staff", Activity.STARTS),
             new Route("GET", "/auth/session", "Get current staff identity", Activity.NONE),
             new Route("POST", "/auth/logout", "Revoke the current session", Activity.NONE),
-            new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions", Activity.RENEWS),
-            new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission", Activity.RENEWS),
-            new Route("POST", "/accounts", "Create a pending staff account", Activity.RENEWS),
-            new Route("POST", "/accounts/search", "Search and filter staff accounts without placing names in URLs", Activity.RENEWS),
-            new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access", Activity.RENEWS),
-            new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history", Activity.RENEWS),
-            new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version", Activity.RENEWS),
-            new Route("POST", "/accounts/{staffId}/status", "Disable or reactivate an account", Activity.RENEWS),
-            new Route("POST", "/accounts/{staffId}/recovery", "Issue a 24-hour temporary recovery password", Activity.RENEWS),
-            new Route("GET", "/roles", "List venue roles and available permissions", Activity.RENEWS),
-            new Route("POST", "/roles", "Create a venue role", Activity.RENEWS),
-            new Route("POST", "/roles/{roleId}/preview", "Preview the impact of a venue role change", Activity.RENEWS),
-            new Route("PUT", "/roles/{roleId}", "Change a venue role after confirmation", Activity.RENEWS),
-            new Route("POST", "/roles/{roleId}/delete", "Delete an unassigned venue role", Activity.RENEWS),
-            new Route("GET", "/accounts/{staffId}/assignments", "List staff venue assignments", Activity.RENEWS),
-            new Route("PUT", "/accounts/{staffId}/assignments", "Replace all venue roles of a staff member in one save", Activity.RENEWS),
-            new Route("PUT", "/accounts/{staffId}/assignments/{venueType}/{venueId}", "Set or remove a staff venue role", Activity.RENEWS),
+            new Route("POST", "/auth/password", "Replace a temporary password and revoke sessions", Activity.RENEWS, true),
+            new Route("GET", "/accounts", "List staff accounts with staff.accounts.manage permission", Activity.RENEWS, true),
+            new Route("POST", "/accounts", "Create a pending staff account", Activity.RENEWS, true),
+            new Route("POST", "/accounts/search", "Search and filter staff accounts without placing names in URLs", Activity.RENEWS, true),
+            new Route("GET", "/accounts/{staffId}", "Read protected staff identity and current access", Activity.RENEWS, true),
+            new Route("GET", "/accounts/{staffId}/identity-history", "Read protected identity history", Activity.RENEWS, true),
+            new Route("PUT", "/accounts/{staffId}/identity", "Append a protected identity version", Activity.RENEWS, true),
+            new Route("POST", "/accounts/{staffId}/status", "Disable or reactivate an account", Activity.RENEWS, true),
+            new Route("POST", "/accounts/{staffId}/recovery", "Issue a 24-hour temporary recovery password", Activity.RENEWS, true),
+            new Route("GET", "/roles", "List venue roles and available permissions", Activity.RENEWS, true),
+            new Route("POST", "/roles", "Create a venue role", Activity.RENEWS, true),
+            new Route("POST", "/roles/{roleId}/preview", "Preview the impact of a venue role change", Activity.RENEWS, true),
+            new Route("PUT", "/roles/{roleId}", "Change a venue role after confirmation", Activity.RENEWS, true),
+            new Route("POST", "/roles/{roleId}/delete", "Delete an unassigned venue role", Activity.RENEWS, true),
+            new Route("GET", "/accounts/{staffId}/assignments", "List staff venue assignments", Activity.RENEWS, true),
+            new Route("PUT", "/accounts/{staffId}/assignments", "Replace all venue roles of a staff member in one save", Activity.RENEWS, true),
+            new Route("PUT", "/accounts/{staffId}/assignments/{venueType}/{venueId}", "Set or remove a staff venue role", Activity.RENEWS, true),
             new Route("GET", "/dining/restaurants", "List visible restaurants", Activity.RENEWS),
             new Route("POST", "/dining/restaurants", "Create a restaurant", Activity.RENEWS),
             new Route("PUT", "/dining/restaurants/{restaurantId}", "Change a restaurant", Activity.RENEWS),
@@ -76,8 +76,8 @@ public final class StaffApiRoutes {
             new Route("POST", "/dining/sessions/{sessionId}/entry/scan", "Scan a cruise card", Activity.RENEWS),
             new Route("POST", "/dining/sessions/{sessionId}/entry/admit", "Confirm dining admission", Activity.RENEWS),
             new Route("POST", "/dining/sessions/{sessionId}/entry/release", "Release one attendee place", Activity.RENEWS),
-            new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS),
-            new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS),
+            new Route("GET", "/activity/venues", "List activity venues for staff assignments", Activity.RENEWS, true),
+            new Route("GET", "/audit/events", "Read audit events with audit.read permission", Activity.RENEWS, true),
             new Route("GET", "/openapi", "Read the staff API description", Activity.NONE));
     private static final String UUID_PATTERN = "\\E[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\Q";
     private static final Map<String, Object> UUID_SCHEMA = Map.of("type", "string", "format", "uuid");

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface StaffAccess {
+    String ASSIGNMENT_PERMISSION = "staff.assignments.manage";
+
     enum VenueType { RESTAURANT, ACTIVITY_VENUE }
     record VenueRef(VenueType type, UUID venueId) {}
 

@@ -11,10 +11,28 @@ import org.springframework.stereotype.Repository;
 /** JDBC queries for staff identity resolution, administrative and venue permissions, and demo-guard checks. */
 @Repository
 class StaffAccessRepository {
+    record CurrentIdentityRow(UUID accountId, UUID versionId, byte[] nonce, byte[] ciphertext) {}
+
     private final JdbcTemplate jdbc;
 
     StaffAccessRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    Optional<CurrentIdentityRow> findCurrentIdentity(UUID accountId) {
+        return jdbc.query("""
+                SELECT v.staff_account_id, v.id, v.nonce, v.ciphertext
+                FROM staff_account a JOIN staff_identity_version v ON v.id = a.current_identity_id
+                WHERE a.id = ?
+                """, (rs, n) -> new CurrentIdentityRow(
+                rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getBytes(3), rs.getBytes(4)),
+                accountId).stream().findFirst();
+    }
+
+    List<String> adminPermissions(UUID accountId) {
+        return jdbc.queryForList(
+                "SELECT permission FROM staff_admin_permission WHERE staff_account_id=? ORDER BY permission",
+                String.class, accountId);
     }
 
     String findStaffId(UUID accountId) {

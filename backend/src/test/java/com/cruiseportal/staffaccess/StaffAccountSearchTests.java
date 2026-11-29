@@ -1,6 +1,7 @@
 package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -158,19 +159,18 @@ class StaffAccountSearchTests extends StaffManagementTestSupport {
     @Test
     void attentionReasonsUseTheShipLocalDateAndCalendarMonthWindow() {
         LocalDate reference = LocalDate.of(2026, 11, 30);
-        java.util.function.Function<String, List<String>> reasons = date -> StaffAccountManagement.attention("ACTIVE", false,
-                mapper.valueToTree(Map.of("expirationDate", date)), reference);
+        java.util.function.Function<String, List<String>> reasons = date -> StaffIdentityProtection.attention("ACTIVE", false,
+                date, reference);
         assertThat(reasons.apply("2026-11-29")).containsExactly("DOCUMENT_EXPIRED");
         assertThat(reasons.apply("2026-11-30")).containsExactly("DOCUMENT_EXPIRING");
         assertThat(reasons.apply("2027-02-28")).containsExactly("DOCUMENT_EXPIRING");
         assertThat(reasons.apply("2027-03-01")).isEmpty();
-        assertThat(StaffAccountManagement.attention("PENDING_ACTIVATION", false, mapper.valueToTree(Map.of("expirationDate", "2026-01-01")), reference))
+        assertThat(StaffIdentityProtection.attention("PENDING_ACTIVATION", false, "2026-01-01", reference))
                 .containsExactly("DOCUMENT_EXPIRED");
         for (String state : List.of("DISABLED", "ARCHIVED")) {
-            assertThat(StaffAccountManagement.attention(state, true, mapper.valueToTree(Map.of("expirationDate", "2026-01-01")), reference)).isEmpty();
+            assertThat(StaffIdentityProtection.attention(state, true, "2026-01-01", reference)).isEmpty();
         }
-        assertThat(StaffAccountManagement.attention("ACTIVE", false, mapper.valueToTree(Map.of("fullName", "No document date")), reference)).isEmpty();
-        assertThat(StaffAccountManagement.attention("ACTIVE", false, null, reference)).isEmpty();
+        assertThat(StaffIdentityProtection.attention("ACTIVE", false, null, reference)).isEmpty();
     }
     @Test
     void filteredPagesReturnEveryMatchOnceInDescendingOrderAndEndWithoutACursor() {
