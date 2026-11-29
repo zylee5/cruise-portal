@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 public class DiningLocks {
     private final JdbcTemplate jdbc;
 
-    DiningLocks(JdbcTemplate jdbc) {
+    public DiningLocks(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -22,5 +22,10 @@ public class DiningLocks {
         for (UUID id : ids.stream().distinct().sorted().toList()) {
             jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "dining-passenger:" + id);
         }
+    }
+
+    /** Serializes duplicate retries for one staff actor and mutation ID on dining entry release. */
+    public void lockEntryReceipt(UUID actorAccountId, UUID mutationId) {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", actorAccountId + ":" + mutationId);
     }
 }

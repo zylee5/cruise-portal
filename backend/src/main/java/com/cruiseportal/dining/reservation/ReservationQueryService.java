@@ -1,13 +1,14 @@
 package com.cruiseportal.dining.reservation;
 
 import com.cruiseportal.dining.DiningProblem;
-import com.cruiseportal.dining.DiningSession;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.api.DiningPlans;
 import com.cruiseportal.dining.reservation.ReservationRepository.AttendeeRow;
 import com.cruiseportal.dining.reservation.ReservationRepository.Header;
 import com.cruiseportal.dining.reservation.ReservationRepository.Place;
 import com.cruiseportal.dining.reservation.ReservationRepository.Snapshot;
+import com.cruiseportal.dining.restaurant.RestaurantRepository;
+import com.cruiseportal.dining.session.DiningSession;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerAccess.Eligibility;
 import com.cruiseportal.staffaccess.api.StaffAccess;
@@ -74,15 +75,18 @@ public class ReservationQueryService implements DiningPlans {
     }
 
     private final ReservationRepository repository;
-    private final DiningStore store;
+    private final DiningSessionRepository sessions;
+    private final RestaurantRepository restaurants;
     private final PassengerAccess passengers;
     private final VoyageDirectory voyages;
     private final StaffAccess staff;
 
-    ReservationQueryService(ReservationRepository repository, DiningStore store, PassengerAccess passengers, VoyageDirectory voyages,
+    ReservationQueryService(ReservationRepository repository, DiningSessionRepository sessions,
+            RestaurantRepository restaurants, PassengerAccess passengers, VoyageDirectory voyages,
             StaffAccess staff) {
         this.repository = repository;
-        this.store = store;
+        this.sessions = sessions;
+        this.restaurants = restaurants;
         this.passengers = passengers;
         this.voyages = voyages;
         this.staff = staff;
@@ -124,9 +128,9 @@ public class ReservationQueryService implements DiningPlans {
     }
 
     DiningSession.PassengerView sessionView(DiningSession session, Instant now, UUID viewer) {
-        var restaurant = store.restaurant(session.restaurantId(), false).orElseThrow();
+        var restaurant = restaurants.findById(session.restaurantId(), false).orElseThrow();
         var view = session.passengerView(restaurant.name(), restaurant.priceType(),
-                session.settings().seats() - store.activePlaces(session.id()), now);
+                session.settings().seats() - sessions.activePlaces(session.id()), now);
         return forViewer(List.of(view), session.voyageId(), viewer).getFirst();
     }
 
@@ -147,7 +151,7 @@ public class ReservationQueryService implements DiningPlans {
             return new Attendee(person.passengerId(), person.givenName(), person.surname(), !person.adult(),
                     person.adult() && person.eligible(), row.status(), row.releasedAt());
         }).toList();
-        var session = store.session(header.session());
+        var session = sessions.session(header.session());
         var view = sessionView(session, now, viewer);
         return new Reservation(id, header.status(), header.revision(), view, Person.from(people.get(header.creator())),
                 Person.from(people.get(header.manager())), attendees, new Viewer(viewer, viewer.equals(header.manager()), active.contains(viewer)),

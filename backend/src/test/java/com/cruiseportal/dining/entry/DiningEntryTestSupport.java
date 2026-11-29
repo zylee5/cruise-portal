@@ -1,4 +1,4 @@
-package com.cruiseportal.dining;
+package com.cruiseportal.dining.entry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,12 +9,16 @@ import static org.mockito.Mockito.when;
 
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
+import com.cruiseportal.dining.DiningLocks;
+import com.cruiseportal.dining.DiningProblem;
+import com.cruiseportal.dining.DiningSavepoint;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.dining.reservation.ReservationServices;
+import com.cruiseportal.dining.restaurant.RestaurantRepository;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffActor;
-import com.cruiseportal.staffaccess.api.StaffRouteHandler.Response;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -46,10 +50,11 @@ abstract class DiningEntryTestSupport {
     final Map<String, UUID> cards = new HashMap<>();
     JdbcTemplate jdbc;
     DataSourceTransactionManager manager;
-    DiningStore store;
+    DiningSessionRepository store;
+    RestaurantRepository restaurants;
     ReservationServices.Commands reservations;
     ReservationQueryService queries;
-    DiningEntry service;
+    DiningEntryService service;
     PassengerAccess passengers;
     StaffAccess staff;
     AuditTrail audit;
@@ -73,7 +78,8 @@ abstract class DiningEntryTestSupport {
         var source = new DriverManagerDataSource(databaseUrl, username(), password());
         jdbc = new JdbcTemplate(source);
         manager = new DataSourceTransactionManager(source);
-        store = new DiningStore(jdbc);
+        store = new DiningSessionRepository(jdbc, mapper);
+        restaurants = new RestaurantRepository(jdbc);
         staff = mock(StaffAccess.class);
         actor = staffAccount();
         var identity = new StaffActor(actor, jdbc.queryForObject("SELECT staff_id FROM staff_account WHERE id=?", String.class, actor));
@@ -129,11 +135,13 @@ abstract class DiningEntryTestSupport {
             return Optional.of(new PassengerAccess.CardHolder(person.passengerId(), person.givenName(), person.surname(), !person.adult(), person.eligible()));
         });
         var locks = new DiningLocks(jdbc);
-        var services = ReservationServices.create(jdbc, store, locks, new DiningSavepoint(manager), passengers,
+        var savepoint = new DiningSavepoint(manager);
+        var services = ReservationServices.create(jdbc, store, restaurants, locks, savepoint, passengers,
                 mock(com.cruiseportal.voyage.api.VoyageDirectory.class), staff, mapper);
         reservations = services.commands();
         queries = services.queries();
-        service = new DiningEntry(jdbc, mapper, store, locks, passengers, staff, audit, manager);
+        service = new DiningEntryService(new DiningEntryRepository(jdbc), store, restaurants, locks, savepoint,
+                passengers, staff, audit, mapper);
     }
 
     @AfterEach
@@ -186,20 +194,52 @@ abstract class DiningEntryTestSupport {
         return id;
     }
 
-    UUID attendee(UUID session, UUID passenger) { return jdbc.queryForObject("SELECT id FROM dining_reservation_attendee WHERE session_id=? AND passenger_id=?", UUID.class, session, passenger); }
-    JsonNode scan(UUID session, String card) { return call(session, "scan", Map.of("credential", card)); }
-    JsonNode admit(UUID session, JsonNode scan) { return call(session, "admit", Map.of("scanId", scan.path("scanId").asString())); }
-    JsonNode release(UUID session, UUID attendee, UUID mutation) { return call(session, "release", Map.of("attendeeId", attendee, "mutationId", mutation)); }
-    JsonNode page(UUID session) { return call(session, "", null); }
+    UUID attendee(UUID session, UUID passenger) {
+        return jdbc.queryForObject("SELECT id FROM dining_reservation_attendee WHERE session_id=? AND passenger_id=?", UUID.class, session, passenger);
+    }
+
+    JsonNode scan(UUID session, String card) {
+        return call(session, "scan", Map.of("credential", card));
+    }
+
+    JsonNode admit(UUID session, JsonNode scan) {
+        return call(session, "admit", Map.of("scanId", scan.path("scanId").asString()));
+    }
+
+    JsonNode release(UUID session, UUID attendee, UUID mutation) {
+        return call(session, "release", Map.of("attendeeId", attendee, "mutationId", mutation));
+    }
+
+    JsonNode page(UUID session) {
+        return call(session, "", null);
+    }
 
     JsonNode call(UUID session, String action, Map<String, ?> body) {
-        try {
-            Response result = service.handle(body == null ? "GET" : "POST", "/dining/sessions/" + session + "/entry" + (action.isEmpty() ? "" : "/" + action),
-                    body == null ? Map.of() : Map.of("_body", mapper.writeValueAsString(body)), UUID.randomUUID());
-            return mapper.valueToTree(result.body());
-        } catch (DiningProblem failure) {
-            return mapper.valueToTree(failure.response(UUID.randomUUID()).body());
+        return new TransactionTemplate(manager).execute(status -> {
+            try {
+                Object result = switch (action) {
+                    case "" -> DiningEntryController.toPageResponse(service.page(session));
+                    case "scan" -> DiningEntryController.toOutcomeResponse(service.scan(
+                            session, body.get("credential") instanceof String value ? value : null, UUID.randomUUID()));
+                    case "admit" -> DiningEntryController.toOutcomeResponse(service.admit(
+                            session, toUuid(body.get("scanId")),
+                            body.get("reason") instanceof String value ? value : null, UUID.randomUUID()));
+                    case "release" -> DiningEntryController.toReleaseResponse(service.release(
+                            session, toUuid(body.get("mutationId")), toUuid(body.get("attendeeId")), UUID.randomUUID()));
+                    default -> throw new IllegalArgumentException("Unknown action: " + action);
+                };
+                return mapper.valueToTree(result);
+            } catch (DiningProblem failure) {
+                return mapper.valueToTree(failure.response(UUID.randomUUID()).body());
+            }
+        });
+    }
+
+    private static UUID toUuid(Object value) {
+        if (value instanceof UUID id) {
+            return id;
         }
+        return value instanceof String text ? UUID.fromString(text) : null;
     }
 
     JsonNode reservation(UUID session, UUID person) {
@@ -229,7 +269,15 @@ abstract class DiningEntryTestSupport {
         }
     }
 
-    Instant now() { return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant(); }
-    private static String username() { return System.getenv("SPRING_DATASOURCE_USERNAME"); }
-    private static String password() { return System.getenv("SPRING_DATASOURCE_PASSWORD"); }
+    Instant now() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+    }
+
+    private static String username() {
+        return System.getenv("SPRING_DATASOURCE_USERNAME");
+    }
+
+    private static String password() {
+        return System.getenv("SPRING_DATASOURCE_PASSWORD");
+    }
 }

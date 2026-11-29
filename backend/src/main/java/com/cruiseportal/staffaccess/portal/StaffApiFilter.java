@@ -52,8 +52,11 @@ class StaffApiFilter extends OncePerRequestFilter {
     private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
     private static final String SESSION_CONTEXT = StaffApiFilter.class.getName() + ".sessionContext";
     private static final Pattern BULK_ASSIGNMENTS = Pattern.compile("^/accounts/STAFF-[0-9]{6,19}/assignments$");
+    private static final Pattern DINING_BATCH = Pattern.compile(
+            "^/dining/restaurants/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/sessions/batch(?:-preview)?$");
     private static final int DEFAULT_BODY_LIMIT = 8192;
     private static final int BULK_ASSIGNMENT_BODY_LIMIT = 32768;
+    private static final int DINING_BATCH_BODY_LIMIT = 65536;
 
     private record SessionContext(Session session, StaffActor actor, boolean temporary) {}
 
@@ -135,7 +138,8 @@ class StaffApiFilter extends OncePerRequestFilter {
                     }
                 } else if (route == null && (request.getMethod().equals("POST") || request.getMethod().equals("PUT"))) {
                     int limit = BULK_ASSIGNMENTS.matcher(path).matches()
-                            ? BULK_ASSIGNMENT_BODY_LIMIT : DEFAULT_BODY_LIMIT;
+                            ? BULK_ASSIGNMENT_BODY_LIMIT
+                            : DINING_BATCH.matcher(path).matches() ? DINING_BATCH_BODY_LIMIT : DEFAULT_BODY_LIMIT;
                     if (request.getContentLengthLong() > limit) {
                         write(response, StaffResult.error(413, "REQUEST_TOO_LARGE", id));
                         return;

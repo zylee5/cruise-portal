@@ -78,7 +78,9 @@ class MenuPlanConcurrencyTests {
         };
         var scanner = mock(MenuScanner.class);
         var files = new MenuFiles(jdbc, mapper, access, audit, storage, scanner, manager);
-        var api = new DiningMenus(jdbc, mapper, access, directory, new DiningStore(jdbc), audit, files, manager);
+        var api = new DiningMenus(jdbc, mapper, access, directory,
+                new com.cruiseportal.dining.restaurant.RestaurantRepository(jdbc),
+                new com.cruiseportal.dining.session.DiningSessionRepository(jdbc, mapper), audit, files, manager);
         var created = tx.execute(status -> api.handle("POST", "/dining/restaurants/" + restaurant + "/menus", Map.of("_body", mapper.writeValueAsString(map(
                 "mutationId", UUID.randomUUID(), "name", "Lunch", "format", "DISHES", "mealPeriod", "LUNCH", "sections", List.of(map("name", "Mains", "dishes", List.of(map("name", "Soup"))))))), UUID.randomUUID()));
         var menu = mapper.readTree(mapper.writeValueAsBytes(created.body())).path("id").asString();

@@ -40,7 +40,8 @@ class DiningReservationConcurrencyTests {
     private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
     private DataSourceTransactionManager transactionManager;
-    private DiningStore store;
+    private com.cruiseportal.dining.session.DiningSessionRepository store;
+    private com.cruiseportal.dining.restaurant.RestaurantRepository restaurants;
     private UUID voyage;
     private UUID ada;
     private UUID ben;
@@ -60,7 +61,8 @@ class DiningReservationConcurrencyTests {
         jdbc = new JdbcTemplate(source);
         transactionManager = new DataSourceTransactionManager(source);
         transactions = new TransactionTemplate(transactionManager);
-        store = new DiningStore(jdbc);
+        store = new com.cruiseportal.dining.session.DiningSessionRepository(jdbc);
+        restaurants = new com.cruiseportal.dining.restaurant.RestaurantRepository(jdbc);
         String fixtures = new ClassPathResource("fixtures/F04__fictional_foundation.sql").getContentAsString(StandardCharsets.UTF_8);
         transactions.executeWithoutResult(status -> jdbc.execute(fixtures));
         ada = passenger("Ada");
@@ -489,7 +491,8 @@ class DiningReservationConcurrencyTests {
             List<UUID> ids = invocation.getArgument(0);
             return people.stream().filter(person -> ids.contains(person.passengerId())).toList();
         });
-        return ReservationServices.create(jdbc, store, new DiningLocks(jdbc), new DiningSavepoint(transactionManager), access,
+        return ReservationServices.create(jdbc, store, restaurants, new DiningLocks(jdbc),
+                new DiningSavepoint(transactionManager), access,
                 mock(com.cruiseportal.voyage.api.VoyageDirectory.class), mock(com.cruiseportal.staffaccess.api.StaffAccess.class), mapper);
     }
 

@@ -1,5 +1,6 @@
-package com.cruiseportal.dining;
+package com.cruiseportal.dining.session;
 
+import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.ResultSet;
@@ -10,26 +11,14 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.Set;
 import java.util.UUID;
 
-/** A dining session row. Public for the dining capability packages. */
+/** A dining session row and pure schedule/availability rules. Public within the dining module only. */
 public record DiningSession(UUID id, UUID restaurantId, UUID voyageId, String timezone, Settings settings,
         Instant startsAt, Instant endsAt, long revision) {
 
     public record Settings(LocalDate date, String mealPeriod, LocalTime start, LocalTime end, int seats, String admission,
             LocalDateTime opens, LocalDateTime closes) {
-        static Settings from(DiningRequest request, Schedule voyage) {
-            LocalDate date = request.date("sessionDate");
-            DiningProblem.require(!date.isBefore(voyage.startDate()) && !date.isAfter(voyage.endDate()), "sessionDate");
-            LocalTime start = request.time("localStart");
-            LocalTime end = request.time("localEnd");
-            DiningProblem.require(end.isAfter(start), "localEnd");
-            return new Settings(date, request.choice("mealPeriod", Set.of("BREAKFAST", "LUNCH", "DINNER")),
-                    start, end, request.seats("seats"), request.choice("admissionType", DiningRequest.ADMISSION_TYPES),
-                    request.optionalDateTime("bookingOpensLocal"), request.optionalDateTime("bookingClosesLocal"));
-        }
-
         boolean sameSchedule(Settings current) {
             return date.equals(current.date) && mealPeriod.equals(current.mealPeriod)
                     && start.equals(current.start) && end.equals(current.end);

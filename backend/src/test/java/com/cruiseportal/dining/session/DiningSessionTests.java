@@ -1,12 +1,13 @@
-package com.cruiseportal.dining;
+package com.cruiseportal.dining.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cruiseportal.dining.DiningProblem;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +18,7 @@ class DiningSessionTests {
 
     @Test
     void rejectsNonexistentAndAmbiguousScheduleTimes() {
-        for (var time : new LocalDateTime[]{LocalDateTime.parse("2026-03-08T02:30"), LocalDateTime.parse("2026-11-01T01:30")}) {
+        for (var time : new LocalDateTime[] {LocalDateTime.parse("2026-03-08T02:30"), LocalDateTime.parse("2026-11-01T01:30")}) {
             var settings = new DiningSession.Settings(time.toLocalDate(), "BREAKFAST", time.toLocalTime(), LocalTime.of(8, 0),
                     100, "RESERVATION_ONLY", null, null);
             assertInvalidField(settings, "localStart");

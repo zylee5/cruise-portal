@@ -4,6 +4,9 @@ import static com.cruiseportal.dining.MenuContent.map;
 
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
+import com.cruiseportal.dining.restaurant.RestaurantRepository;
+import com.cruiseportal.dining.session.DiningSession;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueRef;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
@@ -28,25 +31,28 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class DiningMenus {
-    static final String PERMISSION = "dining.menus.manage";
-    static final String SCAN_PERMISSION = "dining.attendance.scan";
+    public static final String PERMISSION = "dining.menus.manage";
+    public static final String SCAN_PERMISSION = "dining.attendance.scan";
     private static final List<String> MEALS = List.of("BREAKFAST", "LUNCH", "DINNER");
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final StaffAccess access;
     private final VoyageDirectory voyages;
-    private final DiningStore store;
+    private final RestaurantRepository restaurants;
+    private final DiningSessionRepository sessions;
     private final AuditTrail audit;
     private final MenuFiles files;
     private final TransactionTemplate writes;
 
-    DiningMenus(JdbcTemplate jdbc, ObjectMapper mapper, StaffAccess access, VoyageDirectory voyages, DiningStore store,
+    DiningMenus(JdbcTemplate jdbc, ObjectMapper mapper, StaffAccess access, VoyageDirectory voyages,
+            RestaurantRepository restaurants, DiningSessionRepository sessions,
             AuditTrail audit, MenuFiles files, PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.access = access;
         this.voyages = voyages;
-        this.store = store;
+        this.restaurants = restaurants;
+        this.sessions = sessions;
         this.audit = audit;
         this.files = files;
         writes = new TransactionTemplate(manager);
@@ -140,9 +146,9 @@ public class DiningMenus {
             return new Response(status, status == 204 ? null : tree(receipt.get("result_body")));
         }
         if (parts[2].equals("sessions")) {
-            store.lockSession(id).orElseThrow(() -> new DiningProblem(404, "SESSION_NOT_FOUND", "The session does not exist."));
+            sessions.lockSession(id).orElseThrow(() -> new DiningProblem(404, "SESSION_NOT_FOUND", "The session does not exist."));
         }
-        store.restaurant(restaurant, true).orElseThrow(() -> new DiningProblem(404, "RESTAURANT_NOT_FOUND", "The restaurant does not exist."));
+        restaurants.findById(restaurant, true).orElseThrow(() -> new DiningProblem(404, "RESTAURANT_NOT_FOUND", "The restaurant does not exist."));
         Response response;
         if (parts[2].equals("menu-files")) {
             response = new Response(200, path.endsWith("/dismiss") ? files.dismiss(id, actor, requestId) : files.cancel(id));
@@ -635,7 +641,7 @@ public class DiningMenus {
         var result = map("id", s.id(), "sessionDate", s.settings().date().toString(), "mealPeriod", s.settings().mealPeriod(),
                 "localStart", s.settings().start().toString(), "localEnd", s.settings().end().toString());
         if (passenger) {
-            result.put("restaurantName", store.restaurant(s.restaurantId(), false).orElseThrow().name());
+            result.put("restaurantName", restaurants.findById(s.restaurantId(), false).orElseThrow().name());
         } else {
             result.put("restaurantId", s.restaurantId());
             result.put("voyageId", s.voyageId());

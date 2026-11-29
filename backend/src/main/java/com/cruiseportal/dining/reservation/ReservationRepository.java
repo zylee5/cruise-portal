@@ -1,6 +1,6 @@
 package com.cruiseportal.dining.reservation;
 
-import com.cruiseportal.dining.DiningSession;
+import com.cruiseportal.dining.session.DiningSession;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;

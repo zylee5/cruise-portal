@@ -46,7 +46,8 @@ class DiningMenusTests {
     @Autowired PlatformTransactionManager manager;
     @Autowired VoyageDirectory voyages;
     @Autowired AuditTrail audit;
-    @Autowired DiningStore store;
+    @Autowired com.cruiseportal.dining.restaurant.RestaurantRepository restaurants;
+    @Autowired com.cruiseportal.dining.session.DiningSessionRepository sessions;
     @TempDir Path samples;
     StaffAccess access;
     DiningMenus menus;
@@ -85,7 +86,7 @@ class DiningMenusTests {
             }
         };
         files = new MenuFiles(jdbc, mapper, access, audit, storage, bytes -> scan.get(), manager);
-        menus = new DiningMenus(jdbc, mapper, access, voyages, store, audit, files, manager);
+        menus = new DiningMenus(jdbc, mapper, access, voyages, restaurants, sessions, audit, files, manager);
     }
 
     @Test
@@ -221,7 +222,7 @@ class DiningMenusTests {
         assertThat(mapper.valueToTree(menus.passengerMenu(menus.session(session))).path("everyDay").size()).isEqualTo(1);
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, store, null), store, menus, files);
+        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, sessions, null), sessions, menus, files);
         assertThat(passengerMenus.sessionMenuSessionId(session)).isEqualTo(session);
         UUID later = session(today.plusDays(3), "DINNER", "18:00", "20:00");
         assertThatThrownBy(() -> passengerMenus.sessionMenuSessionId(later))
@@ -410,7 +411,7 @@ class DiningMenusTests {
         session(today.plusDays(1), "LUNCH", "12:00", "14:00");
         var passenger = mock(PassengerAccess.class);
         when(passenger.currentVoyageId()).thenReturn(java.util.Optional.of(voyage));
-        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, store, null), store, menus, files);
+        var passengerMenus = MenuQueries.create(new PassengerDiningService(passenger, voyages, sessions, null), sessions, menus, files);
         assertThat(passengerMenus.menuFileBytes(file)).isEqualTo(good);
         assertThatThrownBy(() -> passengerMenus.menuFileBytes(cancelled))
                 .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.status()).isEqualTo(404));

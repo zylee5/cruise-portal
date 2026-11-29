@@ -2,13 +2,14 @@ package com.cruiseportal.dining.reservation;
 
 import com.cruiseportal.dining.DiningLocks;
 import com.cruiseportal.dining.DiningSavepoint;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.reservation.ReservationCommandService.AddAttendees;
 import com.cruiseportal.dining.reservation.ReservationCommandService.CancelReservation;
 import com.cruiseportal.dining.reservation.ReservationCommandService.CreateReservation;
 import com.cruiseportal.dining.reservation.ReservationCommandService.RemoveAttendee;
 import com.cruiseportal.dining.reservation.ReservationCommandService.TransferReservation;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Reservation;
+import com.cruiseportal.dining.restaurant.RestaurantRepository;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.voyage.api.VoyageDirectory;
@@ -53,11 +54,12 @@ public final class ReservationServices {
 
     private ReservationServices() {}
 
-    public static Services create(JdbcTemplate jdbc, DiningStore store, DiningLocks locks, DiningSavepoint savepoint,
-            PassengerAccess passengers, VoyageDirectory voyages, StaffAccess staff, ObjectMapper mapper) {
+    public static Services create(JdbcTemplate jdbc, DiningSessionRepository sessions, RestaurantRepository restaurants,
+            DiningLocks locks, DiningSavepoint savepoint, PassengerAccess passengers, VoyageDirectory voyages,
+            StaffAccess staff, ObjectMapper mapper) {
         var repository = new ReservationRepository(jdbc);
-        var queries = new ReservationQueryService(repository, store, passengers, voyages, staff);
-        var commands = new ReservationCommandService(repository, queries, store, locks, savepoint, passengers, mapper);
+        var queries = new ReservationQueryService(repository, sessions, restaurants, passengers, voyages, staff);
+        var commands = new ReservationCommandService(repository, queries, sessions, locks, savepoint, passengers, mapper);
         return new Services(new Commands(commands), queries);
     }
 }
