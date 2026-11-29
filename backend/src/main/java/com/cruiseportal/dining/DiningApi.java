@@ -56,13 +56,12 @@ class DiningApi implements StaffRouteHandler {
     private final AuditTrail audit;
     private final DiningStore store;
     private final DiningBatch batch;
-    private final ReservationQueryService reservationQueries;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final TransactionTemplate writeTransaction;
 
     DiningApi(StaffAccess access, VoyageDirectory voyages, AuditTrail audit, DiningStore store, DiningBatch batch,
-            ReservationQueryService reservationQueries, DiningMenus menus, DiningEntry entry, JdbcTemplate jdbc,
+            DiningMenus menus, DiningEntry entry, JdbcTemplate jdbc,
             ObjectMapper mapper, PlatformTransactionManager manager) {
         this.entry = entry;
         this.access = access;
@@ -71,7 +70,6 @@ class DiningApi implements StaffRouteHandler {
         this.audit = audit;
         this.store = store;
         this.batch = batch;
-        this.reservationQueries = reservationQueries;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.writeTransaction = new TransactionTemplate(manager);
@@ -104,9 +102,6 @@ class DiningApi implements StaffRouteHandler {
                 return menus.handle(method, path, input, requestId);
             }
             if ("GET".equals(method)) {
-                if (path.startsWith("/dining/sessions/") && path.endsWith("/reservations")) {
-                    return new Response(200, reservationQueries.sessionReservations(UUID.fromString(path.split("/")[3])));
-                }
                 return new Response(200, Map.of("items", read(path, input)));
             }
             if (path.endsWith("/sessions/batch-preview")) {

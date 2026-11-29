@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 @Component
 class StaffCsrfTokenRepository implements CsrfTokenRepository {
     static final String COOKIE = StaffCsrfTokenRepository.class.getName() + ".cookie";
+    static final String SESSION = StaffCsrfTokenRepository.class.getName() + ".session";
+    static final String SESSION_LOADED = StaffCsrfTokenRepository.class.getName() + ".sessionLoaded";
     private final StaffAccessService service;
     StaffCsrfTokenRepository(StaffAccessService service) {
         this.service = service;
@@ -29,7 +31,9 @@ class StaffCsrfTokenRepository implements CsrfTokenRepository {
         return new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", StaffAccessService.token());
     }
     public CsrfToken loadToken(HttpServletRequest request) {
-        var session = service.session(cookie(request));
+        org.springframework.session.Session session = Boolean.TRUE.equals(request.getAttribute(SESSION_LOADED))
+                ? (org.springframework.session.Session) request.getAttribute(SESSION)
+                : service.session(cookie(request));
         if (session == null) {
             return null;
         }

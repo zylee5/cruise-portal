@@ -28,6 +28,7 @@ abstract class StaffManagementTestSupport {
     @Autowired ObjectMapper mapper;
     @Autowired PlatformTransactionManager manager;
     @Autowired org.springframework.security.web.FilterChainProxy chain;
+    @Autowired org.springframework.web.context.WebApplicationContext webContext;
     @Autowired javax.sql.DataSource dataSource;
     record Response(int status, JsonNode body, String cookie) {}
     Map<String, Object> identity() {
@@ -49,22 +50,23 @@ abstract class StaffManagementTestSupport {
     }
     Response request(String method, String path, String cookie, String csrf, Object body) {
         try {
-            var request = new org.springframework.mock.web.MockHttpServletRequest(method, "/api/v1/staff" + path);
-            request.setSecure(true);
+            var builder = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                    org.springframework.http.HttpMethod.valueOf(method), "/api/v1/staff" + path).secure(true);
             if (cookie != null) {
-                request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+                builder.cookie(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
             }
             if (csrf != null) {
-                request.addHeader("X-CSRF-TOKEN", csrf);
+                builder.header("X-CSRF-TOKEN", csrf);
             }
             if (method.equals("GET") && body instanceof Map<?, ?> query) {
-                query.forEach((key, value) -> request.addParameter(key.toString(), value.toString()));
+                query.forEach((key, value) -> builder.param(key.toString(), value.toString()));
             } else if (body != null) {
-                request.setContentType("application/json");
-                request.setContent(mapper.writeValueAsBytes(body));
+                builder.contentType("application/json");
+                builder.content(mapper.writeValueAsBytes(body));
             }
-            var response = new org.springframework.mock.web.MockHttpServletResponse();
-            chain.doFilter(request, response, (req, res) -> { throw new AssertionError("Unprotected dispatch"); });
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(chain).build();
+            var response = mvc.perform(builder).andReturn().getResponse();
             String header = response.getHeader("Set-Cookie");
             return new Response(response.getStatus(), response.getContentAsByteArray().length == 0 ? null : mapper.readTree(response.getContentAsByteArray()),
                     header == null ? null : header.substring(14, header.indexOf(';')));

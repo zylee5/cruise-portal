@@ -1,4 +1,4 @@
-package com.cruiseportal.passenger;
+package com.cruiseportal.passenger.portal;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -17,8 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** Passenger JDBC session storage. Public within the passenger module only. */
 @Component
-class PassengerSessions {
+public class PassengerSessions {
     private static final Duration INACTIVITY = Duration.ofMinutes(30);
     private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate jdbc;
@@ -97,7 +98,7 @@ class PassengerSessions {
         return session;
     }
 
-    void signIn(Session session, UUID passengerId) {
+    public void signIn(Session session, UUID passengerId) {
         session.changeSessionId();
         session.setAttribute("passengerId", passengerId.toString());
         session.setAttribute("csrfToken", token());
@@ -111,17 +112,17 @@ class PassengerSessions {
         sessions.save(session);
     }
 
-    void end(Session session) {
+    public void end(Session session) {
         if (session != null) {
             sessions.deleteById(session.getId());
         }
     }
 
-    void cleanup() {
+    public void cleanup() {
         jdbc.update("DELETE FROM passenger_session WHERE expiry_time <= ?", now().toEpochMilli());
     }
 
-    Instant now() {
+    public Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
 
@@ -130,7 +131,7 @@ class PassengerSessions {
         return id == null ? null : UUID.fromString(id);
     }
 
-    static String token() {
+    public static String token() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

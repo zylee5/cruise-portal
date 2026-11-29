@@ -7,8 +7,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.support.GenericConversionService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
-import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -85,19 +87,25 @@ class StaffSecurityConfiguration {
                 .csrf(csrf -> csrf.csrfTokenRepository(repository).csrfTokenRequestHandler(handler)
                         .requireCsrfProtectionMatcher(request -> request.getRequestURI().startsWith("/api/v1/staff/")
                                 && CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)))
-                .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, denied) -> filter.csrfDenied(request)))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, auth) -> filter.authenticationRequired(request))
+                        .accessDeniedHandler((request, response, denied) -> filter.accessDenied(request, denied)))
                 .requestCache(cache -> cache.disable())
                 .securityContext(context -> context.requireExplicitSave(true))
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/auth/csrf", "/api/v1/staff/openapi").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/staff/auth/login", "/api/v1/staff/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/staff/auth/session")
+                        .hasAnyAuthority(StaffApiFilter.AUTHORITY_STAFF, StaffApiFilter.AUTHORITY_TEMPORARY)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/staff/auth/password")
+                        .hasAnyAuthority(StaffApiFilter.AUTHORITY_STAFF, StaffApiFilter.AUTHORITY_TEMPORARY)
+                        .requestMatchers("/api/v1/staff/**").hasAuthority(StaffApiFilter.AUTHORITY_STAFF)
+                        .anyRequest().denyAll())
                 .addFilterBefore(filter, CsrfFilter.class)
-                .addFilterAfter((request, response, chain) -> {
-                    var httpRequest = (jakarta.servlet.http.HttpServletRequest) request;
-                    if (httpRequest.getRequestURI().startsWith("/api/v1/staff/")) {
-                        filter.dispatch(httpRequest);
-                    } else {
-                        chain.doFilter(request, response);
-                    }
-                }, CsrfFilter.class).build();
+                .addFilterAfter((request, response, chain) -> filter.dispatch(
+                        (jakarta.servlet.http.HttpServletRequest) request,
+                        (jakarta.servlet.http.HttpServletResponse) response, chain), AuthorizationFilter.class)
+                .build();
     }
     @Bean
     org.springframework.boot.web.servlet.FilterRegistrationBean<StaffApiFilter> filterRegistration(StaffApiFilter filter) {

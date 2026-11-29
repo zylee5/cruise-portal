@@ -39,12 +39,20 @@ public final class DiningProblem extends RuntimeException {
         }
     }
 
+    int status() {
+        return status;
+    }
+
     String code() {
         return code;
     }
 
     String fieldName() {
         return field;
+    }
+
+    Map<String, Object> details() {
+        return details;
     }
 
     Response response(UUID requestId) {

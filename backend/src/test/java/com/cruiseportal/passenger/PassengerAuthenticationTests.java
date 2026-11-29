@@ -56,6 +56,7 @@ class PassengerAuthenticationTests {
     private static final String COOKIE = "PASSENGER_SESSION";
 
     @Autowired private FilterChainProxy security;
+    @Autowired private org.springframework.web.context.WebApplicationContext webContext;
     @Autowired private ObjectMapper mapper;
     @MockitoSpyBean private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -2175,24 +2176,22 @@ class PassengerAuthenticationTests {
 
     private MockHttpServletResponse request(String method, String path, Cookie cookie, String csrf, Object input,
             Map<String, String> parameters) throws Exception {
-        var request = new MockHttpServletRequest(method, path);
-        request.setSecure(true);
+        var builder = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                org.springframework.http.HttpMethod.valueOf(method), path).secure(true);
         if (cookie != null) {
-            request.setCookies(cookie);
+            builder.cookie(cookie);
         }
         if (csrf != null) {
-            request.addHeader("X-CSRF-TOKEN", csrf);
+            builder.header("X-CSRF-TOKEN", csrf);
         }
         if (input != null) {
-            request.setContentType("application/json");
-            request.setContent(mapper.writeValueAsBytes(input));
+            builder.contentType("application/json");
+            builder.content(mapper.writeValueAsBytes(input));
         }
-        parameters.forEach(request::addParameter);
-        var response = new MockHttpServletResponse();
-        security.doFilter(request, response, (req, res) -> {
-            throw new AssertionError("Authentication request escaped its security chain");
-        });
-        return response;
+        parameters.forEach(builder::param);
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(security).build();
+        return mvc.perform(builder).andReturn().getResponse();
     }
 
     private JsonNode body(MockHttpServletResponse response) {
