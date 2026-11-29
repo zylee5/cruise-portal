@@ -1,9 +1,10 @@
 package com.cruiseportal.staffaccess;
 
-import com.cruiseportal.staffaccess.api.StaffActor;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection.IdentityInput;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection.ProtectedIdentity;
 import java.sql.Connection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -13,12 +14,30 @@ import tools.jackson.databind.ObjectMapper;
 /** Local/disposable fixture support; excluded from application runtime artifacts. */
 public final class StaffFixtureSupport {
     private StaffFixtureSupport() {}
+
     public static void complete(Connection connection, UUID accountId, String staffId, String label, boolean grantAdmin) {
         completeNamed(connection, accountId, staffId, "Fictional " + label, grantAdmin);
     }
+
     public static void completeNamed(Connection connection, UUID accountId, String staffId, String name, boolean grantAdmin) {
         completeIdentity(connection, accountId, staffId, name, "1990-01-01", "FICTIONAL-" + accountId, grantAdmin);
     }
+
+    /** Inserts one encrypted identity version and sets it as the account's current identity. */
+    static void appendIdentity(JdbcTemplate jdbc, StaffIdentityProtection protection, UUID accountId,
+            ProtectedIdentity identity, UUID changedByAccountId) {
+        UUID version = jdbc.queryForObject("SELECT uuidv7()", UUID.class);
+        var encrypted = protection.encrypt(accountId, version, identity);
+        jdbc.update("""
+                INSERT INTO staff_identity_version(id, staff_account_id, version, ciphertext, nonce, key_version,
+                    normalization_version, document_digest, name_birth_digest, changed_by)
+                SELECT ?, ?, coalesce(max(version), 0) + 1, ?, ?, 'v1', 1, ?, ?, ?
+                FROM staff_identity_version WHERE staff_account_id = ?
+                """, version, accountId, encrypted.ciphertext(), encrypted.nonce(),
+                protection.documentDigest(identity), protection.nameDigest(identity), changedByAccountId, accountId);
+        jdbc.update("UPDATE staff_account SET current_identity_id = ? WHERE id = ?", version, accountId);
+    }
+
     /** Adds the first encrypted identity with the given details, and optionally the administrator permissions. */
     public static void completeIdentity(Connection connection, UUID accountId, String staffId, String name, String dateOfBirth,
             String documentNumber, boolean grantAdmin) {
@@ -26,17 +45,17 @@ public final class StaffFixtureSupport {
         var protection = new StaffIdentityProtection(mapper, System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
                 System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE"));
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-        var accounts = new StaffAccountManagement(jdbc, null, protection, new Argon2PasswordEncoder(16, 32, 1, 65536, 3), mapper);
         var account = jdbc.queryForMap("SELECT * FROM staff_account WHERE id=? FOR UPDATE", accountId);
         if (account.get("current_identity_id") == null) {
-            var identity = mapper.valueToTree(Map.of("fullName", name, "dateOfBirth", dateOfBirth, "documentType", "PASSPORT",
-                    "issuingCountry", "MY", "documentNumber", documentNumber, "expirationDate", "2030-12-31"));
-            accounts.appendIdentity(account, protection.identity(identity), new StaffActor(accountId, staffId), mapper.createObjectNode());
+            var identity = protection.validateIdentity(new IdentityInput(
+                    name, dateOfBirth, "PASSPORT", "MY", documentNumber, "2030-12-31", true));
+            appendIdentity(jdbc, protection, accountId, identity, accountId);
             jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
             audit(jdbc, "STAFF_LOCAL_IDENTITY_COMPLETE", staffId);
         }
         if (grantAdmin) {
-            for (String permission : List.of("staff.accounts.manage", "staff.roles.manage", "staff.assignments.manage", "dining.restaurants.manage")) {
+            for (String permission : List.of("staff.accounts.manage", "staff.roles.manage",
+                    "staff.assignments.manage", "dining.restaurants.manage")) {
                 if (jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,?) "
                         + "ON CONFLICT DO NOTHING", accountId, permission) == 1) {
                     jdbc.update("UPDATE staff_account SET revision=revision+1 WHERE id=?", accountId);
@@ -45,11 +64,13 @@ public final class StaffFixtureSupport {
             }
         }
     }
+
     /** Applies the staff password creation rules (PRD 15.7): length and the bundled blocklist. */
     public static void checkPassword(String password) {
         new StaffIdentityProtection(new ObjectMapper(), System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
                 System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"), System.getenv("STAFF_IDENTITY_ZONE")).password(password);
     }
+
     /** Replaces the credential of an existing account with a generated temporary password. Returns the one-time password. */
     public static String resetPassword(Connection connection, String staffId) {
         var protection = new StaffIdentityProtection(new ObjectMapper(), System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
@@ -72,6 +93,7 @@ public final class StaffFixtureSupport {
         audit(jdbc, "STAFF_LOCAL_PASSWORD_RESET", staffId);
         return password;
     }
+
     private static void audit(JdbcTemplate jdbc, String action, String staffId) {
         jdbc.update("INSERT INTO audit_event(occurred_at,action,target_type,target_id,outcome,request_id) "
                 + "VALUES (clock_timestamp(),?,'STAFF_ACCOUNT',?,'SUCCESS',?)", action, staffId, UUID.randomUUID());

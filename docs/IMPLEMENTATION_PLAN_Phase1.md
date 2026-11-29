@@ -499,7 +499,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-11-ARC-12 — Staff administration on Spring MVC
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-11-ARC-12.md).
 - **Result:** Staff accounts, password change, roles, assignments, the audit read and venue lists run through Spring MVC controllers, services and repositories. The `StaffVenueDirectory` registration is removed.
 - **Acceptance checks:** The ARC-05 checks apply to each route. Account receipts, impact previews and audit events are unchanged. Module verification passes.
 - **References:** TDD 2.2, 4.3, 6.2; F-05 to F-08.
@@ -518,6 +518,16 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Acceptance checks:** The ARC-05 checks apply to each route. Upload authorization runs before the body is read, the size limit applies, and the recheck runs before the write. No legacy route remains outside the portal authentication routes. The OpenAPI description covers every route.
 - **Decision gate:** Decision Q11.
 - **References:** TDD 4.3, 5, 7.2; D-01-D-02.
+
+### F-08.1 — Show assigned staff on the role detail page
+
+- [ ] **Task complete**
+- **Result:** The role detail page lists each staff member assigned to that role, in addition to the existing staff and venue counts. An authorized administrator can select a staff member in that list to open that staff member's account detail page.
+- **Scope:** Developer request, 29 November 2026, during ARC-11-ARC-12 testing. Execute after all ARC tasks (ARC-01 to ARC-16) are complete.
+- **Acceptance checks:** The role detail page shows the staff members currently assigned to the role and lets an administrator open each staff member's detail page. Existing role editing, impact preview, deletion, and permission rules do not change.
+- **Dependencies:** F-08, ARC-15-ARC-16.
+- **Decision gate:** Approve the F-08 contract amendment for the role-assignments read API, permission checks (including behavior when the viewer lacks `staff.accounts.manage`), and display fields.
+- **References:** PRD 16; TDD 2.2, 6.2; [F-08 contract](contracts/F-08-venue-scoped-access.md); [F-06 contract](contracts/F-06-manual-staff-account-management.md).
 
 ## M4. ORDINARY ACTIVITY SERVICES
 

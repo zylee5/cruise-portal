@@ -1,7 +1,8 @@
 package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.cruiseportal.staffaccess.api.StaffActor;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection.ProtectedIdentity;
 import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
 import com.cruiseportal.staffaccess.portal.StaffSessions;
 import java.util.LinkedHashMap;
@@ -23,7 +24,6 @@ abstract class StaffManagementTestSupport {
     static final String REASON = "Fictional leave of absence";
     static final String NEW_PASSWORD = "Fictional replacement passphrase 83";
     @Autowired JdbcTemplate jdbc;
-    @Autowired StaffAccountManagement accounts;
     @Autowired StaffAuthorization access;
     @Autowired StaffSessions sessions;
     @Autowired StaffIdentityProtection protection;
@@ -43,7 +43,11 @@ abstract class StaffManagementTestSupport {
             var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING *");
             UUID id = (UUID) row.get("id");
             String staffId = (String) row.get("staff_id");
-            accounts.appendIdentity(row, mapper.valueToTree(identity()), new StaffActor(id, staffId), mapper.createObjectNode());
+            var identityMap = identity();
+            StaffFixtureSupport.appendIdentity(jdbc, protection, id, new ProtectedIdentity(
+                    (String) identityMap.get("fullName"), (String) identityMap.get("dateOfBirth"),
+                    (String) identityMap.get("documentType"), (String) identityMap.get("issuingCountry"),
+                    (String) identityMap.get("documentNumber"), (String) identityMap.get("expirationDate"), null), id);
             jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)", id, encoder.encode(PASSWORD));
             if (admin) {
                 jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,'staff.accounts.manage')", id);

@@ -51,8 +51,31 @@ class StaffPortalRouteTests {
             }
         });
 
-        assertThat(mvc).containsExactlyEntriesOf(Map.of(
-                "GET /api/v1/staff/dining/sessions/{sessionId}/reservations", SessionActivity.Kind.RENEWS));
+        Map<String, SessionActivity.Kind> expectedMvc = new LinkedHashMap<>();
+        for (String route : java.util.List.of(
+                "POST /api/v1/staff/auth/password",
+                "GET /api/v1/staff/accounts",
+                "POST /api/v1/staff/accounts",
+                "POST /api/v1/staff/accounts/search",
+                "GET /api/v1/staff/accounts/{staffId}",
+                "GET /api/v1/staff/accounts/{staffId}/identity-history",
+                "PUT /api/v1/staff/accounts/{staffId}/identity",
+                "POST /api/v1/staff/accounts/{staffId}/status",
+                "POST /api/v1/staff/accounts/{staffId}/recovery",
+                "GET /api/v1/staff/roles",
+                "POST /api/v1/staff/roles",
+                "POST /api/v1/staff/roles/{roleId}/preview",
+                "PUT /api/v1/staff/roles/{roleId}",
+                "POST /api/v1/staff/roles/{roleId}/delete",
+                "GET /api/v1/staff/accounts/{staffId}/assignments",
+                "PUT /api/v1/staff/accounts/{staffId}/assignments",
+                "PUT /api/v1/staff/accounts/{staffId}/assignments/{venueType}/{venueId}",
+                "GET /api/v1/staff/dining/sessions/{sessionId}/reservations",
+                "GET /api/v1/staff/activity/venues",
+                "GET /api/v1/staff/audit/events")) {
+            expectedMvc.put(route, SessionActivity.Kind.RENEWS);
+        }
+        assertThat(mvc).containsExactlyInAnyOrderEntriesOf(expectedMvc);
         assertThat(legacy).doesNotContainAnyElementsOf(mvc.keySet());
 
         Set<String> union = new LinkedHashSet<>(legacy);

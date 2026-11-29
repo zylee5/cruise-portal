@@ -2,6 +2,8 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection;
+import com.cruiseportal.staffaccess.account.StaffIdentityProtection.ProtectedIdentity;
 import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
 import com.cruiseportal.staffaccess.login.StaffLogin;
 import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
@@ -23,53 +25,52 @@ class StaffAuthenticationTests {
     @Autowired private StaffSessions staffSessions;
     @Autowired private StaffAuthorization staffAuthorization;
     @Autowired private org.springframework.security.web.FilterChainProxy springSecurityFilterChain;
+    @Autowired private org.springframework.web.context.WebApplicationContext webContext;
     @Autowired private tools.jackson.databind.ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private Argon2PasswordEncoder encoder;
     @Autowired private com.cruiseportal.LoginCapacity loginSlots;
-    @Autowired private StaffAccountManagement accounts;
+    @Autowired private StaffIdentityProtection protection;
     @Autowired private org.springframework.transaction.PlatformTransactionManager manager;
     private static final String PASSWORD = "Disposable-Mixed-Case-Only";
     private String account(boolean permission) {
         return new org.springframework.transaction.support.TransactionTemplate(manager).execute(status -> {
-        var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING *");
-        var identity = mapper.valueToTree(Map.of("fullName", "Fictional " + row.get("id"), "dateOfBirth", "1990-01-01",
-                "documentType", "PASSPORT", "issuingCountry", "MY", "documentNumber", "TEST-" + row.get("id"), "expirationDate", "2030-01-01"));
-        accounts.appendIdentity(row, identity, new com.cruiseportal.staffaccess.api.StaffActor((UUID) row.get("id"), (String) row.get("staff_id")),
-                mapper.createObjectNode());
-        jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)", row.get("id"), encoder.encode(PASSWORD));
-        if (permission) {
-            jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,'audit.read')", row.get("id"));
-        }
-        return (String) row.get("staff_id");
+            var row = jdbc.queryForMap("INSERT INTO staff_account(state,activated_at) VALUES ('ACTIVE',clock_timestamp()) RETURNING *");
+            UUID id = (UUID) row.get("id");
+            StaffFixtureSupport.appendIdentity(jdbc, protection, id, new ProtectedIdentity(
+                    "Fictional " + id, "1990-01-01", "PASSPORT", "MY", "TEST-" + id, "2030-01-01", null), id);
+            jdbc.update("INSERT INTO staff_credential(staff_account_id,password_hash) VALUES (?,?)", id, encoder.encode(PASSWORD));
+            if (permission) {
+                jdbc.update("INSERT INTO staff_admin_permission(staff_account_id,permission) VALUES (?,'audit.read')", id);
+            }
+            return (String) row.get("staff_id");
         });
     }
-    private StaffResult call(String method, String path, String cookie, String csrf, Map<String,String> input) {
+    private StaffResult call(String method, String path, String cookie, String csrf, Map<String, String> input) {
         try {
-            var request = new org.springframework.mock.web.MockHttpServletRequest(method, "/api/v1/staff" + path);
-            request.setSecure(true);
+            var builder = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                    org.springframework.http.HttpMethod.valueOf(method), "/api/v1/staff" + path).secure(true);
             if (cookie != null) {
-                request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+                builder.cookie(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
             }
             if (csrf != null) {
-                request.addHeader("X-CSRF-TOKEN", csrf);
+                builder.header("X-CSRF-TOKEN", csrf);
             }
             if (method.equals("POST")) {
-                request.setContentType("application/json");
-                request.setContent(mapper.writeValueAsBytes(input));
+                builder.contentType("application/json");
+                builder.content(mapper.writeValueAsBytes(input));
             } else {
-                input.forEach(request::addParameter);
+                input.forEach(builder::param);
             }
-            var response = new org.springframework.mock.web.MockHttpServletResponse();
-            springSecurityFilterChain.doFilter(request, response, (req, res) -> {
-                throw new AssertionError("Staff endpoint escaped its security chain");
-            });
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(springSecurityFilterChain).build();
+            var response = mvc.perform(builder).andReturn().getResponse();
             String header = response.getHeader("Set-Cookie");
             String session = header == null ? null : header.substring("STAFF_SESSION=".length(), header.indexOf(';'));
             String retry = response.getHeader("Retry-After");
             return new StaffResult(response.getStatus(), response.getContentAsByteArray().length == 0 ? null
                     : mapper.readValue(response.getContentAsByteArray(), Map.class), session, retry == null ? null : Long.valueOf(retry));
-        } catch (java.io.IOException | jakarta.servlet.ServletException failure) {
+        } catch (Exception failure) {
             throw new IllegalStateException(failure);
         }
     }

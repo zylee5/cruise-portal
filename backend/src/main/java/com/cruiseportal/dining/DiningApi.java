@@ -11,7 +11,6 @@ import com.cruiseportal.staffaccess.api.StaffAccess.VenueRef;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
 import com.cruiseportal.staffaccess.api.StaffActor;
 import com.cruiseportal.staffaccess.api.StaffRouteHandler;
-import com.cruiseportal.staffaccess.api.StaffVenueDirectory;
 import com.cruiseportal.voyage.api.VoyageDirectory;
 import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.Timestamp;
@@ -133,7 +132,7 @@ class DiningApi implements StaffRouteHandler {
     private List<?> read(String path, Map<String, String> input) {
         if (RESTAURANTS.equals(path)) {
             boolean all = access.hasAdministrativePermission(RESTAURANT_PERMISSION)
-                    || access.hasAdministrativePermission(StaffVenueDirectory.ASSIGNMENT_PERMISSION);
+                    || access.hasAdministrativePermission(StaffAccess.ASSIGNMENT_PERMISSION);
             var sessions = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION));
             var reservations = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, ReservationQueryService.RESERVATIONS_PERMISSION));
             var menuAccess = Set.copyOf(access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.PERMISSION));
