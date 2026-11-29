@@ -484,7 +484,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-06-ARC-08 — Passenger portal on Spring MVC
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-06-ARC-08.md).
 - **Result:** Every passenger route except the portal authentication routes runs through Spring MVC controllers, services and repositories.
 - **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass. The ARC-03 reservation code follows the TDD §2.2 data decision: write services do not receive the raw request body, and reservation and session responses use response records. Developer decision, 29 November 2026: `ReservationRepository` computes the idempotency digest from typed domain command fields using PostgreSQL `jsonb_build_object(...)`, matching pre-ARC-06 `payload_digest` bytes and verified by a PostgreSQL parity test.
 - **References:** TDD 4.1, 4.3; R-02 to R-07; D-01-D-02.

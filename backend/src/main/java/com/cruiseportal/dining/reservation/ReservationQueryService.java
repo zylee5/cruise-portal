@@ -14,7 +14,6 @@ import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueRef;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
 import com.cruiseportal.voyage.api.VoyageDirectory;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -51,8 +50,7 @@ public class ReservationQueryService implements DiningPlans {
     public record LeavePreview(Person successor, boolean cancels, List<Person> losing) {}
     public record Reservation(UUID id, String status, long revision, DiningSession.PassengerView session,
             Person createdBy, Person manager, List<Attendee> attendees, Viewer viewer,
-            String addUntilLocal, String changeUntilLocal,
-            @JsonInclude(JsonInclude.Include.NON_NULL) LeavePreview leavePreview) {}
+            String addUntilLocal, String changeUntilLocal, LeavePreview leavePreview) {}
     public record Mine(UUID reservationId, boolean manager, boolean attending, List<String> attendeeNames, String managerGivenName) {}
     public record OwnConflict(String reason, String restaurantName, String mealPeriod, String localStart, String sessionDate) {}
     record Conflict(String restaurantName, String mealPeriod, String localStart, String sessionDate) {}
@@ -92,6 +90,11 @@ public class ReservationQueryService implements DiningPlans {
 
     public Instant now() {
         return repository.now();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
+    public Reservation read(UUID id) {
+        return read(id, passengers.currentPassengerId().orElseThrow(), now());
     }
 
     public Reservation read(UUID id, UUID viewer, Instant now) {

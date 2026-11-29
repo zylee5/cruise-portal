@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-class DiningMenus {
+public class DiningMenus {
     static final String PERMISSION = "dining.menus.manage";
     static final String SCAN_PERMISSION = "dining.attendance.scan";
     private static final List<String> MEALS = List.of("BREAKFAST", "LUNCH", "DINNER");
@@ -627,7 +627,7 @@ class DiningMenus {
         return sessionView(session);
     }
 
-    Map<String, Object> sessionInfo(DiningSession s, boolean passenger) {
+    public Map<String, Object> sessionInfo(DiningSession s, boolean passenger) {
         var result = map("id", s.id(), "sessionDate", s.settings().date().toString(), "mealPeriod", s.settings().mealPeriod(),
                 "localStart", s.settings().start().toString(), "localEnd", s.settings().end().toString());
         if (passenger) {
@@ -639,7 +639,7 @@ class DiningMenus {
         return result;
     }
 
-    Map<String, Object> passengerMenu(DiningSession s) {
+    public Map<String, Object> passengerMenu(DiningSession s) {
         var cutoff = cutoff(s.restaurantId(), voyage(s.voyageId()), s.settings().date(), s.settings().mealPeriod());
         var plan = planRow(s.restaurantId(), s.voyageId(), s.settings().date(), s.settings().mealPeriod(), cutoff);
         var state = sessionState(s.id(), cutoff);

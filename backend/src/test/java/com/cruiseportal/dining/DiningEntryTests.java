@@ -170,8 +170,7 @@ class DiningEntryTests extends DiningEntryTestSupport {
         assertThat(page(late).path("counts").path("expected").asInt()).isEqualTo(1);
         assertThat(scan(late, "Iris").path("admission").asString()).isEqualTo("LATE");
         viewer.set(iris);
-        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.cancel(reservation,
-                mapper.writeValueAsString(Map.of("mutationId", UUID.randomUUID(), "expectedRevision", 0)))))
+        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.cancel(reservation, UUID.randomUUID(), 0)))
                 .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("CHANGE_CLOSED"));
     }
 
@@ -262,8 +261,7 @@ class DiningEntryTests extends DiningEntryTestSupport {
         admit(walk, scan(walk, "Iris"));
         var later = session(120, 2, "RESERVATION_ONLY");
         viewer.set(joel);
-        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.create(mapper.writeValueAsString(
-                Map.of("sessionId", later, "attendeeIds", List.of(iris, joel), "mutationId", UUID.randomUUID())))))
+        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.create(UUID.randomUUID(), later, List.of(iris, joel))))
                 .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("DINING_LIMIT"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_reservation_history", Integer.class)).isZero();

@@ -9,9 +9,8 @@ import static org.mockito.Mockito.when;
 
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
-import com.cruiseportal.dining.reservation.ReservationCommandService;
-import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.staffaccess.api.StaffAccess;
 import com.cruiseportal.staffaccess.api.StaffActor;
@@ -48,7 +47,7 @@ abstract class DiningEntryTestSupport {
     JdbcTemplate jdbc;
     DataSourceTransactionManager manager;
     DiningStore store;
-    ReservationCommandService reservations;
+    ReservationServices.Commands reservations;
     ReservationQueryService queries;
     DiningEntry service;
     PassengerAccess passengers;
@@ -207,7 +206,7 @@ abstract class DiningEntryTestSupport {
         viewer.set(person);
         return new TransactionTemplate(manager).execute(status -> {
             try {
-                return mapper.valueToTree(reservations.create(mapper.writeValueAsString(Map.of("sessionId", session, "attendeeIds", List.of(person), "mutationId", UUID.randomUUID()))).body());
+                return mapper.valueToTree(reservations.create(UUID.randomUUID(), session, List.of(person)));
             } catch (DiningProblem failure) {
                 return mapper.valueToTree(failure.response(UUID.randomUUID()).body());
             }

@@ -1,8 +1,9 @@
 package com.cruiseportal.passenger.portal;
 
 import com.cruiseportal.LoginCapacity;
-import com.cruiseportal.passenger.PassengerAuthentication;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
+import com.cruiseportal.passenger.login.PassengerLogin;
+import com.cruiseportal.passenger.profile.PassengerAccessService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -24,9 +25,10 @@ import tools.jackson.databind.ObjectMapper;
 class PassengerSecurityConfiguration {
     @Bean
     @Order(1)
-    SecurityFilterChain passengerChain(HttpSecurity http, PassengerAuthentication authentication, PassengerSessions sessions,
-            ObjectMapper mapper, PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) throws Exception {
-        var api = new PassengerApi(authentication, sessions, mapper, manager, handlers, loginSlots);
+    SecurityFilterChain passengerChain(HttpSecurity http, PassengerLogin login, PassengerAccessService access,
+            PassengerSessions sessions, ObjectMapper mapper, PlatformTransactionManager manager,
+            List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) throws Exception {
+        var api = new PassengerApi(login, access, sessions, mapper, manager, handlers, loginSlots);
         var headersOnly = new CsrfTokenRequestAttributeHandler() {
             @Override
             public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {

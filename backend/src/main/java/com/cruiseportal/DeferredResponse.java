@@ -28,7 +28,7 @@ import java.util.Set;
  */
 public final class DeferredResponse extends HttpServletResponseWrapper {
     private static final Set<String> ADAPTER_OWNED_HEADERS = Set.of(
-            "x-request-id", "cache-control", "set-cookie", "content-length", "transfer-encoding");
+            "x-request-id", "set-cookie", "content-length", "transfer-encoding");
 
     public static final class SendErrorException extends RuntimeException {
         private final int status;
@@ -282,6 +282,12 @@ public final class DeferredResponse extends HttpServletResponseWrapper {
             String key = entry.getKey();
             if (ADAPTER_OWNED_HEADERS.contains(key) || "content-type".equals(key)) {
                 continue;
+            }
+            if ("cache-control".equals(key)) {
+                var values = entry.getValue();
+                if (values.size() != 1 || !values.getFirst().toLowerCase(Locale.ROOT).contains("no-store")) {
+                    continue;
+                }
             }
             String name = headerNames.get(key);
             boolean first = true;

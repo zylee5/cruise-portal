@@ -4,6 +4,7 @@ import com.cruiseportal.dining.DiningSession.Settings;
 import com.cruiseportal.voyage.api.VoyageDirectory.Schedule;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -66,7 +67,16 @@ public class DiningStore {
                 DiningSession::read, restaurant, voyage);
     }
 
-    List<DiningSession.PassengerView> passengerSessions(UUID voyage, LocalDate first, LocalDate last, Instant now) {
+    public Instant now() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+    }
+
+    public List<DiningSession> windowSessions(UUID voyage, LocalDate first, LocalDate last, Instant now) {
+        return jdbc.query("SELECT * FROM dining_session WHERE voyage_id=? AND session_date BETWEEN ? AND ? AND ends_at>?",
+                DiningSession::read, voyage, first, last, Timestamp.from(now));
+    }
+
+    public List<DiningSession.PassengerView> passengerSessions(UUID voyage, LocalDate first, LocalDate last, Instant now) {
         return jdbc.query("""
                 SELECT s.*, r.name AS restaurant_name, r.price_type, %s AS active_places
                 FROM dining_session s JOIN restaurant r ON r.id=s.restaurant_id
