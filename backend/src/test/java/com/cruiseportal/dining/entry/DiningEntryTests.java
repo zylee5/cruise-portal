@@ -1,10 +1,13 @@
-package com.cruiseportal.dining;
+package com.cruiseportal.dining.entry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import com.cruiseportal.dining.DiningLocks;
+import com.cruiseportal.dining.DiningProblem;
+import com.cruiseportal.dining.DiningSavepoint;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -141,7 +144,7 @@ class DiningEntryTests extends DiningEntryTestSupport {
         var voyages = org.mockito.Mockito.mock(com.cruiseportal.voyage.api.VoyageDirectory.class);
         var day = now().atZone(ZoneId.of(timezone)).toLocalDate();
         org.mockito.Mockito.when(voyages.find(voyage)).thenReturn(java.util.Optional.of(new com.cruiseportal.voyage.api.VoyageDirectory.Schedule(voyage, "Entry voyage", day.minusDays(2), day.plusDays(5), "ACTIVE", timezone)));
-        var plans = com.cruiseportal.dining.reservation.ReservationServices.create(jdbc, store, new DiningLocks(jdbc),
+        var plans = com.cruiseportal.dining.reservation.ReservationServices.create(jdbc, store, restaurants, new DiningLocks(jdbc),
                 new DiningSavepoint(manager), passengers, voyages, staff, mapper).queries();
         assertThat(plans.itinerary(joel).items().getFirst().attendees().get(1).status()).isEqualTo("RELEASED");
         assertThat(plans.managed(iris).getFirst().attendees()).hasSize(2);

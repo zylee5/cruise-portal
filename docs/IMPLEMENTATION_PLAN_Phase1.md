@@ -506,7 +506,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-13-ARC-14 — Dining sessions and entry on Spring MVC
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-13-ARC-14.md).
 - **Result:** Restaurants, dining sessions, batch create, session reservations and dining entry run through Spring MVC controllers, services and repositories.
 - **Acceptance checks:** The ARC-05 checks apply to each route. Each batch item keeps its own savepoint, and batch results are unchanged for a fixture. Entry keeps the passenger lock before the session lock. Existing entry concurrency tests pass.
 - **References:** TDD 3.2, 4.1, 4.3; R-01; R-01.1; D-03-D-05.

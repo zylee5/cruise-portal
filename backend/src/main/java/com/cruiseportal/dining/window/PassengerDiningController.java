@@ -1,8 +1,8 @@
 package com.cruiseportal.dining.window;
 
 import com.cruiseportal.SessionActivity;
-import com.cruiseportal.dining.DiningSession;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.session.DiningSession;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;

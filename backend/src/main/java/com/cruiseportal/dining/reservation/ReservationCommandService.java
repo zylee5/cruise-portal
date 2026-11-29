@@ -5,13 +5,13 @@ import static com.cruiseportal.dining.reservation.ReservationQueryService.missin
 import com.cruiseportal.dining.DiningLocks;
 import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.DiningSavepoint;
-import com.cruiseportal.dining.DiningSession;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Conflict;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Limit;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Reservation;
 import com.cruiseportal.dining.reservation.ReservationQueryService.Target;
 import com.cruiseportal.dining.reservation.ReservationRepository.Header;
+import com.cruiseportal.dining.session.DiningSession;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.passenger.api.PassengerAccess.Eligibility;
 import java.security.MessageDigest;
@@ -51,17 +51,18 @@ class ReservationCommandService {
 
     private final ReservationRepository repository;
     private final ReservationQueryService queries;
-    private final DiningStore store;
+    private final DiningSessionRepository sessions;
     private final DiningLocks locks;
     private final DiningSavepoint savepoint;
     private final PassengerAccess passengers;
     private final ObjectMapper mapper;
 
-    ReservationCommandService(ReservationRepository repository, ReservationQueryService queries, DiningStore store, DiningLocks locks,
-            DiningSavepoint savepoint, PassengerAccess passengers, ObjectMapper mapper) {
+    ReservationCommandService(ReservationRepository repository, ReservationQueryService queries,
+            DiningSessionRepository sessions, DiningLocks locks, DiningSavepoint savepoint,
+            PassengerAccess passengers, ObjectMapper mapper) {
         this.repository = repository;
         this.queries = queries;
-        this.store = store;
+        this.sessions = sessions;
         this.locks = locks;
         this.savepoint = savepoint;
         this.passengers = passengers;
@@ -122,7 +123,7 @@ class ReservationCommandService {
                     .details(Map.of("attendees", List.of(Map.of("passengerId", actorId, "reason", "NOT_ELIGIBLE"))));
         }
         validatePeople(actor, attendees);
-        var session = store.lockSession(command.sessionId()).filter(value -> value.voyageId().equals(actor.voyageId()))
+        var session = sessions.lockSession(command.sessionId()).filter(value -> value.voyageId().equals(actor.voyageId()))
                 .orElseThrow(() -> missing("SESSION_NOT_FOUND"));
         Instant now = queries.now();
         var view = queries.sessionView(session, now, actorId);
@@ -231,7 +232,7 @@ class ReservationCommandService {
                 throw new DiningProblem(409, "ADD_CLOSED", "Booking closed. Attendees cannot be added.");
             }
             validatePeople(actor, added);
-            var session = store.session(header.session());
+            var session = sessions.session(header.session());
             validatePlaces(added, session, current.session());
             insertAttendees(id, added, session, current.session());
             recordChange(id, actorId, "ADD");
@@ -306,7 +307,7 @@ class ReservationCommandService {
         var before = repository.visibleHeader(id, actor).orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
         var affected = added == null ? repository.attendeeIds(id) : added;
         locks.lockPassengers(affected);
-        store.lockSession(before.session()).orElseThrow(() -> missing("SESSION_NOT_FOUND"));
+        sessions.lockSession(before.session()).orElseThrow(() -> missing("SESSION_NOT_FOUND"));
         var locked = repository.header(id, true).orElseThrow(() -> missing("RESERVATION_NOT_FOUND"));
         // Do not acquire extra passenger locks after the session lock if another write added people meanwhile.
         if (added == null && !affected.containsAll(repository.attendeeIds(id))) {

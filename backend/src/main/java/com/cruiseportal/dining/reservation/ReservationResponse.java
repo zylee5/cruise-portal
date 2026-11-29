@@ -1,6 +1,6 @@
 package com.cruiseportal.dining.reservation;
 
-import com.cruiseportal.dining.DiningSession;
+import com.cruiseportal.dining.session.DiningSession;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.UUID;

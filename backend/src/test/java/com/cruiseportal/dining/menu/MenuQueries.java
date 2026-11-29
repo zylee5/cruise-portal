@@ -1,8 +1,8 @@
 package com.cruiseportal.dining.menu;
 
 import com.cruiseportal.dining.DiningMenus;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.MenuFiles;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.dining.window.PassengerDiningService;
 import java.util.UUID;
 
@@ -14,8 +14,9 @@ public final class MenuQueries {
         this.queries = queries;
     }
 
-    public static MenuQueries create(PassengerDiningService window, DiningStore store, DiningMenus menus, MenuFiles files) {
-        return new MenuQueries(new MenuQueryService(window, store, menus, files));
+    public static MenuQueries create(PassengerDiningService window, DiningSessionRepository sessions,
+            DiningMenus menus, MenuFiles files) {
+        return new MenuQueries(new MenuQueryService(window, sessions, menus, files));
     }
 
     public UUID sessionMenuSessionId(UUID sessionId) {

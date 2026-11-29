@@ -29,7 +29,7 @@ public final class DiningProblem extends RuntimeException {
         return this;
     }
 
-    static DiningProblem field(String field) {
+    public static DiningProblem field(String field) {
         return new DiningProblem(400, "INVALID_REQUEST", "Enter a valid value.", field);
     }
 
@@ -39,15 +39,15 @@ public final class DiningProblem extends RuntimeException {
         }
     }
 
-    int status() {
+    public int status() {
         return status;
     }
 
-    String code() {
+    public String code() {
         return code;
     }
 
-    String fieldName() {
+    public String fieldName() {
         return field;
     }
 
@@ -55,7 +55,7 @@ public final class DiningProblem extends RuntimeException {
         return details;
     }
 
-    Response response(UUID requestId) {
+    public Response response(UUID requestId) {
         var body = new LinkedHashMap<String, Object>();
         body.put("code", code);
         body.put("message", getMessage());

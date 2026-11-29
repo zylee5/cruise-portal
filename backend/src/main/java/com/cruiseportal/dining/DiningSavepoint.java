@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DiningSavepoint {
     private final TransactionTemplate nested;
 
-    DiningSavepoint(PlatformTransactionManager manager) {
+    public DiningSavepoint(PlatformTransactionManager manager) {
         nested = new TransactionTemplate(manager);
         nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }

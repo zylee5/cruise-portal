@@ -1,9 +1,9 @@
 package com.cruiseportal.dining.window;
 
 import com.cruiseportal.dining.DiningProblem;
-import com.cruiseportal.dining.DiningSession;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
+import com.cruiseportal.dining.session.DiningSession;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.passenger.api.PassengerAccess;
 import com.cruiseportal.voyage.api.VoyageDirectory;
 import java.time.Instant;
@@ -27,21 +27,21 @@ public class PassengerDiningService {
 
     private final PassengerAccess passengers;
     private final VoyageDirectory voyages;
-    private final DiningStore store;
+    private final DiningSessionRepository sessions;
     private final ReservationQueryService reservations;
 
-    public PassengerDiningService(PassengerAccess passengers, VoyageDirectory voyages, DiningStore store,
+    public PassengerDiningService(PassengerAccess passengers, VoyageDirectory voyages, DiningSessionRepository sessions,
             ReservationQueryService reservations) {
         this.passengers = passengers;
         this.voyages = voyages;
-        this.store = store;
+        this.sessions = sessions;
         this.reservations = reservations;
     }
 
     /** Computes the passenger's active 3-day reservation window using the database clock and ship timezone. */
     public DateRange currentWindow() {
         var voyage = voyages.find(passengers.currentVoyageId().orElseThrow()).orElseThrow();
-        Instant now = store.now();
+        Instant now = sessions.now();
         LocalDate today = now.atZone(ZoneId.of(voyage.shipTimezone())).toLocalDate();
         LocalDate first = today.isBefore(voyage.startDate()) ? voyage.startDate() : today;
         LocalDate last = today.plusDays(2).isAfter(voyage.endDate()) ? voyage.endDate() : today.plusDays(2);
@@ -56,7 +56,7 @@ public class PassengerDiningService {
                 : window.first().datesUntil(window.last().plusDays(1)).map(Object::toString).toList();
         var viewer = passengers.eligibility(List.of(passengers.currentPassengerId().orElseThrow())).getFirst();
         var items = reservations.forViewer(
-                store.passengerSessions(window.voyageId(), window.first(), window.last(), window.now()),
+                sessions.passengerSessions(window.voyageId(), window.first(), window.last(), window.now()),
                 window.voyageId(), viewer.passengerId());
         return new Sessions(window.timezone(), window.today().toString(), dates, items,
                 new Viewer(viewer.passengerId(), viewer.adult(), viewer.eligible()));

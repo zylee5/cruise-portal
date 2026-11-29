@@ -2,9 +2,9 @@ package com.cruiseportal.dining.menu;
 
 import com.cruiseportal.dining.DiningMenus;
 import com.cruiseportal.dining.DiningProblem;
-import com.cruiseportal.dining.DiningSession;
-import com.cruiseportal.dining.DiningStore;
 import com.cruiseportal.dining.MenuFiles;
+import com.cruiseportal.dining.session.DiningSession;
+import com.cruiseportal.dining.session.DiningSessionRepository;
 import com.cruiseportal.dining.window.PassengerDiningService;
 import java.util.List;
 import java.util.Map;
@@ -28,13 +28,13 @@ class MenuQueryService {
     record FileDownload(byte[] bytes, Map<String, String> headers) {}
 
     private final PassengerDiningService window;
-    private final DiningStore store;
+    private final DiningSessionRepository sessions;
     private final DiningMenus menus;
     private final MenuFiles files;
 
-    MenuQueryService(PassengerDiningService window, DiningStore store, DiningMenus menus, MenuFiles files) {
+    MenuQueryService(PassengerDiningService window, DiningSessionRepository sessions, DiningMenus menus, MenuFiles files) {
         this.window = window;
-        this.store = store;
+        this.sessions = sessions;
         this.menus = menus;
         this.files = files;
     }
@@ -61,7 +61,7 @@ class MenuQueryService {
 
     private List<DiningSession> windowSessions() {
         var range = window.currentWindow();
-        return store.windowSessions(range.voyageId(), range.first(), range.last(), range.now());
+        return sessions.windowSessions(range.voyageId(), range.first(), range.last(), range.now());
     }
 
     private static SessionInfo toSessionInfo(Map<String, Object> source) {

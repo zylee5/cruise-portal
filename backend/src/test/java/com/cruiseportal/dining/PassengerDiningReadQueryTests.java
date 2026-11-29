@@ -97,11 +97,13 @@ class PassengerDiningReadQueryTests {
         when(voyages.find(voyage)).thenReturn(Optional.of(schedule));
 
         var jdbc = new JdbcTemplate(counting(countedSource));
-        var store = new DiningStore(jdbc);
-        var services = ReservationServices.create(jdbc, store, new DiningLocks(jdbc), new DiningSavepoint(new DataSourceTransactionManager(countedSource)),
+        var sessions = new com.cruiseportal.dining.session.DiningSessionRepository(jdbc);
+        var restaurants = new com.cruiseportal.dining.restaurant.RestaurantRepository(jdbc);
+        var services = ReservationServices.create(jdbc, sessions, restaurants, new DiningLocks(jdbc),
+                new DiningSavepoint(new DataSourceTransactionManager(countedSource)),
                 passengers, voyages, mock(StaffAccess.class), mapper);
         plans = services.queries();
-        window = new PassengerDiningService(passengers, voyages, store, plans);
+        window = new PassengerDiningService(passengers, voyages, sessions, plans);
     }
 
     @AfterEach
