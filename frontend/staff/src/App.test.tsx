@@ -190,6 +190,26 @@ it('shows the role label on the second line and keeps the Staff ID in the access
   expect(banner.querySelector('.user-area')).toHaveAttribute('title', 'Staff ID: STAFF-000017');
 });
 
+it('opens the first permitted area after sign-out and sign-in, not the area opened before sign-out', async () => {
+  vi.spyOn(api, 'staffApi').mockResolvedValue({ items: [] });
+  const admin = { staffId: 'STAFF-000001', fullName: 'Fictional Administrator', passwordChangeRequired: false,
+    administrativePermissions: ['staff.roles.manage', 'staff.accounts.manage'] };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/csrf') ? { ok: true, json: async () => ({ token: 'test-csrf' }) }
+    : url.endsWith('/logout') ? { ok: true } : { ok: true, status: 200, json: async () => admin }));
+  render(<App />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Staff accounts' })).toBeInTheDocument();
+  window.history.pushState(null, '', '/#/roles');
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Roles' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  fireEvent.change(await screen.findByLabelText('Staff ID'), { target: { value: 'staff-000001' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'MixedCase' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Staff accounts' })).toBeInTheDocument();
+  expect(window.location.hash).toBe('');
+});
+
 it('shows Roles in the navigation only with role permission and opens it from the address', async () => {
   vi.spyOn(api, 'staffApi').mockResolvedValue({ items: [] });
   window.history.replaceState(null, '', '/#/roles');

@@ -135,6 +135,8 @@ export function App() {
       setPassword('');
       if (logout) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        // replaceState fires no hashchange, so also forget the area the previous user opened.
+        setRequested(null);
         setActor(null);
         window.setTimeout(() => heading.current?.focus(), 0);
       } else {
