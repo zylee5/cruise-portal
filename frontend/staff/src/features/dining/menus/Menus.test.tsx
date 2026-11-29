@@ -596,6 +596,13 @@ it('publishes the name, meal, and note of a file menu with one Publish changes',
   const sent = spy.mock.calls.find(call => call[1] === 'PUT')?.[2] as Record<string, unknown>;
   expect(sent).not.toHaveProperty('sections');
   expect(await screen.findByText(/Harbour breakfast published/)).toBeInTheDocument();
+  // A link to another page, then back to the library, does not show the notice again.
+  for (const [tab, name] of [['plan', /^Menu plan/], ['library', /^Menu library/]] as const) {
+    window.history.pushState(null, '', `/#/restaurants/${rid}/menus/${tab}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await waitFor(() => expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page'));
+    expect(screen.queryByText(/Harbour breakfast published/)).not.toBeInTheDocument();
+  }
 });
 
 it('keeps a passed replacement ready until Publish changes, and can remove it', async () => {

@@ -23,7 +23,8 @@ export function Restaurants({ permissions, onAuthenticationRequired }: { permiss
   const [hash, setHash] = useState(window.location.hash);
   const [notice, setNotice] = useState<Notice | null>(null);
   useEffect(() => {
-    const follow = () => setHash(window.location.hash);
+    // A link or Back/Forward leaves the page that showed the notice; navigate() uses pushState and keeps it.
+    const follow = () => { setNotice(null); setHash(window.location.hash); };
     window.addEventListener('hashchange', follow);
     window.addEventListener('popstate', follow);
     return () => { window.removeEventListener('hashchange', follow); window.removeEventListener('popstate', follow); };
