@@ -1,22 +1,25 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.portal;
 
+import com.cruiseportal.staffaccess.StaffIdentityProtection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Route catalog shared by dispatch validation and generated OpenAPI. */
-final class StaffApiRoutes {
-    enum Activity { NONE, STARTS, RENEWS }
-    record Route(String method, String path, String summary, Activity activity, boolean mvc) {
-        Route {
+/** Route catalog shared by dispatch validation and generated OpenAPI. Public within the staffaccess module only. */
+public final class StaffApiRoutes {
+    public enum Activity { NONE, STARTS, RENEWS }
+
+    public record Route(String method, String path, String summary, Activity activity, boolean mvc) {
+        public Route {
             java.util.Objects.requireNonNull(activity);
         }
 
-        Route(String method, String path, String summary, Activity activity) {
+        public Route(String method, String path, String summary, Activity activity) {
             this(method, path, summary, activity, false);
         }
     }
-    static final List<Route> ROUTES = List.of(
+
+    public static final List<Route> ROUTES = List.of(
             new Route("GET", "/auth/csrf", "Get a session-backed CSRF token", Activity.NONE),
             new Route("POST", "/auth/login", "Authenticate staff", Activity.STARTS),
             new Route("GET", "/auth/session", "Get current staff identity", Activity.NONE),
@@ -81,7 +84,7 @@ final class StaffApiRoutes {
     private static final Map<String, Object> VENUE_TYPE_SCHEMA = Map.of("type", "string",
             "enum", List.of("RESTAURANT", "ACTIVITY_VENUE"));
 
-    static Route find(String method, String path) {
+    public static Route find(String method, String path) {
         return ROUTES.stream().filter(route -> !route.mvc() && route.method().equals(method)
                 && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")
                         .replace("{roleId}", UUID_PATTERN).replace("{venueId}", UUID_PATTERN)
@@ -90,9 +93,10 @@ final class StaffApiRoutes {
                 .findFirst().orElse(null);
     }
 
-    static List<Route> legacyRoutes() {
+    public static List<Route> legacyRoutes() {
         return ROUTES.stream().filter(route -> !route.mvc()).toList();
     }
+
     static Map<String, Object> openApi() {
         var paths = new LinkedHashMap<String, Object>();
         for (Route route : ROUTES) {
@@ -169,6 +173,7 @@ final class StaffApiRoutes {
                 "components", Map.of("securitySchemes", Map.of("staffSession",
                         Map.of("type", "apiKey", "in", "cookie", "name", "STAFF_SESSION"))));
     }
+
     private static Map<String, Object> requestSchema(Route route) {
         var properties = new LinkedHashMap<String, Object>();
         var required = new java.util.ArrayList<String>();
@@ -234,6 +239,7 @@ final class StaffApiRoutes {
         }
         return Map.of("type", "object", "properties", properties, "required", required);
     }
+
     private static Map<String, Object> venueRequestSchema(String path) {
         var properties = new LinkedHashMap<String, Object>();
         if (!path.endsWith("/preview")) {
@@ -266,6 +272,7 @@ final class StaffApiRoutes {
         }
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
     }
+
     private static Map<String, Object> diningRequestSchema(Route route) {
         if (route.path().contains("/entry/")) {
             if (route.path().endsWith("/scan")) {
@@ -315,13 +322,13 @@ final class StaffApiRoutes {
         return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()));
     }
 
-    static boolean isMenuRoute(Route route) {
+    public static boolean isMenuRoute(Route route) {
         return route.path().contains("/menus") || route.path().contains("/menu-plan")
                 || route.path().contains("/menu-files") || route.path().contains("/permanent-menu") || route.path().endsWith("/menu");
     }
 
     /** A replacement file for a menu, or the file of a new file menu. */
-    static boolean isFileUpload(Route route) {
+    public static boolean isFileUpload(Route route) {
         return route.path().equals("/dining/menus/{menuId}/file") || route.path().equals("/dining/restaurants/{restaurantId}/menu-files");
     }
 

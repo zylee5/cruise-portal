@@ -2,6 +2,11 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
+import com.cruiseportal.staffaccess.login.StaffLogin;
+import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
+import com.cruiseportal.staffaccess.portal.StaffResult;
+import com.cruiseportal.staffaccess.portal.StaffSessions;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -14,7 +19,9 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 
 @SpringBootTest
 class StaffAuthenticationTests {
-    @Autowired private StaffAccessService service;
+    @Autowired private StaffLogin staffLogin;
+    @Autowired private StaffSessions staffSessions;
+    @Autowired private StaffAuthorization staffAuthorization;
     @Autowired private org.springframework.security.web.FilterChainProxy springSecurityFilterChain;
     @Autowired private tools.jackson.databind.ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
@@ -37,7 +44,7 @@ class StaffAuthenticationTests {
         return (String) row.get("staff_id");
         });
     }
-    private StaffAccessService.Result call(String method, String path, String cookie, String csrf, Map<String,String> input) {
+    private StaffResult call(String method, String path, String cookie, String csrf, Map<String,String> input) {
         try {
             var request = new org.springframework.mock.web.MockHttpServletRequest(method, "/api/v1/staff" + path);
             request.setSecure(true);
@@ -60,19 +67,19 @@ class StaffAuthenticationTests {
             String header = response.getHeader("Set-Cookie");
             String session = header == null ? null : header.substring("STAFF_SESSION=".length(), header.indexOf(';'));
             String retry = response.getHeader("Retry-After");
-            return new StaffAccessService.Result(response.getStatus(), response.getContentAsByteArray().length == 0 ? null
+            return new StaffResult(response.getStatus(), response.getContentAsByteArray().length == 0 ? null
                     : mapper.readValue(response.getContentAsByteArray(), Map.class), session, retry == null ? null : Long.valueOf(retry));
         } catch (java.io.IOException | jakarta.servlet.ServletException failure) {
             throw new IllegalStateException(failure);
         }
     }
-    private StaffAccessService.Result csrf(String cookie) {
+    private StaffResult csrf(String cookie) {
         return call("GET", "/auth/csrf", cookie, null, Map.of());
     }
-    private String token(StaffAccessService.Result result) {
+    private String token(StaffResult result) {
         return (String) ((Map<?,?>) result.body()).get("token");
     }
-    private StaffAccessService.Result login(String id) {
+    private StaffResult login(String id) {
         var anonymous = csrf(null);
         return call("POST", "/auth/login", anonymous.cookie(), token(anonymous), Map.of("staffId", id, "password", PASSWORD));
     }
@@ -260,7 +267,7 @@ class StaffAuthenticationTests {
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_reject_event CHECK(request_id <> '" + rejected + "'::uuid)");
         try {
             var pending = new org.springframework.transaction.support.TransactionTemplate(manager).execute(status ->
-                    service.prepareLogin(anonymous.cookie(), Map.of("staffId", id, "password", PASSWORD), rejected));
+                    staffLogin.prepare(anonymous.cookie(), id, PASSWORD, rejected));
             assertThatThrownBy(pending::finish).isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(call("GET", "/auth/session", anonymous.cookie(), null, Map.of()).status()).isEqualTo(401);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class)).isEqualTo(events);
@@ -357,8 +364,12 @@ class StaffAuthenticationTests {
         UUID request = UUID.randomUUID();
         jdbc.execute("ALTER TABLE audit_event ADD CONSTRAINT test_logout_failure CHECK(request_id <> '" + request + "'::uuid)");
         try {
-            assertThatThrownBy(() -> service.execute(StaffApiRoutes.find("POST", "/auth/logout"), "/auth/logout", signed.cookie(), Map.of(), request))
-                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThatThrownBy(() -> staffSessions.inGlobalLock(() -> {
+                var session = staffSessions.lockSession(signed.cookie());
+                var actor = staffAuthorization.activeActor(session.getAttribute("staffAccountId"));
+                staffLogin.logout(session, actor, request);
+                return null;
+            })).isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(call("GET", "/auth/session", signed.cookie(), null, Map.of()).status()).isEqualTo(200);
         } finally {
             jdbc.execute("ALTER TABLE audit_event DROP CONSTRAINT test_logout_failure");
@@ -442,7 +453,7 @@ class StaffAuthenticationTests {
             assertThat(call("GET", "/audit/events", active, null, Map.of()).status()).isEqualTo(200);
             assertThat(activity(active)).isEqualTo(new Activity(now, now, now + 1_800_000));
             assertThat(activity(idle)).isEqualTo(idleTimer);
-            service.cleanup();
+            staffLogin.cleanup();
             assertThat(call("GET", "/auth/session", idle, null, Map.of()).status()).isEqualTo(200);
             String idleToken = token(csrf(idle));
             setClock(now + 1);

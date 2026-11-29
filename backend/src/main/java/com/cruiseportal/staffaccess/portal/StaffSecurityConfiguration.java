@@ -1,21 +1,21 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.portal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.support.GenericConversionService;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.FlushMode;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -24,17 +24,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 class StaffSecurityConfiguration {
     @Bean
     org.springframework.security.core.userdetails.UserDetailsService noDefaultAccounts() {
-        return username -> { throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Use Staff ID authentication"); };
+        return username -> {
+            throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Use Staff ID authentication");
+        };
     }
+
     @Bean
     Argon2PasswordEncoder passwordEncoder() {
         return new Argon2PasswordEncoder(16, 32, 1, 65536, 3);
     }
+
     @Bean
-    JdbcIndexedSessionRepository staffSessions(JdbcTemplate jdbc, PlatformTransactionManager manager) {
+    JdbcIndexedSessionRepository staffSessionRepository(JdbcTemplate jdbc, PlatformTransactionManager manager) {
         var repository = new JdbcIndexedSessionRepository(jdbc, new TransactionTemplate(manager));
         repository.setFlushMode(FlushMode.ON_SAVE);
-        repository.setDefaultMaxInactiveInterval(StaffAccessService.INACTIVITY_LIMIT);
+        repository.setDefaultMaxInactiveInterval(StaffSessions.INACTIVITY_LIMIT);
         repository.setCleanupCron("-");
         // The service checks expiry with the database clock while holding the session lock.
         // Suppress the repository's JVM-clock check on load. The service restores the interval before any save.
@@ -73,6 +77,7 @@ class StaffSecurityConfiguration {
         repository.setConversionService(conversion);
         return repository;
     }
+
     @Bean
     @org.springframework.core.annotation.Order(2)
     SecurityFilterChain staffChain(HttpSecurity http, StaffApiFilter filter, StaffCsrfTokenRepository repository) throws Exception {
@@ -107,6 +112,7 @@ class StaffSecurityConfiguration {
                         (jakarta.servlet.http.HttpServletResponse) response, chain), AuthorizationFilter.class)
                 .build();
     }
+
     @Bean
     org.springframework.boot.web.servlet.FilterRegistrationBean<StaffApiFilter> filterRegistration(StaffApiFilter filter) {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);

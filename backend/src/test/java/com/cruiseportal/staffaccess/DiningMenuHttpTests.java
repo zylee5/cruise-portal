@@ -2,6 +2,8 @@ package com.cruiseportal.staffaccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cruiseportal.staffaccess.portal.StaffApiRoutes;
+import com.cruiseportal.staffaccess.portal.StaffMultipart;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;

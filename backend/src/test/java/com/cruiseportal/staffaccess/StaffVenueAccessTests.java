@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 @SpringBootTest
@@ -38,28 +39,36 @@ class StaffVenueAccessTests extends StaffManagementTestSupport {
         var first = new VenueRef(VenueType.RESTAURANT, UUID.fromString(venueA));
         var second = new VenueRef(VenueType.RESTAURANT, UUID.fromString(venueB));
         try {
-            var route = StaffApiRoutes.find("GET", "/dining/restaurants");
-            access.execute(route, route.path(), session, Map.of(), UUID.randomUUID(), () -> {
+            inPermanentSession(session, () -> {
                 assertThat(access.requireVenuePermission(first, "dining.attendance.scan").staffId()).isEqualTo(staff);
                 assertThat(access.requireVenuePermission(second, "dining.menus.manage").staffId()).isEqualTo(staff);
                 assertThatThrownBy(() -> access.requireVenuePermission(second, "dining.attendance.scan")).isInstanceOf(AccessDeniedException.class);
                 assertThatThrownBy(() -> access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, UUID.fromString(unassigned)),
                         "dining.attendance.scan")).isInstanceOf(AccessDeniedException.class);
                 assertThatThrownBy(() -> access.requireVenuePermission(first, "activity.sessions.manage")).isInstanceOf(IllegalArgumentException.class);
-                return new StaffAccessService.Result(200, null, null, null);
             });
             var change = previewedChange(admin, scan, "Updated " + UUID.randomUUID(), "dining.sessions.manage");
             assertThat(write("PUT", "/roles/" + scan.get("id").asString(), admin, change).status()).isEqualTo(200);
-            access.execute(route, route.path(), session, Map.of(), UUID.randomUUID(), () -> {
+            inPermanentSession(session, () -> {
                 assertThatThrownBy(() -> access.requireVenuePermission(first, "dining.attendance.scan")).isInstanceOf(AccessDeniedException.class);
                 assertThat(access.requireVenuePermission(first, "dining.sessions.manage").staffId()).isEqualTo(staff);
-                return new StaffAccessService.Result(200, null, null, null);
             });
             jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?", staff);
             assertThatThrownBy(() -> access.requireVenuePermission(first, "dining.sessions.manage")).isInstanceOf(AccessDeniedException.class);
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private void inPermanentSession(String sessionCookie, Runnable checks) {
+        sessions.inGlobalLock(() -> {
+            var locked = sessions.lockSession(sessionCookie);
+            var actor = access.activeActor(locked.getAttribute("staffAccountId"));
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
+            checks.run();
+            return null;
+        });
     }
 
     @Test
@@ -135,9 +144,7 @@ class StaffVenueAccessTests extends StaffManagementTestSupport {
         String restricted = login(staff, temp(staff));
         assertThat(read("/auth/session", restricted).body().has("roleLabel")).isFalse();
         try {
-            var route = StaffApiRoutes.find("GET", "/dining/restaurants");
-            assertThat(access.execute(route, route.path(), restricted, Map.of(), UUID.randomUUID(),
-                    () -> { throw new AssertionError("Restricted session reached the operation"); }).status()).isEqualTo(403);
+            assertThat(read("/dining/restaurants", restricted).status()).isEqualTo(403);
             assertThatThrownBy(() -> access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, UUID.fromString(venue)),
                     "dining.menus.manage")).isInstanceOf(AccessDeniedException.class);
         } finally {

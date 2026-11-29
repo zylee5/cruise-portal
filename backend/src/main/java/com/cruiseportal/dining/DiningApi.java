@@ -93,6 +93,11 @@ class DiningApi implements StaffRouteHandler {
     }
 
     @Override
+    public String stageUpload(String path, Map<String, String> input) {
+        return menus.stageUpload(input);
+    }
+
+    @Override
     public Response handle(String method, String path, Map<String, String> input, UUID requestId) {
         try {
             if (path.matches("/dining/sessions/[^/]+/entry(?:/[^/]+)?")) {

@@ -1,4 +1,4 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.demo;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,18 +11,19 @@ import org.springframework.stereotype.Component;
 /**
  * The cloud demo guard (F-10 contract, Decision 13). It protects the published demo accounts from changes that would
  * stop other visitors from using them. It is active only with DEMO_ACCOUNT_GUARD=on in the demo profile.
+ * Public within the staffaccess module only.
  */
 @Component
-class DemoAccountGuard {
+public class DemoAccountGuard {
     private static final Logger LOG = LoggerFactory.getLogger(DemoAccountGuard.class);
     private final boolean enabled;
 
     @Autowired
-    DemoAccountGuard(Environment environment, @Value("${staff.demo-account-guard:off}") String mode) {
+    public DemoAccountGuard(Environment environment, @Value("${staff.demo-account-guard:off}") String mode) {
         this(mode, environment.acceptsProfiles(Profiles.of("demo")));
     }
 
-    DemoAccountGuard(String mode, boolean demoProfile) {
+    public DemoAccountGuard(String mode, boolean demoProfile) {
         enabled = switch (mode) {
             case "off" -> false;
             case "on" -> {
@@ -36,7 +37,7 @@ class DemoAccountGuard {
         };
     }
 
-    boolean enabled() {
+    public boolean enabled() {
         return enabled;
     }
 }

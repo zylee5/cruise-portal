@@ -491,7 +491,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-09-ARC-10 — Staff access split and lock containment
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-09-ARC-10.md).
 - **Result:** Staff session storage, login, password change, authorization and the audit read are separate classes in `staffaccess` capability packages (ARC-09). Object storage calls run outside the shared staff advisory lock, a staff request that waits too long for the lock returns `503`, and the entry page read takes no session row lock (ARC-10).
 - **Acceptance checks:** The full backend suite passes with no change to test expectations after the split. With a 10-second storage delay, other staff requests do not wait for it. A lock wait over the limit returns `503 SERVICE_UNAVAILABLE`. Passenger reads are not affected. The report records lock waits and pool use before and after. The upload order still agrees with D-01-D-02.
 - **Decision gate:** Decision Q8.

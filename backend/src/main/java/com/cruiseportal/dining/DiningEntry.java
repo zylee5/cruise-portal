@@ -67,7 +67,8 @@ class DiningEntry {
             var initial = session(sid, false);
             staff.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, initial.restaurantId()), PERMISSION);
             if ("GET".equals(method)) {
-                return new Response(200, page(session(sid, true), now()));
+                // Decision Q8 (ARC-10): entry page reads take no dining_session FOR UPDATE lock; writes still lock below.
+                return new Response(200, page(initial, now()));
             }
             var body = mapper.readTree(input.getOrDefault("_body", "{}"));
             DiningProblem.require(body != null && body.isObject(), "body");

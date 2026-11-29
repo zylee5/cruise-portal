@@ -1,4 +1,4 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.portal;
 
 import java.util.LinkedHashMap;
 import java.util.List;

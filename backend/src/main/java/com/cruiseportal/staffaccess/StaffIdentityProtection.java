@@ -27,9 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Identity values never enter SQL parameters as plaintext. */
 @Component
-class StaffIdentityProtection {
+public class StaffIdentityProtection {
     record Encrypted(byte[] ciphertext, byte[] nonce) {}
-    static final String[] FIELDS = {"fullName", "dateOfBirth", "documentType", "issuingCountry", "documentNumber", "expirationDate"};
+    public static final String[] FIELDS = {"fullName", "dateOfBirth", "documentType", "issuingCountry", "documentNumber", "expirationDate"};
     private final byte[] encryptionKey;
     private final byte[] matchingKey;
     private final ObjectMapper mapper;
@@ -118,7 +118,7 @@ class StaffIdentityProtection {
             }
         }
     }
-    void password(String value) {
+    public void password(String value) {
         if (value == null || value.codePointCount(0, value.length()) < 15
                 || value.getBytes(StandardCharsets.UTF_8).length > 256 || blocked.contains(value)
                 || value.codePoints().anyMatch(n -> n >= 0xD800 && n <= 0xDFFF)) {

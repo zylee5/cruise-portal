@@ -3,6 +3,7 @@ package com.cruiseportal.staffaccess;
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.staffaccess.api.StaffActor;
+import com.cruiseportal.staffaccess.portal.StaffResult;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -20,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-class StaffAccountManagement {
+public class StaffAccountManagement {
     private final JdbcTemplate jdbc;
     private final AuditTrail audit;
     private final StaffIdentityProtection protection;
@@ -52,7 +53,7 @@ class StaffAccountManagement {
                 action, action.equals("STAFF_ACCOUNT_LIST_READ") ? "STAFF_ACCOUNTS" : "STAFF_ACCOUNT", target,
                 denied ? "DENIED" : "SUCCESS", request, denied ? "ACCESS_DENIED" : null));
     }
-    StaffAccessService.Result execute(String method, String path, StaffActor actor, Map<String, String> input, UUID request) {
+    public StaffResult execute(String method, String path, StaffActor actor, Map<String, String> input, UUID request) {
         String[] pieces = path.split("/");
         boolean search = method.equals("POST") && path.equals("/accounts/search");
         String target = !search && pieces.length >= 3 ? pieces[2] : null;
@@ -61,7 +62,7 @@ class StaffAccountManagement {
                 Integer.class, actor.accountId()) == 0) {
             // A denied creation has no allocated Staff ID. Attribute it to the requesting account.
             event(action, actor, target == null && !action.equals("STAFF_ACCOUNT_LIST_READ") ? actor.staffId() : target, request, true);
-            return StaffAccessService.error(403, "ACCESS_DENIED", request);
+            return StaffResult.error(403, "ACCESS_DENIED", request);
         }
         try {
             if (search || (method.equals("GET") && target == null)) {
@@ -211,7 +212,7 @@ class StaffAccountManagement {
             if (rejected.status == 403) {
                 event(action, actor, target, request, true);
             }
-            return StaffAccessService.error(rejected.status, rejected.code, request);
+            return StaffResult.error(rejected.status, rejected.code, request);
         }
     }
     private static String reason(JsonNode body) {
@@ -403,7 +404,7 @@ class StaffAccountManagement {
             default -> "STAFF_RECOVERY_ISSUE";
         };
     }
-    private StaffAccessService.Result receiptResult(Map<String, Object> receipt) {
+    private StaffResult receiptResult(Map<String, Object> receipt) {
         var body = new LinkedHashMap<String, Object>();
         body.put("staffId", receipt.get("target_staff_id"));
         body.put("revision", receipt.get("result_revision"));
@@ -416,8 +417,8 @@ class StaffAccountManagement {
         body.put("expiresAt", receipt.get("credential_expires_at") == null ? null : ((Timestamp) receipt.get("credential_expires_at")).toInstant());
         return result(((Number) receipt.get("result_status")).intValue(), body);
     }
-    private static StaffAccessService.Result result(int status, Object body) {
-        return new StaffAccessService.Result(status, body, null, null);
+    private static StaffResult result(int status, Object body) {
+        return new StaffResult(status, body, null, null);
     }
     Map<String, Object> account(String staffId) {
         var rows = jdbc.queryForList("SELECT * FROM staff_account WHERE staff_id=? FOR UPDATE", staffId);
@@ -435,10 +436,10 @@ class StaffAccountManagement {
                         rs.getObject(3, UUID.class), rs.getString(4)), accountId);
     }
 
-    List<String> permissions(UUID account) {
+    public List<String> permissions(UUID account) {
         return jdbc.queryForList("SELECT permission FROM staff_admin_permission WHERE staff_account_id=? ORDER BY permission", String.class, account);
     }
-    String fullName(UUID accountId) {
+    public String fullName(UUID accountId) {
         JsonNode identity = currentIdentity(jdbc.queryForMap("SELECT current_identity_id FROM staff_account WHERE id=?", accountId));
         return identity == null ? null : identity.path("fullName").asString();
     }

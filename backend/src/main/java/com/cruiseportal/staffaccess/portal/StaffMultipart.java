@@ -1,4 +1,4 @@
-package com.cruiseportal.staffaccess;
+package com.cruiseportal.staffaccess.portal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -6,14 +6,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Bounded multipart parser for the two fields accepted by menu uploads. */
-final class StaffMultipart {
-    static final int FILE_LIMIT = 5 * 1024 * 1024;
-    static final int BODY_LIMIT = FILE_LIMIT + 16384;
+/** Bounded multipart parser for the two fields accepted by menu uploads. Public within the staffaccess module only. */
+public final class StaffMultipart {
+    public static final int FILE_LIMIT = 5 * 1024 * 1024;
+    public static final int BODY_LIMIT = FILE_LIMIT + 16384;
 
-    static final class FileTooLarge extends IllegalArgumentException {}
+    public static final class FileTooLarge extends IllegalArgumentException {}
 
-    static Map<String, String> parse(String contentType, byte[] body) {
+    public static Map<String, String> parse(String contentType, byte[] body) {
         if (contentType == null) {
             throw new IllegalArgumentException("multipart");
         }

@@ -4,8 +4,8 @@ import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
 import java.util.List;
 import java.util.Map;
 
-final class VenuePermissions {
-    static final Map<VenueType, List<String>> CATALOG = Map.of(
+public final class VenuePermissions {
+    public static final Map<VenueType, List<String>> CATALOG = Map.of(
             VenueType.RESTAURANT, List.of("dining.reservations.access", "dining.attendance.scan",
                     "dining.menus.manage", "dining.sessions.manage", "dining.late-cancellation.exception"),
             VenueType.ACTIVITY_VENUE, List.of("activity.sessions.manage", "activity.attendance.operate",

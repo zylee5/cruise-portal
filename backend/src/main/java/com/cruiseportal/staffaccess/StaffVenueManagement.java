@@ -23,11 +23,12 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import static com.cruiseportal.staffaccess.StaffAccessService.error;
+import com.cruiseportal.staffaccess.portal.StaffResult;
 import static com.cruiseportal.staffaccess.StaffAccountManagement.canonical;
+import static com.cruiseportal.staffaccess.portal.StaffResult.error;
 
 @Service
-class StaffVenueManagement {
+public class StaffVenueManagement {
     private static final String ROLE_PERMISSION = "staff.roles.manage";
     private static final String ASSIGNMENT_PERMISSION = StaffVenueDirectory.ASSIGNMENT_PERMISSION;
     private static final String ASSIGNMENT_CHANGE = "STAFF_ASSIGNMENT_CHANGE";
@@ -62,7 +63,7 @@ class StaffVenueManagement {
         this.mapper = mapper;
     }
 
-    StaffAccessService.Result roles(String method, String path, StaffActor actor, String json, UUID request) {
+    public StaffResult roles(String method, String path, StaffActor actor, String json, UUID request) {
         List<String> administrative = accounts.permissions(actor.accountId());
         if (method.equals("GET")) {
             if (!administrative.contains(ROLE_PERMISSION) && !administrative.contains(ASSIGNMENT_PERMISSION)) {
@@ -107,7 +108,7 @@ class StaffVenueManagement {
         } catch (Rejected rejected) {
             return error(rejected.status, rejected.code, request);
         } catch (InvalidField invalid) {
-            return StaffAccessService.invalidRequest(request, invalid.getMessage());
+            return StaffResult.invalidRequest(request, invalid.getMessage());
         }
     }
 
@@ -121,7 +122,7 @@ class StaffVenueManagement {
         return role(id, false);
     }
 
-    private StaffAccessService.Result preview(UUID id, JsonNode body, StaffActor actor, UUID request) {
+    private StaffResult preview(UUID id, JsonNode body, StaffActor actor, UUID request) {
         Role role = role(id, true);
         Proposal proposal = proposal(body, role.venueType());
         uniqueName(role.venueType(), proposal.name(), id);
@@ -218,7 +219,7 @@ class StaffVenueManagement {
                 List.of(role.id(), role.revision(), ids, proposal.name(), proposal.permissions())));
     }
 
-    StaffAccessService.Result assignments(String method, String path, StaffActor actor, String json, UUID request) {
+    public StaffResult assignments(String method, String path, StaffActor actor, String json, UUID request) {
         String[] parts = path.split("/");
         String staffId = parts[2];
         boolean write = method.equals("PUT");
@@ -257,7 +258,7 @@ class StaffVenueManagement {
         } catch (Rejected rejected) {
             return error(rejected.status, rejected.code, request);
         } catch (InvalidField invalid) {
-            return StaffAccessService.invalidRequest(request, invalid.getMessage());
+            return StaffResult.invalidRequest(request, invalid.getMessage());
         }
     }
 
@@ -398,7 +399,7 @@ class StaffVenueManagement {
         return Map.of("items", accounts.assignments(account), "assignmentRevision", revision);
     }
 
-    private record Mutation(UUID id, byte[] digest, String operation, StaffAccessService.Result replay) {}
+    private record Mutation(UUID id, byte[] digest, String operation, StaffResult replay) {}
 
     private Mutation mutation(String method, String path, JsonNode body, StaffActor actor) {
         UUID id = uuid(body, "mutationId");
@@ -415,7 +416,7 @@ class StaffVenueManagement {
         return new Mutation(id, digest, method + " " + path, replay.isEmpty() ? null : replay.getFirst());
     }
 
-    private void save(Mutation mutation, StaffActor actor, StaffAccessService.Result response) {
+    private void save(Mutation mutation, StaffActor actor, StaffResult response) {
         jdbc.update("""
                 INSERT INTO staff_mutation_receipt(actor_account_id,client_request_id,operation,payload_digest,result_status,venue_result)
                 VALUES (?,?,?,?,?,?::jsonb)
@@ -510,7 +511,7 @@ class StaffVenueManagement {
         }
     }
 
-    private static StaffAccessService.Result result(int status, Object body) {
-        return new StaffAccessService.Result(status, body, null, null);
+    private static StaffResult result(int status, Object body) {
+        return new StaffResult(status, body, null, null);
     }
 }
