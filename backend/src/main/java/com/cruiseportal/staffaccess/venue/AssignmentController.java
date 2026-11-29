@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/accounts/{staffId}/assignments")
+@RequestMapping(value = "/api/v1/staff/accounts/{staffId}/assignments", produces = MediaType.APPLICATION_JSON_VALUE)
 class AssignmentController {
     private static final Pattern STAFF_ID = Pattern.compile("^STAFF-[0-9]{6,19}$");
     private static final Pattern VENUE_TYPE = Pattern.compile("^[A-Za-z0-9_-]+$");

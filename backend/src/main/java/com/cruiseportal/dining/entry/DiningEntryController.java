@@ -24,6 +24,7 @@ import com.cruiseportal.dining.entry.DiningEntryService.ScanNotOpen;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 @RestController
-@RequestMapping("/api/v1/staff/dining/sessions/{sessionId}/entry")
+@RequestMapping(value = "/api/v1/staff/dining/sessions/{sessionId}/entry", produces = MediaType.APPLICATION_JSON_VALUE)
 class DiningEntryController {
     record ScanDiningEntryRequest(
             @JsonDeserialize(using = DiningJson.LenientString.class) String credential) {}

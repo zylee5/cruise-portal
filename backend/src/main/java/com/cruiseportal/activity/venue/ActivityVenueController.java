@@ -4,12 +4,13 @@ import com.cruiseportal.SessionActivity;
 import com.cruiseportal.activity.venue.ActivityVenueRepository.ActivityVenue;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/staff/activity/venues")
+@RequestMapping(value = "/api/v1/staff/activity/venues", produces = MediaType.APPLICATION_JSON_VALUE)
 class ActivityVenueController {
     record ActivityVenueResponse(UUID id, String name) {
         static ActivityVenueResponse from(ActivityVenue venue) {

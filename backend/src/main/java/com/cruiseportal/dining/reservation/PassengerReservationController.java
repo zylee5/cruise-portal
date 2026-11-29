@@ -1,16 +1,19 @@
 package com.cruiseportal.dining.reservation;
 
 import com.cruiseportal.SessionActivity;
-import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.reservation.ReservationCommandService.AddAttendees;
 import com.cruiseportal.dining.reservation.ReservationCommandService.CancelReservation;
 import com.cruiseportal.dining.reservation.ReservationCommandService.CreateReservation;
 import com.cruiseportal.dining.reservation.ReservationCommandService.RemoveAttendee;
 import com.cruiseportal.dining.reservation.ReservationCommandService.ReservationChange;
 import com.cruiseportal.dining.reservation.ReservationCommandService.TransferReservation;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,33 +27,37 @@ import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
+/**
+ * Passenger reservation routes. Bean Validation checks the request records before the service runs (ARC-12.1).
+ * The service then applies the attendee, eligibility, and manager rules.
+ */
 @RestController
-@RequestMapping("/api/v1/passenger/dining/reservations")
+@RequestMapping(value = "/api/v1/passenger/dining/reservations", produces = MediaType.APPLICATION_JSON_VALUE)
 class PassengerReservationController {
     private static final String UUID_PATTERN = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 
     record CreateReservationRequest(
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID sessionId,
-            @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID sessionId,
+            @NotNull @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
 
     record TransferReservationRequest(
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision,
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID newManagerId) {}
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
+            @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision,
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID newManagerId) {}
 
     record AddReservationAttendeesRequest(
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision,
-            @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
+            @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision,
+            @NotNull @JsonDeserialize(using = StrictUuidListDeserializer.class) List<UUID> attendeeIds) {}
 
     record RemoveReservationAttendeeRequest(
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision) {}
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
+            @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision) {}
 
     record CancelReservationRequest(
-            @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
-            @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision) {}
+            @NotNull @JsonDeserialize(using = StrictUuidDeserializer.class) UUID mutationId,
+            @NotNull @PositiveOrZero @JsonDeserialize(using = StrictLongDeserializer.class) Long expectedRevision) {}
 
     record ReservationChangeResponse(ReservationResponse reservation) {
         static ReservationChangeResponse from(ReservationChange source) {
@@ -68,10 +75,7 @@ class PassengerReservationController {
 
     @PostMapping
     @SessionActivity(SessionActivity.Kind.RENEWS)
-    ResponseEntity<ReservationResponse> create(@RequestBody CreateReservationRequest request) {
-        DiningProblem.require(request != null && request.mutationId() != null, "mutationId");
-        DiningProblem.require(request.sessionId() != null, "sessionId");
-        DiningProblem.require(request.attendeeIds() != null, "attendeeIds");
+    ResponseEntity<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest request) {
         var reservation = commands.create(new CreateReservation(
                 request.mutationId(), request.sessionId(), request.attendeeIds()));
         return ResponseEntity.status(201).body(ReservationResponse.from(reservation));
@@ -85,10 +89,7 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/transfer")
     @SessionActivity(SessionActivity.Kind.RENEWS)
-    ReservationResponse transfer(@PathVariable UUID reservationId, @RequestBody TransferReservationRequest request) {
-        DiningProblem.require(request != null && request.mutationId() != null, "mutationId");
-        DiningProblem.require(request.expectedRevision() != null && request.expectedRevision() >= 0, "expectedRevision");
-        DiningProblem.require(request.newManagerId() != null, "newManagerId");
+    ReservationResponse transfer(@PathVariable UUID reservationId, @Valid @RequestBody TransferReservationRequest request) {
         var reservation = commands.transfer(new TransferReservation(
                 reservationId, request.mutationId(), request.expectedRevision(), request.newManagerId()));
         return ReservationResponse.from(reservation);
@@ -96,10 +97,7 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/attendees")
     @SessionActivity(SessionActivity.Kind.RENEWS)
-    ReservationChangeResponse addAttendees(@PathVariable UUID reservationId, @RequestBody AddReservationAttendeesRequest request) {
-        DiningProblem.require(request != null && request.mutationId() != null, "mutationId");
-        DiningProblem.require(request.expectedRevision() != null && request.expectedRevision() >= 0, "expectedRevision");
-        DiningProblem.require(request.attendeeIds() != null, "attendeeIds");
+    ReservationChangeResponse addAttendees(@PathVariable UUID reservationId, @Valid @RequestBody AddReservationAttendeesRequest request) {
         var result = commands.add(new AddAttendees(
                 reservationId, request.mutationId(), request.expectedRevision(), request.attendeeIds()));
         return ReservationChangeResponse.from(result);
@@ -108,9 +106,7 @@ class PassengerReservationController {
     @PostMapping("/{reservationId}/attendees/{passengerId}/remove")
     @SessionActivity(SessionActivity.Kind.RENEWS)
     ReservationChangeResponse removeAttendee(@PathVariable UUID reservationId, @PathVariable UUID passengerId,
-            @RequestBody RemoveReservationAttendeeRequest request) {
-        DiningProblem.require(request != null && request.mutationId() != null, "mutationId");
-        DiningProblem.require(request.expectedRevision() != null && request.expectedRevision() >= 0, "expectedRevision");
+            @Valid @RequestBody RemoveReservationAttendeeRequest request) {
         var result = commands.remove(new RemoveAttendee(
                 reservationId, passengerId, request.mutationId(), request.expectedRevision()));
         return ReservationChangeResponse.from(result);
@@ -118,9 +114,7 @@ class PassengerReservationController {
 
     @PostMapping("/{reservationId}/cancel")
     @SessionActivity(SessionActivity.Kind.RENEWS)
-    ReservationChangeResponse cancel(@PathVariable UUID reservationId, @RequestBody CancelReservationRequest request) {
-        DiningProblem.require(request != null && request.mutationId() != null, "mutationId");
-        DiningProblem.require(request.expectedRevision() != null && request.expectedRevision() >= 0, "expectedRevision");
+    ReservationChangeResponse cancel(@PathVariable UUID reservationId, @Valid @RequestBody CancelReservationRequest request) {
         var result = commands.cancel(new CancelReservation(
                 reservationId, request.mutationId(), request.expectedRevision()));
         return ReservationChangeResponse.from(result);

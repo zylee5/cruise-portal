@@ -4,13 +4,14 @@ import com.cruiseportal.SessionActivity;
 import com.cruiseportal.dining.session.DiningSession;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/staff/dining/sessions")
+@RequestMapping(value = "/api/v1/staff/dining/sessions", produces = MediaType.APPLICATION_JSON_VALUE)
 class StaffReservationController {
     record Session(UUID id, UUID restaurantId, UUID voyageId, String sessionDate, String mealPeriod, String localStart,
             String localEnd, String timezone, String startsAt, String endsAt, int seats, String admissionType,

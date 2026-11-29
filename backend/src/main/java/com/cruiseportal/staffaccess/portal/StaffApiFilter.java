@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -289,7 +290,9 @@ class StaffApiFilter extends OncePerRequestFilter {
                 return StaffResult.error(401, "AUTHENTICATION_REQUIRED", id);
             }
             String token = context.session().getAttribute("csrfToken");
-            if (token == null || !token.equals(csrfHeader)) {
+            // Compare in constant time, as the framework CSRF filter does (ARC-12.1).
+            if (token == null || csrfHeader == null || !MessageDigest.isEqual(
+                    token.getBytes(StandardCharsets.UTF_8), csrfHeader.getBytes(StandardCharsets.UTF_8))) {
                 return StaffResult.error(403, "CSRF_INVALID", id);
             }
             installAuthentication(context);
