@@ -3,6 +3,7 @@ package com.cruiseportal.passenger;
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.passenger.api.PassengerAccess;
+import com.cruiseportal.passenger.portal.PassengerSessions;
 import com.cruiseportal.voyage.api.VoyageDirectory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -25,13 +26,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-class PassengerAuthentication implements PassengerAccess {
-    record Actor(UUID id, UUID voyageId) {}
-    record SignedIn(UUID id, UUID voyageId, VoyageSummary summary) {}
-    record VoyageSummary(String givenName, String surname, String bookingReference, String shipName, String voyageName,
+public class PassengerAuthentication implements PassengerAccess {
+    public record Actor(UUID id, UUID voyageId) {}
+    public record SignedIn(UUID id, UUID voyageId, VoyageSummary summary) {}
+    public record VoyageSummary(String givenName, String surname, String bookingReference, String shipName, String voyageName,
             String startDate, String endDate, String shipTimezone, String cabinLabel) {}
-    record Name(String givenName) {}
-    record Login(SignedIn passenger, Long retryAfter) {}
+    public record Name(String givenName) {}
+    public record Login(SignedIn passenger, Long retryAfter) {}
     private record Group(UUID id, long credentialCount) {}
     private record Credential(UUID passengerId, String pinHash) {}
     private record Guard(UUID id, Instant restrictedUntil) {}
@@ -127,7 +128,7 @@ class PassengerAuthentication implements PassengerAccess {
                 rs.getBoolean("participation_active") && "ACTIVE".equals(voyage.status()));
     }
 
-    Optional<SignedIn> eligiblePassenger(UUID passengerId) {
+    public Optional<SignedIn> eligiblePassenger(UUID passengerId) {
         return jdbc.query("""
                 SELECT p.given_name, p.surname, g.booking_reference, g.voyage_id, a.cabin_id
                 FROM passenger_passenger p
@@ -146,7 +147,7 @@ class PassengerAuthentication implements PassengerAccess {
 
     private record PassengerRow(String givenName, String surname, String reference, UUID voyageId, UUID cabinId) {}
 
-    Login login(Session session, String rawReference, String rawPin, UUID requestId) {
+    public Login login(Session session, String rawReference, String rawPin, UUID requestId) {
         String reference = rawReference.strip();
         String pin = rawPin.strip();
         if (!reference.matches("[A-Za-z0-9-]{1,64}") || !pin.matches("[0-9]{6}")) {
@@ -207,7 +208,7 @@ class PassengerAuthentication implements PassengerAccess {
         return new Login(null, null);
     }
 
-    void logout(Session session, SignedIn passenger, UUID requestId) {
+    public void logout(Session session, SignedIn passenger, UUID requestId) {
         if (passenger != null) {
             event(sessions.now(), "PASSENGER_LOGOUT", "SUCCESS", "PASSENGER", passenger.id(), requestId, null);
         }

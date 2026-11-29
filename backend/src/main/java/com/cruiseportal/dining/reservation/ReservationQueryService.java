@@ -27,7 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Passenger and staff reservation reads, and the dining limit rules that writes share.
@@ -201,6 +204,7 @@ public class ReservationQueryService implements DiningPlans {
         }).toList();
     }
 
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
     public SessionReservations sessionReservations(UUID sessionId) {
         var rows = repository.session(sessionId);
         if (rows.isEmpty()) {

@@ -1,13 +1,18 @@
-package com.cruiseportal.passenger;
+package com.cruiseportal.passenger.portal;
 
+import com.cruiseportal.LoginCapacity;
+import com.cruiseportal.passenger.PassengerAuthentication;
 import com.cruiseportal.passenger.api.PassengerRouteHandler;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -20,7 +25,7 @@ class PassengerSecurityConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain passengerChain(HttpSecurity http, PassengerAuthentication authentication, PassengerSessions sessions,
-            ObjectMapper mapper, PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, com.cruiseportal.LoginCapacity loginSlots) throws Exception {
+            ObjectMapper mapper, PlatformTransactionManager manager, List<PassengerRouteHandler> handlers, LoginCapacity loginSlots) throws Exception {
         var api = new PassengerApi(authentication, sessions, mapper, manager, handlers, loginSlots);
         var headersOnly = new CsrfTokenRequestAttributeHandler() {
             @Override
@@ -30,12 +35,19 @@ class PassengerSecurityConfiguration {
         };
         return http.securityMatcher(PassengerApi.PREFIX + "/**")
                 .csrf(csrf -> csrf.csrfTokenRepository(api.csrf).csrfTokenRequestHandler(headersOnly))
-                .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, denied) -> api.csrfDenied(request)))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, auth) -> api.authenticationRequired(request))
+                        .accessDeniedHandler((request, response, denied) -> api.accessDenied(request, denied)))
                 .requestCache(cache -> cache.disable())
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, PassengerApi.PREFIX + "/auth/csrf", PassengerApi.PREFIX + "/openapi").permitAll()
+                        .requestMatchers(HttpMethod.POST, PassengerApi.PREFIX + "/auth/login", PassengerApi.PREFIX + "/auth/logout").permitAll()
+                        .requestMatchers(PassengerApi.PREFIX + "/**").hasAuthority(PassengerApi.AUTHORITY)
+                        .anyRequest().denyAll())
                 .addFilterBefore(api, CsrfFilter.class)
-                .addFilterAfter((request, response, chain) -> api.dispatch((HttpServletRequest) request), CsrfFilter.class)
+                .addFilterAfter((request, response, chain) -> api.dispatch(
+                        (HttpServletRequest) request, (HttpServletResponse) response, chain), AuthorizationFilter.class)
                 .build();
     }
 }

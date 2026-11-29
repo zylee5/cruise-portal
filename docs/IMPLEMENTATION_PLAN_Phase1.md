@@ -476,17 +476,17 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-05 — Spring MVC read pilot
 
-- [ ] **Task complete**
-- **Result:** `GET /api/v1/passenger/me/itinerary` and one staff read run through Spring MVC inside the portal request adapters.
+- [x] **Task complete** — Developer approved on 29 November 2026 and accepted Spring MVC for ARC-06 to ARC-16. See [review record](reviews/ARC-05.md).
+- **Result:** `GET /api/v1/passenger/me/itinerary` and `GET /api/v1/staff/dining/sessions/{sessionId}/reservations` run through Spring MVC inside the portal request adapters.
 - **Acceptance checks:** Use the real filter chains. Cover success, anonymous access, a cookie of the other portal, revoked and expired sessions, a wrong method and an unknown path. Status, JSON, headers, renewal and OpenAPI are equal to the baseline. An injected commit failure sends no success response. Each route has exactly one dispatcher. Health and public routes still work.
-- **Decision gate:** The developer accepts or rejects Spring MVC for ARC-06 to ARC-16. The report states whether an OpenAPI generator supports Spring Boot 4.1 (decision Q11).
+- **Decision gate:** Approved on 29 November 2026: Spring MVC accepted for ARC-06 to ARC-16. `springdoc-openapi` v3.x (3.1.x–3.2.x) supports Spring Boot 4.1.x (decision Q11, applied in ARC-16).
 - **References:** TDD 4.3, 5, 6.2.
 
 ### ARC-06-ARC-08 — Passenger portal on Spring MVC
 
 - [ ] **Task complete**
 - **Result:** Every passenger route except the portal authentication routes runs through Spring MVC controllers, services and repositories.
-- **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass. The ARC-03 reservation code follows the TDD §2.2 data decision: write services do not receive the raw request body, and reservation and session responses use response records. The task decides how the write service receives the input for the idempotency digest, and keeps the replay result for a request that was saved before the change.
+- **Acceptance checks:** The ARC-05 checks apply to each route. CSRF is checked before each mutation. Success, replay, rejected writes and an injected commit failure give the same results as before. A rejected write still renews the session. Two concurrent requests for the last seat on PostgreSQL give one allocation. Existing R-03 to R-07 tests pass. The ARC-03 reservation code follows the TDD §2.2 data decision: write services do not receive the raw request body, and reservation and session responses use response records. Developer decision, 29 November 2026: `ReservationRepository` computes the idempotency digest from typed domain command fields using PostgreSQL `jsonb_build_object(...)`, matching pre-ARC-06 `payload_digest` bytes and verified by a PostgreSQL parity test.
 - **References:** TDD 4.1, 4.3; R-02 to R-07; D-01-D-02.
 
 ### ARC-09-ARC-10 — Staff access split and lock containment

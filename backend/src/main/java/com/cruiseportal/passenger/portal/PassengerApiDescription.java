@@ -1,4 +1,4 @@
-package com.cruiseportal.passenger;
+package com.cruiseportal.passenger.portal;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** OpenAPI 3.1 description generated from the passenger route catalog (TDD §6). */
+/** OpenAPI 3.1 description generated from the passenger route catalog (TDD §5). */
 final class PassengerApiDescription {
     private static final Map<String, Object> UUID_SCHEMA = Map.of("type", "string", "format", "uuid");
     private static final Map<String, Object> BOOLEAN = Map.of("type", "boolean");

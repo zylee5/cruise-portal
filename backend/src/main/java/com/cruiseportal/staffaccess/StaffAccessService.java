@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class StaffAccessService implements StaffAccess {
     record Result(int status, Object body, String cookie, Long retry) {}
+    record SessionContext(org.springframework.session.Session session, StaffActor actor, boolean temporary) {}
+    record TemporaryPrincipal(UUID accountId, String staffId) {}
     static final Duration INACTIVITY_LIMIT = Duration.ofMinutes(30);
     private final JdbcTemplate jdbc;
     private final AuditTrail audit;
@@ -315,35 +317,53 @@ class StaffAccessService implements StaffAccess {
         return execute(route, path, cookie, input, request, moduleRoute, false);
     }
 
+    SessionContext authenticate(String cookie) {
+        var session = session(cookie);
+        var actor = session == null ? null : actor(session.getAttribute("staffAccountId"));
+        boolean temporary = session != null && "TEMPORARY".equals(session.getAttribute("credentialMode"));
+        if (temporary && session.getAttribute("staffAccountId") instanceof String id) {
+            var rows = jdbc.queryForList("SELECT a.id,a.staff_id FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id "
+                    + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
+            actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
+        }
+        return new SessionContext(session, actor, temporary);
+    }
+
     Result execute(StaffApiRoutes.Route route, String path, String cookie, Map<String, String> input, UUID request,
             Supplier<Result> moduleRoute, boolean preparingUpload) {
         return transaction.execute(status -> {
             lock();
-            var session = session(cookie);
-            var actor = session == null ? null : actor(session.getAttribute("staffAccountId"));
-            boolean temporary = session != null && "TEMPORARY".equals(session.getAttribute("credentialMode"));
-            if (temporary && session.getAttribute("staffAccountId") instanceof String id) {
-                var rows = jdbc.queryForList("SELECT a.id,a.staff_id FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id "
-                        + "WHERE a.id=?::uuid AND a.state IN ('PENDING_ACTIVATION','ACTIVE') AND c.kind='TEMPORARY' AND c.expires_at>clock_timestamp()", id);
-                actor = rows.isEmpty() ? null : new StaffActor((UUID) rows.getFirst().get("id"), (String) rows.getFirst().get("staff_id"));
-            }
-            var result = handle(route.method(), path, session, actor, temporary, input, request, moduleRoute);
-            if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result)
-                    && !(preparingUpload && result.status() == 204)
-                    && jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId())) {
-                renewActivity(session);
-            }
-            return result;
+            return execute(route, path, authenticate(cookie), input, request, moduleRoute, preparingUpload);
         });
     }
-    private static boolean renewsActivity(Result result) {
-        return switch (result.status()) {
+
+    Result execute(StaffApiRoutes.Route route, String path, SessionContext context, Map<String, String> input, UUID request,
+            Supplier<Result> moduleRoute, boolean preparingUpload) {
+        var session = context.session();
+        var actor = context.actor();
+        var result = handle(route.method(), path, session, actor, context.temporary(), input, request, moduleRoute);
+        if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS && renewsActivity(result.status())
+                && !(preparingUpload && result.status() == 204)
+                && sessionExists(session)) {
+            renewActivity(session);
+        }
+        return result;
+    }
+
+    boolean sessionExists(org.springframework.session.Session session) {
+        return session != null && Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM spring_session WHERE session_id=?)", Boolean.class, session.getId()));
+    }
+
+    static boolean renewsActivity(int status) {
+        return switch (status) {
             // Dispatch runs only after CSRF validation.
             case 401, 413, 429, 503 -> false;
             default -> true;
         };
     }
-    private void renewActivity(org.springframework.session.Session session) {
+
+    void renewActivity(org.springframework.session.Session session) {
         Instant actionTime = now();
         session.setAttribute("lastForegroundActionAt", actionTime.toEpochMilli());
         session.setLastAccessedTime(actionTime);

@@ -7,9 +7,13 @@ import java.util.Map;
 /** Route catalog shared by dispatch validation and generated OpenAPI. */
 final class StaffApiRoutes {
     enum Activity { NONE, STARTS, RENEWS }
-    record Route(String method, String path, String summary, Activity activity) {
+    record Route(String method, String path, String summary, Activity activity, boolean mvc) {
         Route {
             java.util.Objects.requireNonNull(activity);
+        }
+
+        Route(String method, String path, String summary, Activity activity) {
+            this(method, path, summary, activity, false);
         }
     }
     static final List<Route> ROUTES = List.of(
@@ -43,7 +47,7 @@ final class StaffApiRoutes {
             new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch-preview", "Preview a batch of dining sessions", Activity.RENEWS),
             new Route("POST", "/dining/restaurants/{restaurantId}/sessions/batch", "Create a batch of dining sessions", Activity.RENEWS),
             new Route("PUT", "/dining/sessions/{sessionId}", "Change a dining session", Activity.RENEWS),
-            new Route("GET", "/dining/sessions/{sessionId}/reservations", "Read active reservations with dining.reservations.access at the restaurant", Activity.RENEWS),
+            new Route("GET", "/dining/sessions/{sessionId}/reservations", "Read active reservations with dining.reservations.access at the restaurant", Activity.RENEWS, true),
             new Route("POST", "/dining/sessions/{sessionId}/delete", "Delete a dining session", Activity.RENEWS),
             new Route("GET", "/dining/restaurants/{restaurantId}/menus", "GET dining menu resource", Activity.RENEWS),
             new Route("POST", "/dining/restaurants/{restaurantId}/menus", "POST dining menu resource", Activity.RENEWS),
@@ -78,12 +82,16 @@ final class StaffApiRoutes {
             "enum", List.of("RESTAURANT", "ACTIVITY_VENUE"));
 
     static Route find(String method, String path) {
-        return ROUTES.stream().filter(route -> route.method().equals(method)
+        return ROUTES.stream().filter(route -> !route.mvc() && route.method().equals(method)
                 && path.matches(java.util.regex.Pattern.quote(route.path()).replace("{staffId}", "\\E(STAFF-[0-9]{6,19})\\Q")
                         .replace("{roleId}", UUID_PATTERN).replace("{venueId}", UUID_PATTERN)
                         .replace("{menuId}", UUID_PATTERN).replace("{fileId}", UUID_PATTERN).replace("{restaurantId}", UUID_PATTERN).replace("{sessionId}", UUID_PATTERN)
                         .replace("{venueType}", "\\E[A-Za-z0-9_-]+\\Q")))
                 .findFirst().orElse(null);
+    }
+
+    static List<Route> legacyRoutes() {
+        return ROUTES.stream().filter(route -> !route.mvc()).toList();
     }
     static Map<String, Object> openApi() {
         var paths = new LinkedHashMap<String, Object>();
