@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DiningPage } from './features/dining/Dining';
+import { DiningPage, forgetDiningDay } from './features/dining/Dining';
 import { PlansPage } from './features/plans/Plans';
 import { ReservationPage } from './features/dining/Reservation';
 import { SessionMenuPage } from './features/dining/SessionMenu';
@@ -83,6 +83,7 @@ export function App() {
     setMessage('');
     setNotice(withNotice ? sessionEnded : '');
     setFocus('sign-in');
+    forgetDiningDay();
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     setRoute('plans');
     setLastList('#/plans');
@@ -314,8 +315,8 @@ function VoyageCard({ voyage }: { voyage: VoyageSummary }) {
   const end = voyageDate(voyage.endDate);
   const offset = utcOffset(voyage.shipTimezone);
   return <section className="card" aria-labelledby="voyage-name">
-    <div className="voyage-head"><h2 id="voyage-name">{voyage.voyageName}</h2><span className="pill active">Active</span></div>
-    <p className="ship-line">Aboard {voyage.shipName}</p>
+    <div className="voyage-head"><p className="ship-line">{voyage.shipName}</p><span className="pill active">Active</span></div>
+    <h2 id="voyage-name" className="voyage-title">{voyage.voyageName}</h2>
     <div className="dates">
       <div><span className="d-label">Starts</span><span className="d-day">{start.day}</span><span className="d-rest">{start.year}</span></div>
       <svg className="wake" width="40" height="16" viewBox="0 0 40 16" aria-hidden="true" focusable="false">

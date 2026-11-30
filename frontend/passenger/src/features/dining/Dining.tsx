@@ -41,6 +41,8 @@ function byRestaurant(items: DiningSession[]) {
 const dayKey = 'cruise-portal.dining.day';
 const storedDay = () => { try { return window.sessionStorage.getItem(dayKey) ?? ''; } catch { return ''; } };
 const storeDay = (date: string) => { try { window.sessionStorage.setItem(dayKey, date); } catch { /* The day still works for this page. */ } };
+/** A new sign-in opens on the first day, so the session end removes the kept day. */
+export const forgetDiningDay = () => { try { window.sessionStorage.removeItem(dayKey); } catch { /* No kept day to remove. */ } };
 
 export function DiningPage({ heading, onSignedOut, me, onPlans, flash }: Props) {
   const [data, setData] = useState<DiningWindow | null>(null);

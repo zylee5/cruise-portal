@@ -110,7 +110,7 @@ describe('sign in', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Your voyage' })).toHaveFocus());
     expect(await screen.findByRole('heading', { level: 2, name: 'Fictional November voyage' })).toBeInTheDocument();
-    expect(screen.getByText('Aboard Fictional Demonstrator')).toBeInTheDocument();
+    expect(screen.getByText('Fictional Demonstrator')).toBeInTheDocument();
     expect(screen.getByText('Tue 3 Nov')).toBeInTheDocument();
     expect(screen.getByText('Sat 7 Nov')).toBeInTheDocument();
     expect(screen.getByText('DEMO-101')).toBeInTheDocument();
@@ -242,13 +242,15 @@ describe('signed in', () => {
     expect(screen.getByText('Ben Fictional')).toBeInTheDocument();
   });
 
-  it('returns to sign in with a notice and focuses the heading on 401 AUTHENTICATION_REQUIRED', async () => {
+  it('returns to sign in with a notice, forgets the dining day, and focuses the heading on 401 AUTHENTICATION_REQUIRED', async () => {
     server({ ...signedIn, 'GET /me/voyage': [signedOut] });
+    window.sessionStorage.setItem('cruise-portal.dining.day', '2026-11-05');
     render(<App />);
     const heading = await screen.findByRole('heading', { name: 'Sign in' });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole('status')).toHaveTextContent('Sign in to continue.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem('cruise-portal.dining.day')).toBeNull();
   });
 
   it('offers a retry when the voyage cannot load', async () => {
@@ -262,13 +264,15 @@ describe('signed in', () => {
     expect(calls(fetch, '/me/voyage')).toHaveLength(2);
   });
 
-  it('signs out with a fresh CSRF token and focuses the sign-in heading', async () => {
+  it('signs out with a fresh CSRF token, forgets the dining day, and focuses the sign-in heading', async () => {
     const fetch = server({ ...signedIn, 'GET /me/voyage': [{ status: 200, body: ada }], 'GET /auth/csrf': [csrf],
       'POST /auth/logout': [{ status: 204 }] });
+    window.sessionStorage.setItem('cruise-portal.dining.day', '2026-11-05');
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     const heading = await screen.findByRole('heading', { name: 'Sign in' });
     await waitFor(() => expect(heading).toHaveFocus());
+    expect(window.sessionStorage.getItem('cruise-portal.dining.day')).toBeNull();
     expect(calls(fetch, '/auth/logout')[0][1]).toMatchObject({ method: 'POST', headers: { 'X-CSRF-TOKEN': 'test-csrf' } });
     expect(screen.queryByText('Sign in to continue.')).not.toBeInTheDocument();
   });

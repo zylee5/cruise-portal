@@ -401,6 +401,17 @@ The first end-to-end business workflow is a dining reservation. Start with a com
 - **Acceptance checks:** The API does not change. The R-03 and R-04 reservation rules and sheet behavior do not change. Tests change only for the removed row lines.
 - **References:** DESIGN.md; [R-03 contract](contracts/R-03-individual-dining-reservation.md) and [R-07 contract](contracts/R-07-dining-itinerary-and-managed-reservations.md) Amendment UI-04; [R-04 contract](contracts/R-04-group-dining-reservation.md).
 
+### UI-05 — Put the passenger card titles in order and reset the dining day at sign-out
+
+- [x] **Task complete** — Developer approved on 30 November 2026. See [review record](reviews/UI-05.md).
+- **Result:** The voyage card shows the ship name above the route, without "Aboard". The reservation page shows the restaurant as its title and the meal below it. A new sign-in opens What's on at the first day.
+- **Scope:** Developer decisions, 30 November 2026:
+  - Voyage card: remove "Aboard". Show the ship name as a small label above the route. The route stays the title.
+  - Reservation page: show the restaurant as the title and the meal, date, and times below it (R-03 Amendment UI-05). The Reserve sheet does not change.
+  - Dining day: the session end removes the kept What's on day. A refresh or a return from a reservation keeps the day (R-07.3).
+- **Acceptance checks:** The API does not change. No reservation rule changes.
+- **References:** DESIGN.md; [R-03 contract](contracts/R-03-individual-dining-reservation.md) Amendment UI-05; [R-07 contract](contracts/R-07-dining-itinerary-and-managed-reservations.md) Decision 1; [R-07.3 review](reviews/R-07.3.md).
+
 ## EARLY CLOUD DEPLOYMENT OF M1–M3
 
 Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to the cloud before M4. This brings F-10 and part of C-02 forward. It uses fictional data only. The [F-10 contract](contracts/F-10-cloud-deployment.md) gives the decisions, open items, and acceptance checks. The developer approves each task separately and works through them one step at a time.
