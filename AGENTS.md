@@ -62,6 +62,15 @@ Never bypass required checks or branch protections. Obtain renewed task-completi
 
 Do not add `Co-authored-by` trailers or other AI attribution to commit messages, pull request titles, or pull request descriptions. Before you enable squash auto-merge, make sure that the squash commit message does not contain these trailers.
 
+## Releases
+
+Create a GitHub Release only when requested, and only for a commit on `main` that passed `Deploy`.
+
+- Use SemVer (`vMAJOR.MINOR.PATCH`): increase `MAJOR` for a new phase or breaking change, `MINOR` for features or milestones, and `PATCH` for fixes or maintenance. Use `v0.x.y` with `--prerelease` before Phase 1 acceptance, and `v1.0.0` at Phase 1 acceptance.
+- Check `gh release list` and commits since the previous release to select the next version, unless the developer specifies one.
+- Create a draft first with `gh release create <tag> --target <deployed-sha> --generate-notes --draft` (plus `--prerelease` for `v0.x.y`), with no AI attribution. Share the draft link for review. Publish immediately only if requested.
+- Keep ECR image tags as 40-character commit SHAs. Do not change versions in `pom.xml` or `package.json`.
+
 ## Verification
 
 - Run relevant [local checks](README.md#run-checks-locally). Small changes may skip local tests if required PR CI runs the applicable tests and blocks merging on failure. Do not run concurrent copies.
