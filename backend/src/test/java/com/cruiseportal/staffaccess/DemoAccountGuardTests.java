@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 /** F-10.8: the cloud demo guard for the published accounts (F-10 contract, Decision 13). */
@@ -48,6 +49,7 @@ class DemoAccountGuardTests {
     @Nested
     @SpringBootTest(properties = "staff.demo-account-guard=on")
     @ActiveProfiles("demo")
+    @DirtiesContext
     class GuardOn extends StaffManagementTestSupport {
         @AfterEach
         void clearSecurityContext() {
