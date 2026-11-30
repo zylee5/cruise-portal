@@ -254,6 +254,8 @@ it('reviews a rotation before applying it and returns to the plan', async () => 
   const spy = serve(path => path.includes('/rotation') ? { items } : undefined);
   show(`#/restaurants/${rid}/menus/rotation?voyage=${voyage.id}`);
   fireEvent.change(await screen.findByLabelText('Meal'), { target: { value: 'DINNER' } });
+  // The voyage line under the title uses the shared page subtitle, with the year.
+  expect(screen.getByText(/^Fictional November voyage · .* \d{4}$/)).toHaveClass('venue-sub');
   // One click on a library menu adds it. The button exists only after the menus request answers.
   fireEvent.click(await screen.findByRole('button', { name: 'Add Italian night' }, { timeout: 4000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Review' }));

@@ -405,7 +405,7 @@ class StaffAuthenticationTests {
         var renews = Set.of("POST /auth/password", "GET /accounts", "POST /accounts", "POST /accounts/search",
                 "GET /accounts/{staffId}", "GET /accounts/{staffId}/identity-history", "PUT /accounts/{staffId}/identity",
                 "POST /accounts/{staffId}/status", "POST /accounts/{staffId}/recovery", "GET /audit/events",
-                "GET /roles", "POST /roles", "POST /roles/{roleId}/preview", "PUT /roles/{roleId}", "POST /roles/{roleId}/delete",
+                "GET /roles", "POST /roles", "POST /roles/{roleId}/preview", "GET /roles/{roleId}/assignments", "PUT /roles/{roleId}", "POST /roles/{roleId}/delete",
                 "GET /accounts/{staffId}/assignments", "PUT /accounts/{staffId}/assignments", "PUT /accounts/{staffId}/assignments/{venueType}/{venueId}",
                 "GET /dining/restaurants", "POST /dining/restaurants", "PUT /dining/restaurants/{restaurantId}",
                 "GET /dining/voyages", "GET /dining/restaurants/{restaurantId}/sessions",
@@ -442,7 +442,7 @@ class StaffAuthenticationTests {
         });
         assertThat(mvcRoutes).isEqualTo(renews);
         assertThat(inactive).doesNotContainAnyElementsOf(mvcRoutes);
-        assertThat(1 + mvcRoutes.size() + inactive.size()).isEqualTo(59);
+        assertThat(1 + mvcRoutes.size() + inactive.size()).isEqualTo(60);
     }
 
     @Test

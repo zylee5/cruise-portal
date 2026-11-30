@@ -425,7 +425,7 @@ class MvcStaffAdminTests {
                 "/api/v1/staff/accounts/search", "/api/v1/staff/accounts/{staffId}",
                 "/api/v1/staff/accounts/{staffId}/identity-history", "/api/v1/staff/accounts/{staffId}/identity",
                 "/api/v1/staff/accounts/{staffId}/status", "/api/v1/staff/accounts/{staffId}/recovery",
-                "/api/v1/staff/roles", "/api/v1/staff/roles/{roleId}/preview", "/api/v1/staff/roles/{roleId}",
+                "/api/v1/staff/roles", "/api/v1/staff/roles/{roleId}/preview", "/api/v1/staff/roles/{roleId}/assignments", "/api/v1/staff/roles/{roleId}",
                 "/api/v1/staff/roles/{roleId}/delete", "/api/v1/staff/accounts/{staffId}/assignments",
                 "/api/v1/staff/accounts/{staffId}/assignments/{venueType}/{venueId}",
                 "/api/v1/staff/activity/venues", "/api/v1/staff/audit/events")) {

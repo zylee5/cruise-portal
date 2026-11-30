@@ -15,10 +15,12 @@ import com.cruiseportal.staffaccess.venue.VenueAccessRepository.RoleRow;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -50,6 +52,8 @@ class VenueRoleService {
     record VenueTarget(VenueType venueType, UUID venueId) {}
 
     record AffectedStaff(String staffId, String name, List<VenueTarget> venues) {}
+
+    record AssignedStaff(String staffId, String name, String accountState, List<VenueTarget> venues) {}
 
     record RoleImpact(List<AffectedStaff> affected, List<String> addedPermissions, List<String> removedPermissions,
             long revision, String impactToken) {}
@@ -102,6 +106,30 @@ class VenueRoleService {
             repository.insertReceipt(actor.accountId(), mutationId, "POST /roles", digest, 201, created);
             return created;
         });
+    }
+
+    /**
+     * The staff who hold the role at one or more venues (F-08 Decision 13). The list shows staff names,
+     * so each read is audited like the impact preview.
+     */
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
+    List<AssignedStaff> assignedStaff(UUID roleId, UUID requestId) {
+        StaffActor actor = requireRoleManage("STAFF_ROLE_ASSIGNMENTS_READ", roleId.toString(), requestId);
+        RoleRow role = repository.findRole(roleId).orElseThrow(() -> StaffProblem.of(404, "ROLE_NOT_FOUND"));
+        var byStaff = new LinkedHashMap<UUID, AssignedStaff>();
+        for (var row : repository.listRoleAssignedStaff(roleId)) {
+            var staff = byStaff.computeIfAbsent(row.accountId(), accountId -> new AssignedStaff(
+                    row.staffId(), authorization.displayName(accountId), row.state(), new ArrayList<>()));
+            staff.venues().add(new VenueTarget(row.venueType(), row.venueId()));
+        }
+        event("STAFF_ROLE_ASSIGNMENTS_READ", actor, roleId.toString(), role.revision(), requestId, false);
+        return byStaff.values().stream()
+                .sorted(Comparator.comparing((AssignedStaff staff) -> nameKey(staff.name())).thenComparing(AssignedStaff::staffId))
+                .toList();
+    }
+
+    private static String nameKey(String name) {
+        return name == null ? "" : name.toLowerCase(Locale.ROOT);
     }
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})

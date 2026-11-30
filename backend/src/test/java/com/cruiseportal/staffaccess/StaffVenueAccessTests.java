@@ -129,6 +129,64 @@ class StaffVenueAccessTests extends StaffManagementTestSupport {
     }
 
     @Test
+    void roleAssignedStaffListsEachHolderOnceWithStateVenuesAndAudit() {
+        String admin = venueAdmin();
+        String twoVenues = permanent(false);
+        String oneVenue = permanent(false);
+        String disabled = permanent(false);
+        String first = restaurant();
+        String second = restaurant();
+        var role = role(admin, "dining.attendance.scan");
+        String roleId = role.get("id").asString();
+        assertThat(assign(admin, twoVenues, first, roleId, 0).status()).isEqualTo(200);
+        assertThat(assign(admin, twoVenues, second, roleId, 1).status()).isEqualTo(200);
+        assertThat(assign(admin, oneVenue, first, roleId, 0).status()).isEqualTo(200);
+        assertThat(assign(admin, disabled, second, roleId, 0).status()).isEqualTo(200);
+        jdbc.update("UPDATE staff_account SET state='DISABLED' WHERE staff_id=?", disabled);
+
+        var response = read("/roles/" + roleId + "/assignments", admin);
+        assertThat(response.status()).isEqualTo(200);
+        var items = response.body().get("items");
+        assertThat(items.size()).isEqualTo(3);
+        var byStaff = new LinkedHashMap<String, tools.jackson.databind.JsonNode>();
+        var names = new java.util.ArrayList<String>();
+        for (var item : items) {
+            byStaff.put(item.get("staffId").asString(), item);
+            names.add(item.get("name").asString());
+            assertThat(item.get("name").asString()).startsWith("Fictional ");
+        }
+        assertThat(byStaff).containsOnlyKeys(twoVenues, oneVenue, disabled);
+        assertThat(names).isSortedAccordingTo(java.util.Comparator.comparing((String name) -> name.toLowerCase(java.util.Locale.ROOT)));
+        var both = byStaff.get(twoVenues).get("venues");
+        assertThat(both.size()).isEqualTo(2);
+        assertThat(List.of(both.get(0).get("venueId").asString(), both.get(1).get("venueId").asString()))
+                .containsExactlyInAnyOrder(first, second);
+        assertThat(both.get(0).get("venueType").asString()).isEqualTo("RESTAURANT");
+        assertThat(byStaff.get(twoVenues).get("accountState").asString()).isEqualTo("ACTIVE");
+        assertThat(byStaff.get(disabled).get("accountState").asString()).isEqualTo("DISABLED");
+
+        var unassigned = role(admin, "dining.menus.manage");
+        assertThat(read("/roles/" + unassigned.get("id").asString() + "/assignments", admin).body().get("items").size()).isZero();
+        var missing = read("/roles/" + UUID.randomUUID() + "/assignments", admin);
+        assertThat(missing.status()).isEqualTo(404);
+        assertThat(missing.body().get("code").asString()).isEqualTo("ROLE_NOT_FOUND");
+
+        // Only staff.roles.manage reads the list. Account and assignment management do not.
+        String assignmentAdminId = permanent(true);
+        jdbc.update("""
+                INSERT INTO staff_admin_permission(staff_account_id,permission) SELECT id,'staff.assignments.manage' FROM staff_account WHERE staff_id=?
+                """, assignmentAdminId);
+        var denied = read("/roles/" + roleId + "/assignments", login(assignmentAdminId, PASSWORD));
+        assertThat(denied.status()).isEqualTo(403);
+        assertThat(denied.body().get("code").asString()).isEqualTo("ACCESS_DENIED");
+
+        assertThat(jdbc.queryForList("""
+                SELECT outcome || ':' || coalesce(target_revision::text, '-') || ':' || coalesce(reason_code, '-')
+                FROM audit_event WHERE action='STAFF_ROLE_ASSIGNMENTS_READ' AND target_type='STAFF_ROLE' AND target_id=? ORDER BY id
+                """, String.class, roleId)).containsExactly("SUCCESS:0:-", "DENIED:-:ACCESS_DENIED");
+    }
+
+    @Test
     void venueRoutesValidateScopeInputAndMutationReceipts() {
         String admin = venueAdmin();
         String venue = restaurant();

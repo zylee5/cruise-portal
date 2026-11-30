@@ -9,6 +9,8 @@ export type Role = {
 export type Venue = { id: string; name: string };
 export type Assignment = { venueType: VenueType; venueId: string; roleId: string; roleName: string };
 export type Assignments = { items: Assignment[]; assignmentRevision: number };
+/** One staff member who holds a role, from GET /roles/{roleId}/assignments (F-08 Decision 13). */
+export type AssignedStaff = { staffId: string; name: string; accountState: string; venues: { venueType: VenueType; venueId: string }[] };
 export type AffectedStaff = { staffId: string; name: string; venues: { venueType: VenueType; venueId: string }[] };
 export type RolePreview = {
   affected: AffectedStaff[]; addedPermissions: string[]; removedPermissions: string[]; revision: number; impactToken: string;

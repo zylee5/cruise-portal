@@ -50,7 +50,6 @@
 .used-by { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; font-size: .8125rem; color: var(--channel-slate); }
 
 .editor { max-width: 900px; }
-.editor-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: -.5rem 0 1.25rem; color: var(--channel-slate); font-size: .875rem; }
 .format-row { display: flex; gap: 12px; flex-wrap: wrap; }
 /* Cards in a row share the tallest height. Center each radio and its label in that height, and keep the text left-aligned. */
 .format-row .radio-card { align-items: center; }
@@ -98,10 +97,12 @@ h2:has(+ .file-card), h3:has(+ .file-card) { margin-bottom: 12px; }
 }
 /* A panel that holds one field: its label reads as the panel heading. */
 .panel > label:first-child { font-family: var(--font-display); font-size: 1.171875rem; line-height: 1.2; font-weight: 700; color: var(--bridge-navy); margin-bottom: 12px; }
-/* Rotation review sits inside a padded panel: align it with the heading, no extra space below. */
+/* Rotation review sits inside a padded panel: align it with the heading, no extra space below.
+   The assigned staff table and the Venue access table also end their card with no extra space below (F-08.1). */
 .review-table th:first-child, .review-table td:first-child { padding-left: 0; }
 .review-table th:last-child, .review-table td:last-child { padding-right: 0; }
-.review-table tbody tr:last-child > * { padding-bottom: 0; }
+.review-table tbody tr:last-child > *, .assigned-table tbody tr:last-child > *,
+.venue-access .venue-table tbody tr:last-child > * { padding-bottom: 0; }
 .ov-list .nm { font-weight: 700; }
 .ov-list .ds { grid-column: 1; font-size: .8125rem; color: var(--channel-slate); }
 .ov-list .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 14px; }

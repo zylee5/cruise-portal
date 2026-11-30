@@ -8,6 +8,7 @@
 **Approval:** The developer approved Decisions 1–10 with the recommended option for each in chat on 7 November 2026. This approval includes the Decision 3 permission identifiers and matrix (plan gate). The developer approved the UI mock on 7 November 2026. The "Remove" button on each venue row stays a secondary button. Only the confirmation button in the dialog is red. Task-completion approval remains separate.
 **Amendment:** Decision 11, bulk venue access edit. The developer chose the options, approved the UI mock, and approved the amendment in chat on 7 November 2026. The developer assigned the complete Decision 11 work, backend included, to Claude Code.
 **Amendment:** Decision 12, optional venue access during account creation. The developer chose the design, approved its UI mock, and approved the amendment in chat on 7 November 2026. Decision 11 replaces the per-row "Change role" and "Remove" buttons of the first mock.
+**Amendment:** Decision 13, assigned staff on the role detail page (F-08.1). The developer approved the [UI mock](../design/F-08.1-role-staff-mockup/index.html) in chat on 29 November 2026. The developer approved the amendment with option A for Decisions 13.4 to 13.8 in chat on 30 November 2026. The developer added Decision 13.10 in chat on 30 November 2026.
 
 ## 1. Scope
 
@@ -185,9 +186,10 @@ For both options:
 | `STAFF_ROLE_CHANGE` | `STAFF_ROLE` | Role UUID |
 | `STAFF_ROLE_DELETE` | `STAFF_ROLE` | Role UUID |
 | `STAFF_ROLE_IMPACT_READ` | `STAFF_ROLE` | Role UUID (the preview shows staff names) |
+| `STAFF_ROLE_ASSIGNMENTS_READ` | `STAFF_ROLE` | Role UUID (Decision 13, the list shows staff names) |
 | `STAFF_ASSIGNMENT_CHANGE` | `STAFF_ACCOUNT` | Staff ID |
 
-Role list reads, venue list reads, and assignment reads add no audit event. They show no protected identity values. Audit events never contain role names or permission lists. The role version history holds them.
+Role list reads, venue list reads, and account assignment reads (`GET /accounts/{staffId}/assignments`) add no audit event. They show no protected identity values. Audit events never contain role names or permission lists. The role version history holds them.
 
 ### Decision 11 — Edit the venue access of one staff member in one save
 
@@ -220,6 +222,81 @@ Rules:
 - The prompt shows only on the page that opens directly after creation. It does not show on a later visit.
 - An administrator without `staff.assignments.manage` sees no section and no prompt.
 
+### Decision 13 — Assigned staff on the role detail page (F-08.1)
+
+The [Phase 1 plan F-08.1](../IMPLEMENTATION_PLAN_Phase1.md#f-081--show-assigned-staff-on-the-role-detail-page) adds this decision. The developer approved the [UI mock](../design/F-08.1-role-staff-mockup/index.html) on 29 November 2026. The mock decides the layout, the states, and the long-value behavior. The developer approved option A for Decisions 13.4 to 13.8 on 30 November 2026. The other options stay as a record.
+
+#### 13.1 to 13.3 — Approved with the mock
+
+| Item | Rule |
+|---|---|
+| 13.1 Rows | One row for each staff member who has the role at one or more venues. A row shows the name, the Staff ID, the venues where the staff member has this role, and the account status. |
+| 13.2 Links | A viewer with `staff.accounts.manage` can select a row to open that staff member's account page. A viewer without it sees the same rows as plain text. The account page keeps its own permission check. |
+| 13.3 Account states | The list shows every account that has the role, with its status. The `assignedStaffCount` and `assignedVenueCount` values already count these accounts. |
+
+Order: the rows are in name order, ignoring letter case, then in Staff ID order. The venues of a row are in venue-name order. When the venue names are not available, the venues are in venue-type order, then in venue ID order. The card shows all rows, with no pages and no search.
+
+The counts move to the card heading. The venue type moves under the title (see the mock). Role editing, the impact preview, deletion, and their permission rules do not change.
+
+#### 13.4 — Read route and permission
+
+| Option | Rule |
+|---|---|
+| **A (recommended)** | Add `GET /roles/{roleId}/assignments`. It needs `staff.roles.manage`, the same permission as the role detail page. |
+| B | Add the same route. It accepts `staff.roles.manage` or `staff.assignments.manage`, like `GET /roles`. |
+
+Reason for A: only `staff.roles.manage` opens the role detail page. B gives the staff list to a viewer who has no page that shows it.
+
+#### 13.5 — Audit of the read
+
+| Option | Rule |
+|---|---|
+| **A (recommended)** | Audit each read as `STAFF_ROLE_ASSIGNMENTS_READ`, target type `STAFF_ROLE`, target ID the role UUID. Record `SUCCESS`, or authenticated `DENIED` with `ACCESS_DENIED`. The event contains no name and no result. |
+| B | Do not audit the read. |
+
+Reason for A: the read returns staff names. Decision 10 audits the impact preview for this reason. F-06 audits each account-list read as `STAFF_ACCOUNT_LIST_READ`.
+
+#### 13.6 — Venue names
+
+Staff & Access returns venue IDs only (Decision 1). The frontend reads the venue names from `GET /dining/restaurants` and `GET /activity/venues`. These routes refuse a viewer who has `staff.roles.manage` but no venue-list access.
+
+| Option | Rule |
+|---|---|
+| **A (recommended)** | Use the impact preview rule. When a venue list cannot be read, the row shows "Restaurant (name not available)" or "Activity venue (name not available)". |
+| B | Widen the two venue-list routes to `staff.roles.manage`. This changes the R-01 and A-01 route permissions. |
+
+Reason for A: the role page already uses this rule in the impact preview. B changes Dining and Activity contracts for a read-only label.
+
+#### 13.7 — Archived accounts
+
+No screen archives an account in Phase 1. An `ARCHIVED` account can keep an assignment (Decision 7).
+
+| Option | Rule |
+|---|---|
+| **A (recommended)** | List an archived account with an "Archived" status, like the other states. The counts already include it. |
+| B | Do not list an archived account. The counts then disagree with the list. |
+
+#### 13.8 — Work split
+
+| Option | Rule |
+|---|---|
+| **A (recommended)** | Claude Code does the frontend and the backend. The backend change is one read route, one audit action, and one migration. |
+| B | Normal order: Claude frontend, Codex backend, Claude integration. |
+
+#### 13.9 — Page states from the mock
+
+- The list loads with its own request. The role form and Delete role show and work before the list loads, and when it fails.
+- While the list loads, the card shows a skeleton.
+- When the list fails, the card shows one Distress Red line with an alert icon: "Assigned staff could not load. Try again later." It has no retry button.
+- A role with no staff shows "No staff have this role." and no count.
+- The counts in the card heading come from `GET /roles`. They do not wait for the list.
+
+#### 13.10 — Role links on the account page
+
+- On the account page, each role name in the Venue access card is a link to that role's detail page. The link shows only when the viewer has `staff.roles.manage`. Other viewers see the role name as plain text. The role page keeps its own permission check.
+- The role names in the reactivation review are plain text. The review is a dialog.
+- No API changes. Each assignment already has its role ID.
+
 ## 3. Interfaces and Data
 
 ### Persistence
@@ -250,6 +327,7 @@ All paths use `/api/v1/staff`. Writes need CSRF, a `mutationId` UUID, and, excep
 | `PUT /accounts/{staffId}/assignments` | `staff.assignments.manage` | Decision 11. `mutationId`, `expectedAssignmentRevision`, and `assignments: [{ venueType, venueId, roleId }]`, with 0–200 items. Returns the new assignment list. |
 | `GET /dining/restaurants` | `staff.assignments.manage` | Owned by Dining. `{id, name}` list. R-01 can widen it. |
 | `GET /activity/venues` | `staff.assignments.manage` | Owned by Activity. `{id, name}` list. A-01 can widen it. |
+| `GET /roles/{roleId}/assignments` | `staff.roles.manage` | Decision 13. The staff who have the role and their venues. Changes nothing. |
 
 Response fields that the frontend uses. The backend must return these names.
 
@@ -260,6 +338,7 @@ Response fields that the frontend uses. The backend must return these names.
 | `POST /roles/{roleId}/preview` | `{ affected: [{ staffId, name, venues: [{ venueType, venueId }] }], addedPermissions, removedPermissions, revision, impactToken }`. |
 | `GET` and `PUT` assignment routes | `{ items: [{ venueType, venueId, roleId, roleName }], assignmentRevision }`. |
 | `GET /dining/restaurants`, `GET /activity/venues` | `{ items: [{ id, name }] }`. |
+| `GET /roles/{roleId}/assignments` | `{ items: [{ staffId, name, accountState, venues: [{ venueType, venueId }] }] }`. `accountState` is `PENDING_ACTIVATION`, `ACTIVE`, `DISABLED`, or `ARCHIVED`. Items are in name order, ignoring letter case, then in Staff ID order. |
 
 - `venueType` in a path and in a body is `RESTAURANT` or `ACTIVITY_VENUE`.
 - `assignedStaffCount` counts distinct staff members. `assignedVenueCount` counts distinct venues.
@@ -292,6 +371,7 @@ New errors: `404 ROLE_NOT_FOUND`, `404 VENUE_NOT_FOUND`, `409 ROLE_NAME_TAKEN`, 
 - A retry with the same `mutationId` and the same input returns the committed result. Different input returns `409 REQUEST_ID_REUSED`. Store receipts only for successful mutations, as in F-06.
 - A permission or assignment change applies to the next check in every session. It does not end or change any session.
 - Bulk save (Decision 11): lock the account row first, then the requested and the current roles in UUID order, then the venue rows. Check `expectedAssignmentRevision` after the account lock. Delete, change, and insert the assignments in the same transaction as the receipt and the audit event.
+- Assigned staff read (Decision 13): read the role and its assignments in one transaction, without locks. Commit the `STAFF_ROLE_ASSIGNMENTS_READ` audit event before the response. Return `503` if the audit fails. A role that does not exist returns `404 ROLE_NOT_FOUND`.
 
 ## 5. Acceptance Checks
 
@@ -311,5 +391,8 @@ New errors: `404 ROLE_NOT_FOUND`, `404 VENUE_NOT_FOUND`, `409 ROLE_NAME_TAKEN`, 
 - Bulk save (Decision 11): one save adds, changes, and removes roles at several venues. A failure on one item (unknown venue, unknown or wrong-type role, repeated venue, archived account, stale revision) changes nothing. A save with no change keeps the revisions. A successful save advances each revision by one and adds one audit event. A retry with the same `mutationId` returns the committed result.
 - Bulk editor (Decision 11): the change marker, Undo, the change count, the review groups, the disabled review button with no change, and the conflict message.
 - Account creation (Decision 12): the section shows only with `staff.assignments.manage`. Its summary counts the selected venues. Creation with roles sends one assignment request after creation. A failed creation sends none and keeps the choices. Each of the three outcomes shows the correct message and prompt. The prompt does not show on a later visit.
+- Assigned staff (Decision 13): the route returns each staff member once, with every venue where the staff member has the role, in the specified order. A staff member with the role at two venues has one item with two venues. A role with no assignment returns an empty list. An unknown role returns `404 ROLE_NOT_FOUND`.
+- Assigned staff access (Decision 13): a viewer without `staff.roles.manage` gets `403 ACCESS_DENIED`, also with `staff.assignments.manage` or `staff.accounts.manage`. A restricted session gets `403 PASSWORD_CHANGE_REQUIRED`. A read adds one `STAFF_ROLE_ASSIGNMENTS_READ` event. A denied read adds a `DENIED` event. No event contains a name or a result.
+- Assigned staff page (Decision 13): rows link to the account page only for a viewer with `staff.accounts.manage`. The loading, failed, empty, and long-value states match the mock. Role editing, the impact preview, and deletion pass their existing tests.
 
 Run the applicable [local checks](../../README.md#run-checks-locally). Record actual results in the F-08 report.

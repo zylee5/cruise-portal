@@ -4,6 +4,7 @@ import { admissionLabel, formatDay, mealLabel, sessionStatus, statusLabel } from
 import type { Restaurant, Session } from '../diningModel';
 import { isDenied, LockIcon, restaurantHash } from '../diningShared';
 import type { DiningRoute } from '../diningShared';
+import { LoadError } from '../../../shared/LoadError';
 
 type Name = { givenName: string; surname: string };
 type Attendee = Name & { minor: boolean };
@@ -52,7 +53,7 @@ export function SessionReservations({ route, listName, onAuthenticationRequired 
     {state === 'loading' && <><p role="status" className="sr-only">Loading reservations…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /></div></>}
     {state === 'missing' && <p>This session does not exist. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'no-access' && <p>You don’t have access to reservations at this restaurant. <a href="#/restaurants">Return to restaurants</a>.</p>}
-    {state === 'failed' && <p role="alert">The reservations could not load. Try again later.</p>}
+    {state === 'failed' && <LoadError>The reservations could not load. Try again later.</LoadError>}
     {state === 'ready' && result && session && <>
       <p className="readonly-note"><LockIcon /><span>Read only. </span><span>Passengers change their own reservations. You can’t change them here.</span></p>
       <ReservationCard result={result} session={session} />

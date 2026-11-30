@@ -156,6 +156,9 @@ it('adds a session with the restaurant defaults and default booking times', asyn
   });
   show(`#/restaurants/${coral.id}/sessions/new?voyage=${voyage.id}&date=${tomorrow}`);
   expect(await screen.findByRole('heading', { level: 1, name: 'Add session' })).toBeInTheDocument();
+  // The voyage is page context under the title, not a fact inside the When group.
+  expect(screen.getByText(/^Fictional November voyage · /)).toHaveClass('venue-sub');
+  expect(screen.getByRole('group', { name: 'When' })).not.toHaveTextContent('Fictional November voyage');
   expect(screen.getByLabelText('Date')).toHaveValue(tomorrow);
   // Only dates on which a new session can start.
   expect(Array.from((screen.getByLabelText('Date') as HTMLSelectElement).options).map(option => option.value))
