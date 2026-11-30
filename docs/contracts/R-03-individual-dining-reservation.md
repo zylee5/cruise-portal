@@ -170,6 +170,7 @@ Keep `400 INVALID_REQUEST` with `fields`, `401`, and `403 CSRF_INVALID`.
 - Result (mock 2.2): "You have a seat", the facts list (When, Seats), "See in My plans" (R-07 adds it), and "Done". The result comes from the response. R-06 adds the deadline lines, together with the actions that they describe.
 - Errors (mock 2.4–2.6): "Nothing was reserved." with the reason. `NOT_ENOUGH_SEATS` updates the count. `BOOKING_NOT_OPEN` and `ATTENDEE_NOT_ELIGIBLE` hide the picker and show "Back to dining", which reloads the list.
 - Reservation page `#/reservations/<id>` (mock 3.3 without actions and deadline lines): title, restaurant and time, status pill, people list (manager first, marked "Manager"), and "Created by …". The back button returns to the previous page.
+- Amendment UI-05 (developer decision, approved in chat on 30 November 2026): on the reservation page, the restaurant is the title. The line below it shows the meal, the date, and the local times, for example "Dinner · Mon 30 Nov, 19:30–21:30". This order agrees with the My plans items (R-07 Decision 1). The earlier title was the meal, and the line below it started with the restaurant. The Reserve sheet does not change.
 
 ## 4. Failure and Consistency Rules
 
