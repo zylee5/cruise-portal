@@ -2,11 +2,12 @@ package com.cruiseportal.staffaccess.portal;
 
 import com.cruiseportal.ApiError;
 import com.cruiseportal.DeferredResponse;
+import com.cruiseportal.DeferredTransfer;
 import com.cruiseportal.LoginCapacity;
+import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.RequestFailureLog;
 import com.cruiseportal.SessionActivity;
 import com.cruiseportal.staffaccess.api.StaffActor;
-import com.cruiseportal.staffaccess.api.StaffRouteHandler;
 import com.cruiseportal.staffaccess.authorization.StaffAuthorization;
 import com.cruiseportal.staffaccess.login.StaffLogin;
 import jakarta.servlet.FilterChain;
@@ -22,11 +23,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -50,32 +51,66 @@ class StaffApiFilter extends OncePerRequestFilter {
     private static final String LOGIN = StaffApiFilter.class.getName() + ".login";
     private static final String INPUT = StaffApiFilter.class.getName() + ".input";
     private static final String REQUEST_ID = StaffApiFilter.class.getName() + ".requestId";
-    private static final String ROUTE = StaffApiFilter.class.getName() + ".route";
+    private static final String AUTH_ROUTE = StaffApiFilter.class.getName() + ".authRoute";
     private static final String SESSION_CONTEXT = StaffApiFilter.class.getName() + ".sessionContext";
     private static final Pattern BULK_ASSIGNMENTS = Pattern.compile("^/accounts/STAFF-[0-9]{6,19}/assignments$");
     private static final Pattern DINING_BATCH = Pattern.compile(
             "^/dining/restaurants/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/sessions/batch(?:-preview)?$");
+    private static final Pattern MENU_FILE_UPLOAD = Pattern.compile(
+            "^/dining/(?:restaurants/[^/]+/menu-files|menus/[^/]+/file)$");
+    private static final Pattern MENU_JSON_WRITE = Pattern.compile(
+            "^/dining/(?:restaurants/[^/]+/(?:menus|permanent-menu|menu-plan(?:/cells(?:/remove)?|/rotation(?:-preview)?))|"
+                    + "menus/[^/]+(?:/delete)?|menu-files/[^/]+/(?:cancel|dismiss)|sessions/[^/]+/menu)$");
     private static final int DEFAULT_BODY_LIMIT = 8192;
     private static final int BULK_ASSIGNMENT_BODY_LIMIT = 32768;
     private static final int DINING_BATCH_BODY_LIMIT = 65536;
+    private static final int MENU_BODY_LIMIT = 1_048_576;
+
+    /** Portal authentication routes and OpenAPI that remain in the portal adapter (Exception X1, ARC-16). */
+    enum AuthRoute {
+        CSRF("GET", "/auth/csrf"),
+        LOGIN("POST", "/auth/login"),
+        SESSION("GET", "/auth/session"),
+        LOGOUT("POST", "/auth/logout"),
+        OPENAPI("GET", "/openapi");
+
+        final String method;
+        final String path;
+
+        AuthRoute(String method, String path) {
+            this.method = method;
+            this.path = path;
+        }
+
+        static AuthRoute match(String method, String path) {
+            for (AuthRoute route : values()) {
+                if (route.method.equals(method) && route.path.equals(path)) {
+                    return route;
+                }
+            }
+            return null;
+        }
+    }
 
     private record SessionContext(Session session, StaffActor actor, boolean temporary) {}
+
+    private record FilePayload(byte[] bytes, Map<String, String> headers) {}
 
     private final StaffSessions sessions;
     private final StaffAuthorization authorization;
     private final StaffLogin login;
     private final LoginCapacity loginSlots;
     private final ObjectMapper mapper;
-    private final List<StaffRouteHandler> handlers;
+    private final PortalOpenApi openApi;
 
     StaffApiFilter(StaffSessions sessions, StaffAuthorization authorization, StaffLogin login,
-            ObjectMapper mapper, List<StaffRouteHandler> handlers, LoginCapacity loginSlots) {
+            ObjectMapper mapper, LoginCapacity loginSlots, PortalOpenApi openApi) {
         this.sessions = sessions;
         this.authorization = authorization;
         this.login = login;
         this.loginSlots = loginSlots;
         this.mapper = mapper;
-        this.handlers = List.copyOf(handlers);
+        this.openApi = openApi;
     }
 
     @Override
@@ -93,26 +128,26 @@ class StaffApiFilter extends OncePerRequestFilter {
         StaffResult result;
         DeferredResponse deferred = null;
         boolean admitted = false;
-        StaffApiRoutes.Route route = null;
+        AuthRoute authRoute = null;
         HttpServletRequest dispatched = request;
         try {
             if (!request.isSecure()) {
                 result = StaffResult.error(403, "ACCESS_DENIED", id);
             } else {
                 String path = request.getRequestURI().substring(PREFIX.length());
-                route = StaffApiRoutes.find(request.getMethod(), path);
-                if (route != null && route.path().equals("/openapi")) {
-                    write(response, new StaffResult(200, StaffApiRoutes.openApi(), null, null));
+                authRoute = AuthRoute.match(request.getMethod(), path);
+                if (authRoute == AuthRoute.OPENAPI) {
+                    response.setStatus(200);
+                    response.setContentType("application/json");
+                    response.getOutputStream().write(openApi.staff(request));
                     return;
                 }
-                request.setAttribute(ROUTE, route);
+                request.setAttribute(AUTH_ROUTE, authRoute);
                 Map<String, String> input = new HashMap<>();
-                boolean upload = route != null && StaffApiRoutes.isFileUpload(route);
-                if (route != null && !upload && (request.getMethod().equals("POST") || request.getMethod().equals("PUT"))) {
-                    int limit = StaffApiRoutes.isMenuRoute(route) ? 1048576
-                            : StaffApiRoutes.isDiningBatch(route) ? 65536 : DEFAULT_BODY_LIMIT;
-                    byte[] body = request.getInputStream().readNBytes(limit + 1);
-                    if (body.length > limit) {
+                boolean upload = request.getMethod().equals("POST") && MENU_FILE_UPLOAD.matcher(path).matches();
+                if (authRoute == AuthRoute.LOGIN || authRoute == AuthRoute.LOGOUT) {
+                    byte[] body = request.getInputStream().readNBytes(DEFAULT_BODY_LIMIT + 1);
+                    if (body.length > DEFAULT_BODY_LIMIT) {
                         write(response, StaffResult.error(413, "REQUEST_TOO_LARGE", id));
                         return;
                     }
@@ -121,7 +156,6 @@ class StaffApiFilter extends OncePerRequestFilter {
                         if (!tree.isObject()) {
                             throw new IllegalArgumentException("Invalid request");
                         }
-                        input.put("_body", mapper.writeValueAsString(tree));
                         for (String key : List.of("staffId", "password")) {
                             if (tree.has(key)) {
                                 if (!tree.get(key).isString()) {
@@ -131,16 +165,9 @@ class StaffApiFilter extends OncePerRequestFilter {
                             }
                         }
                     }
-                } else if (route != null && !upload) {
-                    for (String key : List.of("before", "limit", "voyageId")) {
-                        if (request.getParameter(key) != null) {
-                            input.put(key, request.getParameter(key));
-                        }
-                    }
-                } else if (route == null && (request.getMethod().equals("POST") || request.getMethod().equals("PUT"))) {
-                    int limit = BULK_ASSIGNMENTS.matcher(path).matches()
-                            ? BULK_ASSIGNMENT_BODY_LIMIT
-                            : DINING_BATCH.matcher(path).matches() ? DINING_BATCH_BODY_LIMIT : DEFAULT_BODY_LIMIT;
+                } else if (authRoute == null && !upload
+                        && (request.getMethod().equals("POST") || request.getMethod().equals("PUT"))) {
+                    int limit = bodyLimit(path);
                     if (request.getContentLengthLong() > limit) {
                         write(response, StaffResult.error(413, "REQUEST_TOO_LARGE", id));
                         return;
@@ -153,7 +180,7 @@ class StaffApiFilter extends OncePerRequestFilter {
                     dispatched = new CachedBodyRequest(request, body);
                 }
                 dispatched.setAttribute(INPUT, input);
-                if (path.equals("/auth/login")) {
+                if (authRoute == AuthRoute.LOGIN) {
                     admitted = loginSlots.tryAcquire();
                     if (!admitted) {
                         write(response, StaffResult.error(503, "SERVICE_UNAVAILABLE", id));
@@ -187,7 +214,8 @@ class StaffApiFilter extends OncePerRequestFilter {
                         }
                         return handled;
                     }
-                    if (activeRequest.getAttribute(LOGIN) != null) {
+                    if (activeRequest.getAttribute(LOGIN) != null
+                            || activeRequest.getAttribute(DeferredTransfer.ATTRIBUTE) != null) {
                         return null;
                     }
                     if (context.actor() != null && renewsMvcActivity(activeRequest, buffered.getStatus())
@@ -196,10 +224,11 @@ class StaffApiFilter extends OncePerRequestFilter {
                     }
                     return null;
                 });
-                if (upload && result != null && result.status() == 204) {
-                    result = completeUpload(request, path, route, id);
-                } else if (result != null && result.body() instanceof StaffRouteHandler.DeferredFileBody pendingFile) {
-                    result = completeDownload(request, path, route, pendingFile, id);
+                Object transfer = activeRequest.getAttribute(DeferredTransfer.ATTRIBUTE);
+                if (transfer instanceof DeferredTransfer.Upload deferredUpload) {
+                    result = completeUpload(request, deferredUpload, id);
+                } else if (transfer instanceof DeferredTransfer.Download deferredDownload) {
+                    result = completeDownload(request, deferredDownload, id);
                 }
                 if (request.getAttribute(LOGIN) instanceof StaffLogin.PendingLogin pending) {
                     result = toLoginResult(pending.finish(), id);
@@ -213,7 +242,7 @@ class StaffApiFilter extends OncePerRequestFilter {
             result = StaffResult.error(403, "ACCESS_DENIED", id);
         } catch (Exception unavailable) {
             // Never log credential bodies, cookies, or SQL parameter values.
-            RequestFailureLog.unavailable(id, routeTemplate(dispatched, route), unavailable);
+            RequestFailureLog.unavailable(id, routeTemplate(dispatched, authRoute), unavailable);
             result = StaffResult.error(503, "SERVICE_UNAVAILABLE", id);
         } finally {
             if (admitted) {
@@ -223,6 +252,7 @@ class StaffApiFilter extends OncePerRequestFilter {
             request.removeAttribute(StaffCsrfTokenRepository.SESSION_LOADED);
             request.removeAttribute(StaffCsrfTokenRepository.SESSION);
             request.removeAttribute(ApiError.REQUEST_ID_ATTRIBUTE);
+            request.removeAttribute(DeferredTransfer.ATTRIBUTE);
             SecurityContextHolder.clearContext();
         }
         boolean clearCookie = Boolean.TRUE.equals(request.getAttribute(StaffSessions.CLEAR_COOKIE_ATTRIBUTE));
@@ -235,6 +265,19 @@ class StaffApiFilter extends OncePerRequestFilter {
             }
             deferred.writeTo(response);
         }
+    }
+
+    private static int bodyLimit(String path) {
+        if (MENU_JSON_WRITE.matcher(path).matches()) {
+            return MENU_BODY_LIMIT;
+        }
+        if (DINING_BATCH.matcher(path).matches()) {
+            return DINING_BATCH_BODY_LIMIT;
+        }
+        if (BULK_ASSIGNMENTS.matcher(path).matches()) {
+            return BULK_ASSIGNMENT_BODY_LIMIT;
+        }
+        return DEFAULT_BODY_LIMIT;
     }
 
     private SessionContext authenticate(String cookie) {
@@ -265,29 +308,30 @@ class StaffApiFilter extends OncePerRequestFilter {
         }
     }
 
-    private StaffResult completeUpload(HttpServletRequest request, String path, StaffApiRoutes.Route route, UUID id)
+    private StaffResult completeUpload(HttpServletRequest request, DeferredTransfer.Upload upload, UUID id)
             throws IOException {
         byte[] multipart = request.getInputStream().readNBytes(StaffMultipart.BODY_LIMIT + 1);
         if (multipart.length > StaffMultipart.BODY_LIMIT) {
             return StaffResult.error(413, "FILE_TOO_LARGE", id);
         }
         var fields = StaffMultipart.parse(request.getContentType(), multipart);
-        var input = new HashMap<String, String>();
-        input.put("_file", fields.get("file"));
-        input.put("_filename", fields.get("filename"));
-        input.put("_body", mapper.writeValueAsString(Map.of("mutationId", fields.get("mutationId"))));
-        var handler = handler(path);
+        byte[] content = Base64.getDecoder().decode(fields.get("file"));
+        String filename = fields.get("filename");
+        String mutationId = fields.get("mutationId");
         // Stage bytes to object storage outside the shared staff advisory lock and request transaction (F-06 §4, ARC-10).
-        String stagedKey = handler.stageUpload(path, input);
-        if (stagedKey != null) {
-            input.put("_stagedKey", stagedKey);
-        }
+        String stagedKey = upload.stage().apply(new DeferredTransfer.UploadInput(mutationId, content, filename));
         String cookie = StaffCsrfTokenRepository.cookie(request);
         String csrfHeader = request.getHeader("X-CSRF-TOKEN");
         return sessions.inGlobalLock(() -> {
             var context = authenticate(cookie);
-            if (context.session() == null) {
+            if (context.session() == null || context.actor() == null) {
                 return StaffResult.error(401, "AUTHENTICATION_REQUIRED", id);
+            }
+            if (context.temporary()) {
+                if (sessions.exists(context.session())) {
+                    sessions.renewActivity(context.session());
+                }
+                return StaffResult.error(403, "PASSWORD_CHANGE_REQUIRED", id);
             }
             String token = context.session().getAttribute("csrfToken");
             // Compare in constant time, as the framework CSRF filter does (ARC-12.1).
@@ -296,19 +340,19 @@ class StaffApiFilter extends OncePerRequestFilter {
                 return StaffResult.error(403, "CSRF_INVALID", id);
             }
             installAuthentication(context);
-            return executeLegacy(route, path, context, input, id, () -> {
-                var written = handler.handle("POST", path, input, id);
-                return new StaffResult(written.status(), written.body(), null, null);
-            }, false);
+            var completed = upload.complete().apply(
+                    new DeferredTransfer.StagedUpload(mutationId, content, filename, stagedKey));
+            if (StaffSessions.renewsActivity(completed.status()) && sessions.exists(context.session())) {
+                sessions.renewActivity(context.session());
+            }
+            return new StaffResult(completed.status(), completed.body(), null, null);
         });
     }
 
-    private StaffResult completeDownload(HttpServletRequest request, String path, StaffApiRoutes.Route route,
-            StaffRouteHandler.DeferredFileBody pendingFile, UUID id) {
+    private StaffResult completeDownload(HttpServletRequest request, DeferredTransfer.Download download, UUID id) {
         // Fetch object bytes outside the shared staff advisory lock and request transaction (F-06 §4, ARC-10).
-        byte[] bytes = pendingFile.fetch().get();
+        byte[] bytes = download.fetch().get();
         String cookie = StaffCsrfTokenRepository.cookie(request);
-        var handler = handler(path);
         return sessions.inGlobalLock(() -> {
             var context = authenticate(cookie);
             if (context.actor() == null) {
@@ -321,32 +365,15 @@ class StaffApiFilter extends OncePerRequestFilter {
                 return StaffResult.error(403, "PASSWORD_CHANGE_REQUIRED", id);
             }
             installAuthentication(context);
-            StaffResult checked;
-            try {
-                var res = handler.handle("GET", path, Map.of(), id);
-                checked = new StaffResult(res.status(), res.body(), null, null);
-            } catch (AccessDeniedException denied) {
-                checked = StaffResult.error(403, "ACCESS_DENIED", id);
-            }
-            if (checked.status() != 200) {
-                if (route.activity() == StaffApiRoutes.Activity.RENEWS && StaffSessions.renewsActivity(checked.status())
-                        && sessions.exists(context.session())) {
-                    sessions.renewActivity(context.session());
-                }
-                return checked;
-            }
-            Map<String, String> headers = checked.body() instanceof StaffRouteHandler.DeferredFileBody refreshed
-                    ? refreshed.headers()
-                    : pendingFile.headers();
-            if (route.activity() == StaffApiRoutes.Activity.RENEWS && sessions.exists(context.session())) {
+            var completed = download.complete().apply(bytes);
+            if (StaffSessions.renewsActivity(completed.status()) && sessions.exists(context.session())) {
                 sessions.renewActivity(context.session());
             }
-            return new StaffResult(200, new StaffRouteHandler.FileBody(bytes, headers), null, null);
+            Object payload = completed.body() instanceof byte[] raw
+                    ? new FilePayload(raw, completed.headers())
+                    : completed.body();
+            return new StaffResult(completed.status(), payload, null, null);
         });
-    }
-
-    private StaffRouteHandler handler(String path) {
-        return handlers.stream().filter(candidate -> path.startsWith(candidate.prefix() + "/")).findFirst().orElse(null);
     }
 
     void authenticationRequired(HttpServletRequest request) {
@@ -370,8 +397,8 @@ class StaffApiFilter extends OncePerRequestFilter {
 
     void csrfDenied(HttpServletRequest request) {
         UUID id = requestId(request);
-        var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
-        boolean renewsRoute = route == null || route.activity() == StaffApiRoutes.Activity.RENEWS;
+        var authRoute = (AuthRoute) request.getAttribute(AUTH_ROUTE);
+        boolean renewsRoute = authRoute == null;
         boolean ended = renewsRoute
                 && StaffCsrfTokenRepository.cookie(request) != null
                 && request.getAttribute(StaffCsrfTokenRepository.COOKIE) == null;
@@ -386,81 +413,44 @@ class StaffApiFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        var route = (StaffApiRoutes.Route) request.getAttribute(ROUTE);
-        if (route == null) {
+        var authRoute = (AuthRoute) request.getAttribute(AUTH_ROUTE);
+        if (authRoute == null) {
             chain.doFilter(request, response);
             return;
         }
         UUID id = requestId(request);
-        String path = request.getRequestURI().substring(PREFIX.length());
-        StaffResult result;
-        if (request.getMethod().equals("GET") && path.equals("/auth/csrf")) {
-            var token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
-            String value = token.getToken();
-            String cookie = (String) request.getAttribute(StaffCsrfTokenRepository.COOKIE);
-            result = new StaffResult(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
-        } else if (request.getMethod().equals("POST") && path.equals("/auth/login")) {
-            var input = (Map<String, String>) request.getAttribute(INPUT);
-            request.setAttribute(LOGIN, login.prepare(StaffCsrfTokenRepository.cookie(request),
-                    input.get("staffId"), input.get("password"), id));
-            return;
-        } else {
-            var handler = handler(path);
-            boolean upload = StaffApiRoutes.isFileUpload(route);
-            var input = (Map<String, String>) request.getAttribute(INPUT);
-            Supplier<StaffResult> moduleRoute = null;
-            if (handler != null) {
-                moduleRoute = () -> {
-                    var res = upload ? handler.authorizeUpload(path, id) : handler.handle(request.getMethod(), path, input, id);
-                    return new StaffResult(res.status(), res.body(), null, null);
-                };
+        var context = (SessionContext) request.getAttribute(SESSION_CONTEXT);
+        StaffResult result = null;
+        switch (authRoute) {
+            case CSRF -> {
+                var token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+                String value = token.getToken();
+                String cookie = (String) request.getAttribute(StaffCsrfTokenRepository.COOKIE);
+                result = new StaffResult(200, Map.of("token", value, "headerName", token.getHeaderName()), cookie, null);
             }
-            var context = (SessionContext) request.getAttribute(SESSION_CONTEXT);
-            result = executeLegacy(route, path, context, input, id, moduleRoute, upload);
+            case LOGIN -> {
+                var input = (Map<String, String>) request.getAttribute(INPUT);
+                request.setAttribute(LOGIN, login.prepare(StaffCsrfTokenRepository.cookie(request),
+                        input.get("staffId"), input.get("password"), id));
+                return;
+            }
+            case LOGOUT -> {
+                login.logout(context.session(), context.actor(), id);
+                result = new StaffResult(204, null, "", null);
+            }
+            case SESSION -> {
+                if (context.actor() == null) {
+                    result = StaffResult.error(401, "AUTHENTICATION_REQUIRED", id);
+                } else {
+                    result = new StaffResult(200, context.temporary()
+                            ? new StaffAuthorization.TemporarySession(context.actor().staffId(), true)
+                            : authorization.permanentSession(context.actor().accountId(), context.actor().staffId()),
+                            null, null);
+                }
+            }
+            case OPENAPI -> throw new IllegalStateException("OpenAPI route handled before security dispatch");
         }
         request.setAttribute(RESULT, result);
-    }
-
-    private StaffResult executeLegacy(StaffApiRoutes.Route route, String path, SessionContext context,
-            Map<String, String> input, UUID requestId, Supplier<StaffResult> moduleRoute, boolean preparingUpload) {
-        var session = context.session();
-        var actor = context.actor();
-        var result = handleLegacy(route.method(), path, session, actor, context.temporary(), requestId, moduleRoute);
-        boolean deferRenewal = (preparingUpload && result.status() == 204)
-                || result.body() instanceof StaffRouteHandler.DeferredFileBody;
-        if (actor != null && route.activity() == StaffApiRoutes.Activity.RENEWS
-                && StaffSessions.renewsActivity(result.status())
-                && !deferRenewal
-                && sessions.exists(session)) {
-            sessions.renewActivity(session);
-        }
-        return result;
-    }
-
-    private StaffResult handleLegacy(String method, String path, Session session, StaffActor actor, boolean temporary,
-            UUID requestId, Supplier<StaffResult> moduleRoute) {
-        if (method.equals("POST") && path.equals("/auth/logout")) {
-            login.logout(session, actor, requestId);
-            return new StaffResult(204, null, "", null);
-        }
-        if (actor == null) {
-            return StaffResult.error(401, "AUTHENTICATION_REQUIRED", requestId);
-        }
-        if (method.equals("GET") && path.equals("/auth/session")) {
-            return new StaffResult(200, temporary ? new StaffAuthorization.TemporarySession(actor.staffId(), true)
-                    : authorization.permanentSession(actor.accountId(), actor.staffId()), null, null);
-        }
-        if (temporary) {
-            return StaffResult.error(403, "PASSWORD_CHANGE_REQUIRED", requestId);
-        }
-        if (moduleRoute != null) {
-            try {
-                return moduleRoute.get();
-            } catch (AccessDeniedException denied) {
-                return StaffResult.error(403, "ACCESS_DENIED", requestId);
-            }
-        }
-        return StaffResult.error(400, "INVALID_REQUEST", requestId);
     }
 
     private static StaffResult toLoginResult(StaffLogin.Outcome outcome, UUID requestId) {
@@ -492,9 +482,9 @@ class StaffApiFilter extends OncePerRequestFilter {
         return result.body() instanceof ApiError error && "PASSWORD_CHANGE_REQUIRED".equals(error.code());
     }
 
-    private static String routeTemplate(HttpServletRequest request, StaffApiRoutes.Route route) {
-        if (route != null) {
-            return PREFIX + route.path();
+    private static String routeTemplate(HttpServletRequest request, AuthRoute authRoute) {
+        if (authRoute != null) {
+            return PREFIX + authRoute.path;
         }
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         return pattern instanceof String value ? value : null;
@@ -514,7 +504,7 @@ class StaffApiFilter extends OncePerRequestFilter {
         if (result.retry() != null) {
             response.setHeader("Retry-After", result.retry().toString());
         }
-        if (result.body() instanceof StaffRouteHandler.FileBody file) {
+        if (result.body() instanceof FilePayload file) {
             file.headers().forEach(response::setHeader);
             response.getOutputStream().write(file.bytes());
         } else if (result.body() != null) {

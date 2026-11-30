@@ -3,7 +3,6 @@ package com.cruiseportal.dining.session;
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.dining.DiningJson;
-import com.cruiseportal.dining.DiningMenus;
 import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.DiningSavepoint;
 import com.cruiseportal.dining.reservation.ReservationQueryService;
@@ -41,6 +40,8 @@ import tools.jackson.databind.ObjectMapper;
 class DiningSessionService {
     private static final String RESTAURANT_PERMISSION = "dining.restaurants.manage";
     private static final String SESSION_PERMISSION = "dining.sessions.manage";
+    private static final String MENU_PERMISSION = "dining.menus.manage";
+    private static final String SCAN_PERMISSION = "dining.attendance.scan";
     private static final Set<String> MEAL_PERIODS = Set.of("BREAKFAST", "LUNCH", "DINNER");
     private static final Set<String> ADMISSION_TYPES = Set.of("RESERVATION_ONLY", "RESERVATION_AND_WALK_IN", "WALK_IN_ONLY");
     private static final Set<String> SCHEDULABLE_STATUSES = Set.of("PLANNED", "ACTIVE");
@@ -120,8 +121,8 @@ class DiningSessionService {
         if (!access.hasAdministrativePermission(RESTAURANT_PERMISSION)
                 && access.venuesWithPermission(VenueType.RESTAURANT, SESSION_PERMISSION).isEmpty()
                 && access.venuesWithPermission(VenueType.RESTAURANT, ReservationQueryService.RESERVATIONS_PERMISSION).isEmpty()
-                && access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.PERMISSION).isEmpty()
-                && access.venuesWithPermission(VenueType.RESTAURANT, DiningMenus.SCAN_PERMISSION).isEmpty()) {
+                && access.venuesWithPermission(VenueType.RESTAURANT, MENU_PERMISSION).isEmpty()
+                && access.venuesWithPermission(VenueType.RESTAURANT, SCAN_PERMISSION).isEmpty()) {
             throw new AccessDeniedException("Access denied");
         }
         return voyages.list();
@@ -131,7 +132,7 @@ class DiningSessionService {
     List<View> listSessions(UUID restaurantId, String voyageIdParam) {
         requireRestaurant(restaurantId);
         boolean readable = List.of(SESSION_PERMISSION, ReservationQueryService.RESERVATIONS_PERMISSION,
-                DiningMenus.PERMISSION, DiningMenus.SCAN_PERMISSION).stream()
+                MENU_PERMISSION, SCAN_PERMISSION).stream()
                 .anyMatch(permission -> access.venuesWithPermission(VenueType.RESTAURANT, permission).contains(restaurantId));
         if (!readable) {
             throw new AccessDeniedException("Access denied");

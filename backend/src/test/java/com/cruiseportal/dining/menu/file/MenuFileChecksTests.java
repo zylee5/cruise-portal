@@ -1,4 +1,4 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

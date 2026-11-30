@@ -230,7 +230,7 @@ abstract class DiningEntryTestSupport {
                 };
                 return mapper.valueToTree(result);
             } catch (DiningProblem failure) {
-                return mapper.valueToTree(failure.response(UUID.randomUUID()).body());
+                return mapper.valueToTree(failure.toApiError(UUID.randomUUID()));
             }
         });
     }
@@ -248,7 +248,7 @@ abstract class DiningEntryTestSupport {
             try {
                 return mapper.valueToTree(reservations.create(UUID.randomUUID(), session, List.of(person)));
             } catch (DiningProblem failure) {
-                return mapper.valueToTree(failure.response(UUID.randomUUID()).body());
+                return mapper.valueToTree(failure.toApiError(UUID.randomUUID()));
             }
         });
     }

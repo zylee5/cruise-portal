@@ -1,4 +1,4 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

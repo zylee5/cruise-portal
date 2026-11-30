@@ -9,7 +9,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -71,9 +70,8 @@ class DiningSessionTests {
 
     private static void assertInvalidField(DiningSession.Settings settings, String field) {
         assertThatThrownBy(() -> settings.validate(ZONE)).isInstanceOfSatisfying(DiningProblem.class, problem -> {
-            var response = problem.response(UUID.randomUUID());
-            assertThat(response.status()).isEqualTo(400);
-            assertThat(((Map<?, ?>) response.body()).get("fields")).isEqualTo(java.util.List.of(field));
+            assertThat(problem.status()).isEqualTo(400);
+            assertThat(problem.toApiError(UUID.randomUUID()).details().get("fields")).isEqualTo(java.util.List.of(field));
         });
     }
 }

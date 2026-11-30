@@ -531,7 +531,7 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 
 ### ARC-15-ARC-16 — Menus and legacy retirement
 
-- [ ] **Task complete**
+- [x] **Task complete** — Developer approved on 29 November 2026. See [review record](reviews/ARC-15-ARC-16.md).
 - **Result:** Menus, the menu plan, menu files and the two-phase upload run through Spring MVC controllers, services and repositories (ARC-15). `PassengerRouteHandler`, `StaffRouteHandler`, the legacy route tables and the hand-written route descriptions are removed. The portal authentication routes stay in the portal adapters (ARC-16).
 - **Acceptance checks:** The ARC-05 checks apply to each route. Upload authorization runs before the body is read, the size limit applies, and the recheck runs before the write. No legacy route remains outside the portal authentication routes. The OpenAPI description covers every route.
 - **Decision gate:** Decision Q11.

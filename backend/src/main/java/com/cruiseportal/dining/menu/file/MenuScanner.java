@@ -1,4 +1,4 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 public interface MenuScanner {
     /** Returns null for a clean stream, or a contract failure reason. */

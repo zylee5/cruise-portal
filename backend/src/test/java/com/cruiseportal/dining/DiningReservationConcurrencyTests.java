@@ -9,7 +9,6 @@ import com.cruiseportal.dining.reservation.ReservationQueryService;
 import com.cruiseportal.dining.reservation.ReservationResponse;
 import com.cruiseportal.dining.reservation.ReservationServices;
 import com.cruiseportal.passenger.api.PassengerAccess;
-import com.cruiseportal.passenger.api.PassengerRouteHandler.Response;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.time.LocalDate;
@@ -32,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class DiningReservationConcurrencyTests {
+    private record Response(int status, Object body) {}
+
     private final String adminUrl = System.getenv("SPRING_DATASOURCE_URL");
     private final String username = System.getenv("SPRING_DATASOURCE_USERNAME");
     private final String password = System.getenv("SPRING_DATASOURCE_PASSWORD");
@@ -418,8 +419,7 @@ class DiningReservationConcurrencyTests {
             var result = transactions.execute(status -> service(actor).add(id, UUID.randomUUID(), 0, List.of(person)));
             return new Response(200, java.util.Collections.singletonMap("reservation", ReservationResponse.from(result.reservation())));
         } catch (DiningProblem problem) {
-            var response = problem.response(UUID.randomUUID());
-            return new Response(response.status(), response.body());
+            return new Response(problem.status(), problem.toApiError(UUID.randomUUID()));
         }
     }
 
@@ -429,8 +429,7 @@ class DiningReservationConcurrencyTests {
             var result = transactions.execute(status -> service(actor).remove(id, person, mutation, revision));
             return new Response(200, java.util.Collections.singletonMap("reservation", ReservationResponse.from(result.reservation())));
         } catch (DiningProblem problem) {
-            var response = problem.response(UUID.randomUUID());
-            return new Response(response.status(), response.body());
+            return new Response(problem.status(), problem.toApiError(UUID.randomUUID()));
         }
     }
 
@@ -440,8 +439,7 @@ class DiningReservationConcurrencyTests {
             var result = transactions.execute(status -> service(ada).transfer(reservation, mutation, 0, ben));
             return new Response(200, ReservationResponse.from(result));
         } catch (DiningProblem problem) {
-            var response = problem.response(UUID.randomUUID());
-            return new Response(response.status(), response.body());
+            return new Response(problem.status(), problem.toApiError(UUID.randomUUID()));
         }
     }
 
@@ -465,8 +463,7 @@ class DiningReservationConcurrencyTests {
             var result = transactions.execute(status -> service(actor).create(mutation, session, attendees));
             return new Response(201, ReservationResponse.from(result));
         } catch (DiningProblem problem) {
-            var response = problem.response(UUID.randomUUID());
-            return new Response(response.status(), response.body());
+            return new Response(problem.status(), problem.toApiError(UUID.randomUUID()));
         }
     }
 

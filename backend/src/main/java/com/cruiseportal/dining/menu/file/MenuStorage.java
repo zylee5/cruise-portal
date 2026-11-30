@@ -1,4 +1,4 @@
-package com.cruiseportal.dining.menu;
+package com.cruiseportal.dining.menu.file;
 
 public interface MenuStorage {
     void put(String key, byte[] content);
