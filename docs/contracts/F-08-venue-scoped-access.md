@@ -8,7 +8,7 @@
 **Approval:** The developer approved Decisions 1–10 with the recommended option for each in chat on 7 November 2026. This approval includes the Decision 3 permission identifiers and matrix (plan gate). The developer approved the UI mock on 7 November 2026. The "Remove" button on each venue row stays a secondary button. Only the confirmation button in the dialog is red. Task-completion approval remains separate.
 **Amendment:** Decision 11, bulk venue access edit. The developer chose the options, approved the UI mock, and approved the amendment in chat on 7 November 2026. The developer assigned the complete Decision 11 work, backend included, to Claude Code.
 **Amendment:** Decision 12, optional venue access during account creation. The developer chose the design, approved its UI mock, and approved the amendment in chat on 7 November 2026. Decision 11 replaces the per-row "Change role" and "Remove" buttons of the first mock.
-**Amendment:** Decision 13, assigned staff on the role detail page (F-08.1). The developer approved the [UI mock](../design/F-08.1-role-staff-mockup/index.html) in chat on 29 November 2026. The developer approved the amendment with option A for Decisions 13.4 to 13.8 in chat on 30 November 2026. The developer added Decision 13.10 in chat on 30 November 2026.
+**Amendment:** Decision 13, assigned staff on the role detail page (F-08.1). The developer approved the UI mock in chat on 29 November 2026. The developer approved the amendment with option A for Decisions 13.4 to 13.8 in chat on 30 November 2026. The developer added Decision 13.10 in chat on 30 November 2026.
 
 ## 1. Scope
 
@@ -224,7 +224,7 @@ Rules:
 
 ### Decision 13 — Assigned staff on the role detail page (F-08.1)
 
-The [Phase 1 plan F-08.1](../IMPLEMENTATION_PLAN_Phase1.md#f-081--show-assigned-staff-on-the-role-detail-page) adds this decision. The developer approved the [UI mock](../design/F-08.1-role-staff-mockup/index.html) on 29 November 2026. The mock decides the layout, the states, and the long-value behavior. The developer approved option A for Decisions 13.4 to 13.8 on 30 November 2026. The other options stay as a record.
+The [Phase 1 plan F-08.1](../IMPLEMENTATION_PLAN_Phase1.md#f-081--show-assigned-staff-on-the-role-detail-page) adds this decision. The developer approved the UI mock on 29 November 2026. The mock decided the layout, the states, and the long-value behavior. The developer removed the mock on 30 November 2026, after delivery. The delivered role page is now the reference. The developer approved option A for Decisions 13.4 to 13.8 on 30 November 2026. The other options stay as a record.
 
 #### 13.1 to 13.3 — Approved with the mock
 
@@ -236,7 +236,7 @@ The [Phase 1 plan F-08.1](../IMPLEMENTATION_PLAN_Phase1.md#f-081--show-assigned-
 
 Order: the rows are in name order, ignoring letter case, then in Staff ID order. The venues of a row are in venue-name order. When the venue names are not available, the venues are in venue-type order, then in venue ID order. The card shows all rows, with no pages and no search.
 
-The counts move to the card heading. The venue type moves under the title (see the mock). Role editing, the impact preview, deletion, and their permission rules do not change.
+The counts move to the card heading. The venue type moves under the title. Role editing, the impact preview, deletion, and their permission rules do not change.
 
 #### 13.4 — Read route and permission
 
@@ -393,6 +393,6 @@ New errors: `404 ROLE_NOT_FOUND`, `404 VENUE_NOT_FOUND`, `409 ROLE_NAME_TAKEN`, 
 - Account creation (Decision 12): the section shows only with `staff.assignments.manage`. Its summary counts the selected venues. Creation with roles sends one assignment request after creation. A failed creation sends none and keeps the choices. Each of the three outcomes shows the correct message and prompt. The prompt does not show on a later visit.
 - Assigned staff (Decision 13): the route returns each staff member once, with every venue where the staff member has the role, in the specified order. A staff member with the role at two venues has one item with two venues. A role with no assignment returns an empty list. An unknown role returns `404 ROLE_NOT_FOUND`.
 - Assigned staff access (Decision 13): a viewer without `staff.roles.manage` gets `403 ACCESS_DENIED`, also with `staff.assignments.manage` or `staff.accounts.manage`. A restricted session gets `403 PASSWORD_CHANGE_REQUIRED`. A read adds one `STAFF_ROLE_ASSIGNMENTS_READ` event. A denied read adds a `DENIED` event. No event contains a name or a result.
-- Assigned staff page (Decision 13): rows link to the account page only for a viewer with `staff.accounts.manage`. The loading, failed, empty, and long-value states match the mock. Role editing, the impact preview, and deletion pass their existing tests.
+- Assigned staff page (Decision 13): rows link to the account page only for a viewer with `staff.accounts.manage`. The loading, failed, empty, and long-value states match the delivered role page. Role editing, the impact preview, and deletion pass their existing tests.
 
 Run the applicable [local checks](../../README.md#run-checks-locally). Record actual results in the F-08 report.

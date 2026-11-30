@@ -112,24 +112,6 @@
         ],
         "createdAt": "2026-11-09T04:23:56.452Z",
         "reason": "Claude: false positive; .day-tab sets border-radius: 0 on the same rule (L149), so the 3px bottom underline is on a square tab, not a rounded card"
-      },
-      {
-        "rule": "marquee",
-        "value": "*",
-        "files": [
-          "docs/design/F-08.1-role-staff-mockup/index.html"
-        ],
-        "createdAt": "2026-11-29T10:08:11.100Z",
-        "reason": "agent triage: page has no marquee or animation; only a static iframe scale-to-fit script"
-      },
-      {
-        "rule": "aphoristic-cadence",
-        "value": "*",
-        "files": [
-          "docs/design/F-08.1-role-staff-mockup/index.html"
-        ],
-        "createdAt": "2026-11-29T10:08:11.116Z",
-        "reason": "agent triage: short declarative captions follow the project's ASD-STE100 writing rule in AGENTS.md, not rhetorical contrast"
       }
     ]
   }
