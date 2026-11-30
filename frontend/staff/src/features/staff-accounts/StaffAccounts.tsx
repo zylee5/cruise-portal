@@ -7,6 +7,7 @@ import { AccountActionDialog } from '../../shared/AccountActionDialog';
 import { AssignmentTable, CreateVenueAccess, VenueAccess, assignmentsOf, venueCount } from './VenueAccess';
 import type { Draft, VenueAccessHandle } from './VenueAccess';
 import type { Assignment, VenueNames } from './venueModel';
+import { StatusChip } from '../../shared/StatusChip';
 
 type Identity = IdentityInput;
 type View = 'list' | 'create' | 'detail' | 'edit' | 'history';
@@ -79,10 +80,6 @@ function AttentionMark({ reasons }: { reasons: string[] }) {
     <ul className="attention-lines">{labels.map(label => <li key={label}>{label}</li>)}</ul>
   </>;
 }
-const stateLabel = (state: string) => ({ PENDING_ACTIVATION: 'Pending activation', ACTIVE: 'Active', DISABLED: 'Disabled', ARCHIVED: 'Archived' }[state] ?? state);
-function StatusChip({ state }: { state: string }) {
-  return <span className={`status-chip status-${state.toLowerCase()}`}>{stateLabel(state)}</span>;
-}
 const fieldLabel = (field: string) => ({ fullName: 'Full name', dateOfBirth: 'Date of birth', documentType: 'Document type', issuingCountry: 'Issuing country',
   documentNumber: 'Document number', expirationDate: 'Expiration date' }[field] ?? field);
 function signInLabel(account: Account) {
@@ -137,8 +134,8 @@ function IssuedPassword({ issued, onClose }: { issued: Issued; onClose: () => vo
   </section>;
 }
 
-export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canManageAssignments = false }: {
-  onAuthenticationRequired: () => void; currentStaffId?: string; canManageAssignments?: boolean;
+export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canManageAssignments = false, canOpenRoles = false }: {
+  onAuthenticationRequired: () => void; currentStaffId?: string; canManageAssignments?: boolean; canOpenRoles?: boolean;
 }) {
   const [items, setItems] = useState<Account[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
@@ -638,12 +635,12 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canMan
           {account.administrativePermissions.map(permission => <li className="permission-chip" key={permission}>{permissionLabel(permission)}</li>)}
         </ul> : <p className="empty-note">No administrative permissions</p>}</section>
       {canManageAssignments ? <VenueAccess ref={venueAccessRef} key={account.staffId} staffId={account.staffId} name={account.name} state={account.state}
-        onAuthenticationRequired={onAuthenticationRequired} onChange={trackVenueAccess} onSaved={staffId => { setVenuePrompt(null); void refreshAccount(staffId); }} />
+        onAuthenticationRequired={onAuthenticationRequired} canOpenRoles={canOpenRoles} onChange={trackVenueAccess} onSaved={staffId => { setVenuePrompt(null); void refreshAccount(staffId); }} />
         : <section className="venue-access" aria-labelledby="venue-access-title"><h2 id="venue-access-title">Venue access</h2>
-          {currentAssignments.length ? <AssignmentTable items={currentAssignments} venues={null} /> : <p className="empty-note">No venue roles.</p>}
+          {currentAssignments.length ? <AssignmentTable items={currentAssignments} venues={null} canOpenRoles={canOpenRoles} /> : <p className="empty-note">No venue roles.</p>}
           <p className="hint">You need permission to manage venue assignments to change this access.</p></section>}
       <section className="account-actions"><h2>Account controls</h2>
-        {own ? <p>You cannot disable or reset your own account.</p>
+        {own ? <p className="empty-note">You cannot disable or reset your own account.</p>
           : <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
             {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>}
         {confirmation && !own && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>

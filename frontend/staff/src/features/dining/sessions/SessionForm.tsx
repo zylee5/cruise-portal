@@ -379,7 +379,10 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
   </ol></nav>;
   if (state !== 'ready' || !draft || !restaurant || !voyage) {
     return <section aria-busy={state === 'loading'} className="account-workspace form-page">
-      {breadcrumb}<h1 ref={title} tabIndex={-1}>{heading}</h1>
+      {breadcrumb}<div className="venue-head"><div>
+      <h1 ref={title} tabIndex={-1}>{heading}</h1>
+      {voyage && <p className="venue-sub">{voyage.name} · {formatRange(voyage.startDate, voyage.endDate)}</p>}
+    </div></div>
       <DiningFeedback feedback={feedback} summaryRef={summary} />
       {state === 'loading' && <><p role="status" className="sr-only">Loading session…</p><div className="skeleton" aria-hidden="true"><span /><span /><span /><span /></div></>}
       {state === 'missing' && <p>This session or voyage does not exist. <a href={backHash()}>Return to the restaurant</a>.</p>}
@@ -426,11 +429,13 @@ export function SessionForm({ route, listName, navigate, onAuthenticationRequire
   const closeTimes = draft.closesDate && start ? withCurrent(closingTimes(draft.sessionDate, draft.localStart, draft.closesDate, opens), draft.closesTime) : [];
 
   return <section aria-busy={pending} className="account-workspace form-page">
-    {breadcrumb}<h1 ref={title} tabIndex={-1}>{heading}</h1>
+    {breadcrumb}<div className="venue-head"><div>
+      <h1 ref={title} tabIndex={-1}>{heading}</h1>
+      <p className="venue-sub">{voyage.name} · {formatRange(voyage.startDate, voyage.endDate)}</p>
+    </div></div>
     <DiningFeedback feedback={feedback} summaryRef={summary} />
     <form className="session-form" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset disabled={pending}><legend>When</legend>
-        <dl className="fact-list form-voyage"><div><dt>Voyage</dt><dd>{voyage.name}</dd></div><div><dt>Dates</dt><dd>{formatRange(voyage.startDate, voyage.endDate)}</dd></div></dl>
         {timeLocked && opened ? <>
           <p className="hint fieldset-hint">{started
             ? `This session has started. You can change seats, admission, and booking times until it ends at ${opened.localEnd}.`

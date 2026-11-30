@@ -5,6 +5,7 @@ import com.cruiseportal.SessionActivity;
 import com.cruiseportal.staffaccess.StaffJson;
 import com.cruiseportal.staffaccess.StaffProblem;
 import com.cruiseportal.staffaccess.api.StaffAccess.VenueType;
+import com.cruiseportal.staffaccess.venue.VenueRoleService.AssignedStaff;
 import com.cruiseportal.staffaccess.venue.VenueRoleService.ChangeCommand;
 import com.cruiseportal.staffaccess.venue.VenueRoleService.CreateCommand;
 import com.cruiseportal.staffaccess.venue.VenueRoleService.DeleteCommand;
@@ -73,6 +74,17 @@ class VenueRoleController {
 
     record AffectedStaffResponse(String staffId, String name, List<AffectedVenueResponse> venues) {}
 
+    record AssignedStaffResponse(String staffId, String name, String accountState, List<AffectedVenueResponse> venues) {}
+
+    record AssignedStaffListResponse(List<AssignedStaffResponse> items) {
+        static AssignedStaffListResponse from(List<AssignedStaff> source) {
+            return new AssignedStaffListResponse(source.stream().map(staff -> new AssignedStaffResponse(
+                    staff.staffId(), staff.name(), staff.accountState(),
+                    staff.venues().stream().map(v -> new AffectedVenueResponse(v.venueType(), v.venueId())).toList()))
+                    .toList());
+        }
+    }
+
     record VenueRoleImpactResponse(List<AffectedStaffResponse> affected, List<String> addedPermissions,
             List<String> removedPermissions, long revision, String impactToken) {
         static VenueRoleImpactResponse from(RoleImpact source) {
@@ -106,6 +118,12 @@ class VenueRoleController {
         var created = service.create(new CreateCommand(
                 body.mutationId(), body.venueType(), body.name(), body.permissions(), requestId(http)));
         return ResponseEntity.status(201).body(VenueRoleResponse.from(created));
+    }
+
+    @GetMapping("/{roleId}/assignments")
+    @SessionActivity(SessionActivity.Kind.RENEWS)
+    AssignedStaffListResponse assignedStaff(@PathVariable UUID roleId, HttpServletRequest http) {
+        return AssignedStaffListResponse.from(service.assignedStaff(roleId, requestId(http)));
     }
 
     @PostMapping("/{roleId}/preview")

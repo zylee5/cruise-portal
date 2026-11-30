@@ -186,3 +186,11 @@ it('shows a no-access card when the server denies the page', async () => {
   expect(await screen.findByRole('heading', { name: 'You can’t record entry here' })).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByLabelText('Card credential')).not.toBeInTheDocument());
 });
+
+it('shows a failed load as one load-error line', async () => {
+  serve(() => new api.StaffApiError('SERVICE_UNAVAILABLE', 'The service is unavailable.', 503));
+  show();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('The entry page could not load. Try again later.');
+  expect(alert.closest('.load-error')?.querySelector('svg.ico')).not.toBeNull();
+});

@@ -3,9 +3,11 @@ import { staffApi, StaffApiError } from '../../shared/staffApi';
 import { FieldError, FormFeedback, fieldAttributes } from '../../shared/FormValidation';
 import type { FieldErrors, FieldInfo } from '../../shared/FormValidation';
 import { AccountActionDialog } from '../../shared/AccountActionDialog';
+import { LoadError } from '../../shared/LoadError';
+import { StatusChip } from '../../shared/StatusChip';
 import { inCatalogOrder, permissionCatalog, roleGroupLabel, roleNameError, roleTypeLabel, usage, usageSentence,
   venueName, venuePermissionLabel, venueTypeLabel, venueTypes } from './venueModel';
-import type { Role, RolePreview, VenueNames, VenueType } from './venueModel';
+import type { AssignedStaff, Role, RolePreview, VenueNames, VenueType } from './venueModel';
 
 type Route = { view: 'list' } | { view: 'create' } | { view: 'edit'; roleId: string };
 function readRoute(): Route {
@@ -33,7 +35,13 @@ async function loadVenueNames(): Promise<VenueNames | null> {
   } catch { return null; }
 }
 
-export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: () => void }) {
+/** Venues of one assigned staff member in name order. Without names: venue type, then ID (F-08 Decision 13). */
+function venuesInOrder(venues: VenueNames | null, items: AssignedStaff['venues']) {
+  return items.map(venue => ({ ...venue, name: venueName(venues, venue.venueType, venue.venueId) }))
+    .sort((a, b) => venues ? a.name.localeCompare(b.name) : a.venueType.localeCompare(b.venueType) || a.venueId.localeCompare(b.venueId));
+}
+
+export function Roles({ onAuthenticationRequired, canOpenAccounts }: { onAuthenticationRequired: () => void; canOpenAccounts: boolean }) {
   const [route, setRoute] = useState<Route>(readRoute);
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +54,7 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
   const [dialog, setDialog] = useState<'preview' | 'delete' | null>(null);
   const [preview, setPreview] = useState<RolePreview | null>(null);
   const [venues, setVenues] = useState<VenueNames | null>(null);
+  const [assignedResult, setAssignedResult] = useState<{ key: string; state: 'failed' | 'ready'; items: AssignedStaff[] } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
   const dialogFeedback = useRef<HTMLDivElement>(null);
@@ -100,6 +109,26 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
     }).catch(error => { if (active) fail(error); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [route, reload, fail]);
+
+  // The assigned staff load on their own request, so the form works while they load or when they fail (F-08 Decision 13).
+  // A result belongs to one role and one reload. Until the matching result arrives, the card shows that it is loading.
+  const roleId = route.view === 'edit' ? route.roleId : null;
+  const assignedKey = `${roleId}:${reload}`;
+  const assigned = assignedResult?.key === assignedKey ? assignedResult : { state: 'loading' as const, items: [] as AssignedStaff[] };
+  useEffect(() => {
+    if (!roleId) return;
+    let active = true;
+    Promise.all([staffApi(`/roles/${roleId}/assignments`), loadVenueNames()]).then(([result, names]) => {
+      if (!active) return;
+      setVenues(names);
+      setAssignedResult({ key: assignedKey, state: 'ready', items: result.items });
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof StaffApiError && error.status === 401) onAuthenticationRequired();
+      setAssignedResult({ key: assignedKey, state: 'failed', items: [] });
+    });
+    return () => { active = false; };
+  }, [roleId, assignedKey, onAuthenticationRequired]);
 
   function go(next: Route, notice = '') {
     const hash = next.view === 'list' ? '#/roles' : next.view === 'create' ? '#/roles/new' : `#/roles/${next.roleId}`;
@@ -211,7 +240,8 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
       <li><a href="#/roles">Roles</a></li><li><span aria-current="page">{heading}</span></li>
     </ol></nav>}
     <div className="section-heading">
-      <div className="task-heading"><h1 ref={title} tabIndex={-1}>{heading}</h1></div>
+      {role ? <div><h1 ref={title} tabIndex={-1}>{heading}</h1><p className="venue-sub">{roleTypeLabel(role.venueType)}</p></div>
+        : <div className="task-heading"><h1 ref={title} tabIndex={-1}>{heading}</h1></div>}
       {route.view === 'list' && <button className="compact" onClick={() => go({ view: 'create' })}>Create role</button>}
     </div>
     {route.view === 'list' && <p className="hint page-intro">Shared roles define what staff can do at a venue. A change applies at once to every assigned staff member.</p>}
@@ -249,8 +279,7 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
               onChange={() => setDraft({ ...draft, venueType: type, permissions: [] })} />
             <span>{venueTypeLabel(type)}<small>{type === 'RESTAURANT' ? 'Dining rooms and restaurants' : 'Theaters, pools, and other venues'}</small></span>
           </label>)}</div>
-        </fieldset> : role && <p className="type-readonly">Venue type: <strong>{venueTypeLabel(role.venueType)}</strong>
-          <span aria-hidden="true">·</span> {role.assignedStaffCount === 0 ? <strong>Not assigned</strong> : <>Assigned to <strong>{usageSentence(role)}</strong></>}</p>}
+        </fieldset> : null}
         <fieldset disabled={pending}><legend className={route.view === 'edit' ? 'sr-only' : undefined}>Role details</legend>
           <label htmlFor="role-name">Role name</label>
           <input id="role-name" {...fieldAttributes('name', 'role-name', errors, 'role-name-hint')} required autoComplete="off" value={draft.name}
@@ -277,6 +306,27 @@ export function Roles({ onAuthenticationRequired }: { onAuthenticationRequired: 
           <button type="button" className="secondary compact" disabled={pending} onClick={() => go({ view: 'list' })}>Cancel</button>
         </div>
       </form>
+
+      {role && <section className="assigned-staff" aria-labelledby="assigned-staff-title" aria-busy={assigned.state === 'loading'}>
+        <div className="assigned-head"><h2 id="assigned-staff-title">Assigned staff</h2>
+          {role.assignedStaffCount > 0 && <p>{usageSentence(role)}</p>}</div>
+        {assigned.state === 'loading' ? <><p role="status" className="sr-only">Loading assigned staff…</p>
+          <div className="assigned-skeleton" aria-hidden="true"><span /><span /><span /></div></>
+          : assigned.state === 'failed' ? <LoadError>Assigned staff could not load. Try again later.</LoadError>
+          : assigned.items.length === 0 ? <p className="empty-note">No staff have this role.</p>
+          : <div className="table-scroll"><table className={canOpenAccounts ? 'assigned-table linked' : 'assigned-table'} aria-labelledby="assigned-staff-title">
+            <thead><tr><th scope="col">Staff</th><th scope="col">Staff ID</th><th scope="col">Venues with this role</th><th scope="col">Status</th>
+              {canOpenAccounts && <th scope="col"><span className="sr-only">Open</span></th>}</tr></thead>
+            <tbody>{assigned.items.map(person => <tr key={person.staffId}>
+              <th scope="row">{canOpenAccounts ? <a className="row-link" href={`#/accounts/${person.staffId}`}>{person.name}</a> : person.name}</th>
+              <td className="staff-id">{person.staffId}</td>
+              <td className="venues"><ul className="venue-list">{venuesInOrder(venues, person.venues).map(venue =>
+                <li key={`${venue.venueType}:${venue.venueId}`}>{venue.name}</li>)}</ul></td>
+              <td className="status-column"><StatusChip state={person.accountState} /></td>
+              {canOpenAccounts && <td className="row-chevron" aria-hidden="true">›</td>}
+            </tr>)}</tbody>
+          </table></div>}
+      </section>}
 
       {role && <section className="delete-zone" aria-labelledby="delete-role-title"><h2 id="delete-role-title">Delete role</h2>
         <p className="muted">{role.assignedStaffCount === 0 ? 'This role is not assigned. You can delete it. Its history and audit records stay.'

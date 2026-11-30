@@ -9,6 +9,7 @@ import { AccountActionDialog } from '../../../shared/AccountActionDialog';
 import { Icon } from '../../../shared/m3Icons';
 import type { IconName } from '../../../shared/m3Icons';
 import { ScannerBadge, simulatedScanner } from './scanner';
+import { LoadError } from '../../../shared/LoadError';
 
 /* D-03-D-05 contract §3. Times are instants; the page shows them in the session time zone. */
 type Name = { givenName: string; surname: string };
@@ -179,7 +180,7 @@ export function Entry({ route, listName, onAuthenticationRequired }: {
     {state === 'missing' && <p>This session does not exist. <a href="#/restaurants">Return to restaurants</a>.</p>}
     {state === 'no-access' && <div className="empty-card"><h2>You can’t record entry here</h2>
       <p>To record entry, you need a role at this restaurant with Attendance scans.</p></div>}
-    {state === 'failed' && <p role="alert">The entry page could not load. Try again later.</p>}
+    {state === 'failed' && <LoadError>The entry page could not load. Try again later.</LoadError>}
     {state === 'ready' && page && session && <>
       {closed ? <p className="readonly-note"><Icon name="history" /><span>This session ended at {session.localEnd}. Scanning is closed. The lists show the entry history.</span></p> : null}
       <div className={closed ? 'entry-grid is-history' : 'entry-grid'}>

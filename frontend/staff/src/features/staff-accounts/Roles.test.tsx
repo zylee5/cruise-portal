@@ -18,6 +18,12 @@ const preview = {
   addedPermissions: ['dining.sessions.manage'], removedPermissions: ['dining.attendance.scan'], revision: 3, impactToken: 'token-1',
 };
 
+const hostStaff = { items: [
+  { staffId: 'STAFF-000014', name: 'Fictional Host One', accountState: 'ACTIVE',
+    venues: [{ venueType: 'RESTAURANT', venueId: 'r-2' }, { venueType: 'RESTAURANT', venueId: 'r-1' }] },
+  { staffId: 'STAFF-000017', name: 'Fictional Host Two', accountState: 'DISABLED', venues: [{ venueType: 'RESTAURANT', venueId: 'r-2' }] },
+] };
+
 type Handler = (path: string, method: string, body?: unknown) => unknown;
 function serve(handler: Handler) {
   return vi.spyOn(api, 'staffApi').mockImplementation(async (path: string, method = 'GET', body?: unknown) => {
@@ -30,6 +36,8 @@ const base: Handler = path => {
   if (path === '/roles') return { items: [host, editor, coordinator] };
   if (path === '/dining/restaurants') return restaurants;
   if (path === '/activity/venues') return { items: [] };
+  if (path === `/roles/${host.id}/assignments`) return hostStaff;
+  if (path.endsWith('/assignments')) return { items: [] };
   return undefined;
 };
 
@@ -38,7 +46,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(n
 
 it('groups roles by venue type with permission labels and assignment counts', async () => {
   serve(base);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   const restaurantGroup = await screen.findByRole('region', { name: 'Restaurant roles' });
   const activityGroup = screen.getByRole('region', { name: 'Activity venue roles' });
   expect(within(restaurantGroup).getByText('2 roles')).toBeInTheDocument();
@@ -54,7 +62,7 @@ it('groups roles by venue type with permission labels and assignment counts', as
 it('validates a new role locally, resets permissions when the venue type changes, and creates it once valid', async () => {
   const request = serve((path, method, body) => method === 'POST' && path === '/roles'
     ? { ...coordinator, id: '0190f000-0000-7000-8000-000000000009', name: (body as { name: string }).name } : base(path, method, body));
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.click(await screen.findByRole('button', { name: 'Create role' }));
   await screen.findByLabelText('Role name');
   fireEvent.click(screen.getByRole('button', { name: 'Create role' }));
@@ -82,7 +90,7 @@ it('validates a new role locally, resets permissions when the venue type changes
 it('rejects a role name longer than 60 characters before any request', async () => {
   const request = serve(base);
   window.history.replaceState(null, '', '/#/roles/new');
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.change(await screen.findByLabelText('Role name'), { target: { value: 'x'.repeat(61) } });
   fireEvent.click(screen.getByLabelText(/Menu management/));
   fireEvent.click(screen.getByRole('button', { name: 'Create role' }));
@@ -94,7 +102,7 @@ it('shows a taken name next to the name field', async () => {
   serve((path, method, body) => method === 'POST'
     ? new api.StaffApiError('ROLE_NAME_TAKEN', 'A role with this name exists.', 409) : base(path, method, body));
   window.history.replaceState(null, '', '/#/roles/new');
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.change(await screen.findByLabelText('Role name'), { target: { value: 'Restaurant host' } });
   fireEvent.click(screen.getByLabelText(/Menu management/));
   fireEvent.click(screen.getByRole('button', { name: 'Create role' }));
@@ -109,9 +117,9 @@ it('reviews a change with added and removed permissions and affected staff, then
     return base(path, method, body);
   });
   window.history.replaceState(null, '', `/#/roles/${host.id}`);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   expect(await screen.findByRole('heading', { level: 1, name: 'Restaurant host' })).toBeInTheDocument();
-  expect(screen.getByText(/Assigned to/)).toHaveTextContent('Assigned to 2 staff at 2 venues');
+  expect(screen.getByText('Restaurant role', { selector: '.venue-sub' })).toBeInTheDocument();
   const review = screen.getByRole('button', { name: 'Review change' });
   expect(review).toBeDisabled();
   fireEvent.click(screen.getByLabelText(/Attendance scans/));
@@ -144,7 +152,7 @@ it('shows the updated review when the role or its assignments changed after the 
     return base(path, method, body);
   });
   window.history.replaceState(null, '', `/#/roles/${host.id}`);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.click(await screen.findByLabelText(/Menu management/));
   fireEvent.click(screen.getByRole('button', { name: 'Review change' }));
   const dialog = await screen.findByRole('dialog', { name: 'Review role change' });
@@ -163,7 +171,7 @@ it('says when no staff are affected and only the name changes', async () => {
   serve((path, method, body) => path.endsWith('/preview')
     ? { affected: [], addedPermissions: [], removedPermissions: [], revision: 1, impactToken: 't' } : base(path, method, body));
   window.history.replaceState(null, '', `/#/roles/${editor.id}`);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.change(await screen.findByLabelText('Role name'), { target: { value: 'Menu writer' } });
   fireEvent.click(screen.getByRole('button', { name: 'Review change' }));
   const dialog = await screen.findByRole('dialog', { name: 'Review role change' });
@@ -175,13 +183,13 @@ it('says when no staff are affected and only the name changes', async () => {
 it('blocks deleting an assigned role and deletes an unassigned role after confirmation', async () => {
   const request = serve((path, method, body) => method === 'POST' && path.endsWith('/delete') ? null : base(path, method, body));
   window.history.replaceState(null, '', `/#/roles/${host.id}`);
-  const view = render(<Roles onAuthenticationRequired={vi.fn()} />);
+  const view = render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   expect(await screen.findByText('You cannot delete this role. It is assigned to 2 staff at 2 venues. Remove these assignments first.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Delete role' })).toBeDisabled();
   view.unmount();
 
   window.history.replaceState(null, '', `/#/roles/${editor.id}`);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.click(await screen.findByRole('button', { name: 'Delete role' }));
   const dialog = await screen.findByRole('dialog', { name: 'Delete role?' });
   expect(within(dialog).getByRole('button', { name: 'Delete role' })).toHaveClass('danger');
@@ -198,16 +206,72 @@ it('keeps the review usable without venue names when the administrator cannot re
     return base(path, method, body);
   });
   window.history.replaceState(null, '', `/#/roles/${host.id}`);
-  render(<Roles onAuthenticationRequired={vi.fn()} />);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
   fireEvent.click(await screen.findByLabelText(/Menu management/));
   fireEvent.click(screen.getByRole('button', { name: 'Review change' }));
   const dialog = await screen.findByRole('dialog', { name: 'Review role change' });
   expect(within(dialog).getAllByText('Restaurant (name not available)').length).toBeGreaterThan(0);
 });
 
+it('lists the assigned staff with links, status, and venues in name order, below the form', async () => {
+  serve(base);
+  window.history.replaceState(null, '', `/#/roles/${host.id}`);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
+  const card = await screen.findByRole('region', { name: 'Assigned staff' });
+  expect(within(card).getByText('2 staff at 2 venues')).toBeInTheDocument();
+  expect(screen.queryByText(/Venue type:/)).not.toBeInTheDocument();
+  const one = await within(card).findByRole('row', { name: /Fictional Host One/ });
+  expect(within(one).getByRole('link', { name: 'Fictional Host One' })).toHaveAttribute('href', '#/accounts/STAFF-000014');
+  expect(within(one).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Aurora Dining Room', 'Tidewater Grill']);
+  expect(within(one).getByText('Active')).toHaveClass('status-chip');
+  const two = within(card).getByRole('row', { name: /Fictional Host Two/ });
+  expect(two).toHaveTextContent('STAFF-000017');
+  expect(within(two).getByText('Disabled')).toHaveClass('status-disabled');
+  // The card sits between the edit form and Delete role.
+  const form = document.querySelector('form.role-form')!;
+  const deleteZone = screen.getByRole('region', { name: 'Delete role' });
+  expect(form.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(card.compareDocumentPosition(deleteZone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('shows names without links when the viewer cannot open accounts, and venue types when names cannot load', async () => {
+  serve((path, method, body) => path === '/dining/restaurants' || path === '/activity/venues'
+    ? new api.StaffApiError('ACCESS_DENIED', 'Access denied.', 403) : base(path, method, body));
+  window.history.replaceState(null, '', `/#/roles/${host.id}`);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts={false} />);
+  const card = await screen.findByRole('region', { name: 'Assigned staff' });
+  const one = await within(card).findByRole('row', { name: /Fictional Host One/ });
+  expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+  expect(within(card).queryByText('›')).not.toBeInTheDocument();
+  expect(within(one).getAllByRole('listitem').map(item => item.textContent))
+    .toEqual(['Restaurant (name not available)', 'Restaurant (name not available)']);
+});
+
+it('says when no staff have the role, without a count', async () => {
+  serve(base);
+  window.history.replaceState(null, '', `/#/roles/${editor.id}`);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
+  const card = await screen.findByRole('region', { name: 'Assigned staff' });
+  expect(await within(card).findByText('No staff have this role.')).toBeInTheDocument();
+  expect(within(card).queryByText(/staff at/)).not.toBeInTheDocument();
+});
+
+it('keeps the form and counts usable when the assigned staff cannot load', async () => {
+  serve((path, method, body) => path.endsWith('/assignments')
+    ? new api.StaffApiError('SERVICE_UNAVAILABLE', 'The service is unavailable.', 503) : base(path, method, body));
+  window.history.replaceState(null, '', `/#/roles/${host.id}`);
+  render(<Roles onAuthenticationRequired={vi.fn()} canOpenAccounts />);
+  const card = await screen.findByRole('region', { name: 'Assigned staff' });
+  expect(await within(card).findByRole('alert')).toHaveTextContent('Assigned staff could not load. Try again later.');
+  expect(within(card).getByRole('alert').closest('.load-error')).not.toBeNull();
+  expect(within(card).getByText('2 staff at 2 venues')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/Menu management/));
+  expect(screen.getByRole('button', { name: 'Review change' })).toBeEnabled();
+});
+
 it('reports an ended session', async () => {
   const ended = vi.fn();
   serve(() => new api.StaffApiError('AUTHENTICATION_REQUIRED', 'Authentication required.', 401));
-  render(<Roles onAuthenticationRequired={ended} />);
+  render(<Roles onAuthenticationRequired={ended} canOpenAccounts />);
   await waitFor(() => expect(ended).toHaveBeenCalled());
 });

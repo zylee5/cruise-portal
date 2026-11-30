@@ -28,6 +28,8 @@ class VenueAccessRepository {
 
     record RoleAssignmentRow(UUID id, UUID accountId, String staffId, VenueType venueType, UUID venueId) {}
 
+    record AssignedStaffRow(UUID accountId, String staffId, String state, VenueType venueType, UUID venueId) {}
+
     record StaffAssignmentRow(String venueType, UUID venueId, UUID roleId, String roleName) {}
 
     record AccountRow(UUID id, String state, long assignmentRevision) {}
@@ -98,6 +100,17 @@ class VenueAccessRepository {
 
     void deleteRole(UUID id) {
         jdbc.update("DELETE FROM staff_role WHERE id = ?", id);
+    }
+
+    /** The staff who hold the role, with the account state, in Staff ID and venue order (F-08.1). */
+    List<AssignedStaffRow> listRoleAssignedStaff(UUID roleId) {
+        return jdbc.query("""
+                SELECT s.id, s.staff_id, s.state, a.venue_type, coalesce(a.restaurant_id, a.activity_venue_id)
+                FROM staff_venue_assignment a JOIN staff_account s ON s.id = a.staff_account_id
+                WHERE a.role_id = ? ORDER BY s.staff_id, a.venue_type, coalesce(a.restaurant_id, a.activity_venue_id)
+                """, (rs, n) -> new AssignedStaffRow(
+                rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                VenueType.valueOf(rs.getString(4)), rs.getObject(5, UUID.class)), roleId);
     }
 
     List<RoleAssignmentRow> listRoleAssignments(UUID roleId) {

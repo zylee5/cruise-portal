@@ -29,8 +29,8 @@ function serve(extra: Handler = () => undefined, assignments: () => unknown = ()
     throw new Error(`Unexpected ${method} ${path}`);
   });
 }
-const show = (state = 'ACTIVE', onChange = vi.fn(), onSaved = vi.fn()) => render(<VenueAccess staffId="STAFF-000017" name="Fictional Crew" state={state}
-  onAuthenticationRequired={vi.fn()} onChange={onChange} onSaved={onSaved} />);
+const show = (state = 'ACTIVE', onChange = vi.fn(), onSaved = vi.fn(), canOpenRoles = false) => render(<VenueAccess staffId="STAFF-000017" name="Fictional Crew" state={state}
+  onAuthenticationRequired={vi.fn()} onChange={onChange} onSaved={onSaved} canOpenRoles={canOpenRoles} />);
 async function openEditor() {
   fireEvent.click(await screen.findByRole('button', { name: 'Edit venue access' }));
   return screen.findByRole('dialog', { name: 'Edit venue access' });
@@ -47,7 +47,22 @@ it('lists venue roles read-only, by venue type and name, with one edit button', 
     'Aurora Dining RoomRestaurant', 'Tidewater GrillRestaurant', 'Starlight TheaterActivity venue']);
   expect(within(table).queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Change role|Remove/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/One role per venue/)).not.toBeInTheDocument();
   expect(onChange).toHaveBeenCalledWith('STAFF-000017', current.items, expect.objectContaining({ RESTAURANT: restaurants.items }));
+});
+
+it('links each role name to its role page only when the viewer can open roles', async () => {
+  serve();
+  show('ACTIVE', vi.fn(), vi.fn(), true);
+  const table = await screen.findByRole('table', { name: 'Venue access' });
+  const links = within(table).getAllByRole('link');
+  expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Restaurant host', '#/roles/role-host'], ['Restaurant host', '#/roles/role-host'], ['Activity coordinator', '#/roles/role-coordinator']]);
+  cleanup();
+  show();
+  const plain = await screen.findByRole('table', { name: 'Venue access' });
+  expect(within(plain).getByText('Activity coordinator')).toBeInTheDocument();
+  expect(within(plain).queryByRole('link')).not.toBeInTheDocument();
 });
 
 it('lists every venue with its own role choices and marks only changed rows, with undo', async () => {

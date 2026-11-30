@@ -90,6 +90,7 @@ class StaffPortalRouteTests {
                 "GET /api/v1/staff/roles",
                 "POST /api/v1/staff/roles",
                 "POST /api/v1/staff/roles/{roleId}/preview",
+                "GET /api/v1/staff/roles/{roleId}/assignments",
                 "PUT /api/v1/staff/roles/{roleId}",
                 "POST /api/v1/staff/roles/{roleId}/delete",
                 "GET /api/v1/staff/accounts/{staffId}/assignments",

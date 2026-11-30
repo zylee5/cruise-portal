@@ -186,8 +186,9 @@ export function App() {
     return <StaffShell staffId={actor} name={name} roleLabel={roleLabel} sections={sections} active={section} signingOut={pending} onSignOut={() => void submit(true)}>
       <main className="shell-main">
         {section === 'accounts' ? <StaffAccounts onAuthenticationRequired={authenticationRequired} currentStaffId={actor}
-          canManageAssignments={permissions.includes('staff.assignments.manage')} />
-          : section === 'roles' ? <Roles onAuthenticationRequired={authenticationRequired} />
+          canManageAssignments={permissions.includes('staff.assignments.manage')}
+          canOpenRoles={permissions.includes('staff.roles.manage')} />
+          : section === 'roles' ? <Roles onAuthenticationRequired={authenticationRequired} canOpenAccounts={permissions.includes('staff.accounts.manage')} />
           : section === 'restaurants' ? <Restaurants permissions={permissions} onAuthenticationRequired={authenticationRequired} />
           : waitingForDining ? <p role="status" className="sr-only">Loading…</p> : <>
           <h1 aria-live="polite" ref={heading} tabIndex={-1}>Staff portal</h1>

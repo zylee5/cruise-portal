@@ -17,12 +17,15 @@ export function sortedAssignments(items: Assignment[], venues: VenueNames | null
     || venueName(venues, a.venueType, a.venueId).localeCompare(venueName(venues, b.venueType, b.venueId), 'en'));
 }
 
-export function AssignmentTable({ items, venues, label = 'Venue access' }: { items: Assignment[]; venues: VenueNames | null; label?: string }) {
+/** With canOpenRoles, each role name links to its role page. */
+export function AssignmentTable({ items, venues, label = 'Venue access', canOpenRoles = false }: {
+  items: Assignment[]; venues: VenueNames | null; label?: string; canOpenRoles?: boolean;
+}) {
   return <table className="venue-table" aria-label={label}>
     <thead><tr><th scope="col">Venue</th><th scope="col">Role</th></tr></thead>
     <tbody>{sortedAssignments(items, venues).map(item => <tr key={key(item.venueType, item.venueId)}>
       <th scope="row">{venueName(venues, item.venueType, item.venueId)}<span className="venue-type">{venueTypeLabel(item.venueType)}</span></th>
-      <td>{item.roleName}</td>
+      <td>{canOpenRoles ? <a href={`#/roles/${item.roleId}`}>{item.roleName}</a> : item.roleName}</td>
     </tr>)}</tbody>
   </table>;
 }
@@ -137,7 +140,7 @@ export type VenueAccessHandle = { edit: (seed?: Draft) => void };
 const conflictMessage = 'Someone else changed this staff member\'s venue access while you were editing, so your changes were not saved. '
   + 'Check the current roles below and try again.';
 
-export function VenueAccess({ ref, staffId, name, state, onAuthenticationRequired, onChange, onSaved }: {
+export function VenueAccess({ ref, staffId, name, state, onAuthenticationRequired, onChange, onSaved, canOpenRoles = false }: {
   /** The page can open the editor, for example from the prompt after account creation. */
   ref?: Ref<VenueAccessHandle>;
   staffId: string; name: string; state: string; onAuthenticationRequired: () => void;
@@ -145,6 +148,8 @@ export function VenueAccess({ ref, staffId, name, state, onAuthenticationRequire
   onChange: (staffId: string, items: Assignment[], venues: VenueNames) => void;
   /** A save changes the account revision. The page reads the account again. */
   onSaved?: (staffId: string) => void;
+  /** The viewer can open role pages, so role names are links. */
+  canOpenRoles?: boolean;
 }) {
   const [assignments, setAssignments] = useState<Assignments | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -266,12 +271,12 @@ export function VenueAccess({ ref, staffId, name, state, onAuthenticationRequire
     <div className="section-heading"><h2 id="venue-access-title">Venue access</h2>
       {editable && <button type="button" className="secondary compact" disabled={loading || pending || !assignments} onClick={() => open()}>Edit venue access</button>}</div>
     {/* The description stays next to the title. Messages come after it, clear of the button. */}
-    <p className="hint section-hint">{editable ? 'One role per venue. A change applies at once.' : 'Archived accounts cannot change venue access.'}</p>
+    {!editable && <p className="hint section-hint">Archived accounts cannot change venue access.</p>}
     {!step && <FormFeedback message={message} status={success || undefined} errors={{}} fields={fields} summaryRef={feedback} />}
     {loading && <p role="status" className="sr-only">Loading venue access…</p>}
     {!loading && assignments && (items.length === 0
       ? <p className="empty-note">No venue roles. This staff member cannot use any venue operation.</p>
-      : <AssignmentTable items={items} venues={venues} />)}
+      : <AssignmentTable items={items} venues={venues} canOpenRoles={canOpenRoles} />)}
 
     {step === 'edit' && <AccountActionDialog title="Edit venue access" pending={pending} onDismiss={close} wide>
       <FormFeedback message={message} errors={{}} fields={fields} summaryRef={dialogFeedback} />

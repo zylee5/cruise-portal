@@ -10,6 +10,7 @@ import { Icon } from '../../../shared/m3Icons';
 import { SectionsEditor } from './MenuEditors';
 import { cleanSections, dateList, dishCountLabel, failureText, fileSize, LIMITS, menuMeta, menuNameError, noteError, RESERVED_NAME, sectionErrors, sessionMenuText, timeList } from './menuModel';
 import type { Cell, Change, EditorErrors, FileSummary, Menu, MenuFormat, MenuSummary, Permanent, Plan, RotationItem, Section, SessionMenu, SessionMode } from './menuModel';
+import { LoadError } from '../../../shared/LoadError';
 
 type Common = { navigate: Navigate; onAuthenticationRequired: () => void; listName: string };
 const authCheck = (error: unknown, onAuthenticationRequired: () => void) => {
@@ -75,7 +76,7 @@ function StateMessage({ state }: { state: string }) {
   if (state === 'missing') return <p>This restaurant does not exist, or you cannot see it. <a href="#/restaurants">Return to restaurants</a>.</p>;
   if (state === 'no-access') return <div className="empty-card"><h2>You can’t manage menus here</h2>
     <p>You need a role at this restaurant with Menu management.</p></div>;
-  if (state === 'failed') return <p role="alert">This page could not load. Try again later.</p>;
+  if (state === 'failed') return <LoadError>This page could not load. Try again later.</LoadError>;
   return null;
 }
 function DoneNotice({ notice }: { notice: Notice | null }) {
@@ -815,8 +816,8 @@ export function MenuEditor({ route, navigate, onAuthenticationRequired, listName
   return <section aria-busy={state === 'loading' || pending} className="account-workspace">
     <Breadcrumb listName={listName} restaurant={restaurant} voyageId={voyage?.id} trail={[{ label: 'Menu library', href: libraryHash }, { label: heading }]} />
     <div className="editor">
-      <h1 ref={title} tabIndex={-1}>{heading}</h1>
-      {meal && <p className="editor-meta"><span>{mealLabel(meal)} menu</span></p>}
+      <div className="venue-head"><div><h1 ref={title} tabIndex={-1}>{heading}</h1>
+        {meal && <p className="venue-sub">{mealLabel(meal)} menu</p>}</div></div>
       {inUse && <p className="used-banner" id="used-banner"><Icon name="eye" /><span>Used on {[thisVoyage.length ? dateList(thisVoyage.map(item => item.date)) : '',
         otherCount ? `${otherCount} ${otherCount === 1 ? 'date' : 'dates'} on other voyages` : ''].filter(Boolean).join(' and ')}.</span></p>}
       <DiningFeedback feedback={feedback} summaryRef={summary} />
@@ -1066,8 +1067,8 @@ export function Rotation({ route, navigate, onAuthenticationRequired, listName }
   return <section aria-busy={state === 'loading' || pending} className="account-workspace">
     <Breadcrumb listName={listName} restaurant={restaurant} voyageId={voyage?.id} trail={[{ label: 'Menu plan', href: planHash }, { label: 'Apply a rotation' }]} />
     <div className="editor">
-      <h1 ref={title} tabIndex={-1}>Apply a rotation</h1>
-      {voyage && <p className="editor-meta"><span>{voyage.name} · {formatDay(voyage.startDate)} – {formatDay(voyage.endDate)}</span></p>}
+      <div className="venue-head"><div><h1 ref={title} tabIndex={-1}>Apply a rotation</h1>
+        {voyage && <p className="venue-sub">{voyage.name} · {formatRange(voyage.startDate, voyage.endDate)}</p>}</div></div>
       <DiningFeedback feedback={feedback} />
       {state === 'loading' && <Loading label="Loading…" />}
       <StateMessage state={state} />
@@ -1210,8 +1211,8 @@ export function SessionMenuPage({ route, navigate, onAuthenticationRequired, lis
   return <section aria-busy={state === 'loading' || pending} className="account-workspace">
     <Breadcrumb listName={listName} restaurant={restaurant} voyageId={voyage?.id} trail={[{ label: 'Menu plan', href: planHash }, { label: session ? `${mealLabel(session.mealPeriod)} ${session.localStart}–${session.localEnd}` : 'Session' }]} />
     <div className="editor">
-      <h1 ref={title} tabIndex={-1}>{heading}</h1>
-      {session && <p className="editor-meta"><span>{formatDay(session.sessionDate)} {session.sessionDate.slice(0, 4)}</span></p>}
+      <div className="venue-head"><div><h1 ref={title} tabIndex={-1}>{heading}</h1>
+        {session && <p className="venue-sub">{formatDay(session.sessionDate)} {session.sessionDate.slice(0, 4)}</p>}</div></div>
       <DiningFeedback feedback={feedback} summaryRef={banner} />
       {state === 'loading' && <Loading label="Loading the session menu…" />}
       <StateMessage state={state} />

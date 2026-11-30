@@ -760,11 +760,23 @@ it('shows venue roles in the reactivation review and a read-only list without as
   render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" />);
   const section = await screen.findByRole('region', { name: 'Venue access' });
   expect(within(section).getByText('Restaurant host')).toBeInTheDocument();
+  expect(within(section).queryByRole('link')).not.toBeInTheDocument();
   expect(within(section).queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByText('No venue assignments configured.')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByRole('table', { name: 'Venue access' })).toHaveTextContent('Restaurant host');
+});
+
+it('links the role name in the read-only list when the viewer can open roles, but not in the reactivation review', async () => {
+  mockAccount({ state: 'DISABLED', assignments: [{ venueType: 'RESTAURANT', venueId: 'r-1', roleId: 'role-host', roleName: 'Restaurant host' }] });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000002');
+  render(<StaffAccounts onAuthenticationRequired={vi.fn()} currentStaffId="STAFF-000001" canOpenRoles />);
+  const section = await screen.findByRole('region', { name: 'Venue access' });
+  expect(within(section).getByRole('link', { name: 'Restaurant host' })).toHaveAttribute('href', '#/roles/role-host');
+  fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(within(dialog).getByRole('table', { name: 'Venue access' })).queryByRole('link')).not.toBeInTheDocument();
 });
 
 it('reads the account again after a revision conflict on the account page, so the review shows current access', async () => {

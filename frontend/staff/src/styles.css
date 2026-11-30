@@ -162,6 +162,10 @@ form > button:not(.compact) { margin-top: 1.75rem; }
 .form-feedback:not(:empty) { color: var(--sea-glass); background: var(--sea-glass-tint); font-weight: 600; }
 .form-feedback p { margin: 0; }
 .field-error { color: var(--distress-red); font-size: .875rem; font-weight: 600; margin: .4rem 0 0; }
+/* A part of a page that cannot load: one Distress Red line with an alert icon, at body size (DESIGN.md, Load error). */
+.load-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--distress-red); font-weight: 600; }
+.load-error > .ico { width: 20px; height: 20px; margin-top: 2px; }
+.load-error p { margin: 0; overflow-wrap: anywhere; }
 .notice { margin: 1.25rem 0 0; padding: .875rem 1rem; color: var(--bridge-navy); background: var(--hairline-mist); border-radius: var(--radius-md); font-weight: 600; }
 .identity-form, .identity-details, .access-review, .account-activity, .account-actions, .history-version, .table-scroll {
   background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting);
@@ -188,8 +192,9 @@ tbody th { font-weight: 700; white-space: nowrap; }
 .status-expired { color: var(--faded); background: var(--faded-tint); }
 .breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin: 0 0 .75rem; padding: 0; list-style: none; font-size: .875rem; color: var(--channel-slate); }
 .breadcrumb li + li::before { content: "›"; margin-right: .5rem; color: var(--faint-tide); }
-.breadcrumb a { font-weight: 600; text-decoration: none; }
-.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb a { font-weight: 600; }
+.breadcrumb a, .venue-table td a { text-decoration: none; }
+.breadcrumb a:hover, .venue-table td a:hover { text-decoration: underline; }
 .breadcrumb [aria-current=page] { color: var(--bridge-navy); font-weight: 600; overflow-wrap: anywhere; }
 .masked-value { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
 .text-button { display: inline; width: auto; min-height: 0; padding: .125rem .25rem; margin: -.125rem -.25rem; color: var(--deep-channel); background: transparent; border: 0; border-radius: 6px; font-size: .875rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
@@ -270,8 +275,10 @@ tbody tr:hover { background: var(--hover-mist); }
 .chip-row .permission-chip { padding: .2rem .65rem; font-size: .75rem; }
 .muted, .unassigned { color: var(--channel-slate); }
 .role-form { padding: 24px 28px 28px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
-.type-readonly { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin: 0; font-size: .875rem; color: var(--channel-slate); }
-.type-readonly strong { color: var(--bridge-navy); }
+/* Role subtitle under the title, like the restaurant page: "Restaurant role" or "Activity venue role" (F-08.1). */
+.section-heading h1 + .venue-sub { margin-top: 4px; }
+/* Role name is the first item in the edit form, so it adds no space above. */
+.role-form legend.sr-only + label { margin-top: 0; }
 .radio-row { display: flex; flex-wrap: wrap; gap: .75rem; }
 .radio-card { display: flex; gap: .75rem; align-items: flex-start; flex: 1 1 220px; margin: 0; padding: 14px 16px; border: 1px solid var(--field-edge); border-radius: var(--radius-md); font-size: .9375rem; font-weight: 600; cursor: pointer; }
 .radio-card:has(input:checked) { border-color: var(--deep-channel); box-shadow: inset 0 0 0 1px var(--deep-channel); background: var(--hover-mist); }
@@ -284,6 +291,43 @@ tbody tr:hover { background: var(--hover-mist); }
 .perm-option input { margin-top: 1px; }
 #role-permissions:focus-visible { outline: 2px solid var(--signal-teal); outline-offset: 4px; border-radius: 4px; }
 .delete-zone { margin: 1.25rem 0; padding: 22px 28px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+/* Assigned staff on the role detail page (F-08 Decision 13). The last row has no bottom padding: see the review-table rule in m3.css. */
+.assigned-staff { margin: 1.25rem 0; padding: 22px 28px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
+.assigned-staff > :last-child { margin-bottom: 0; }
+/* The counts sit in the card heading, like the role count on the Roles list. A role with no staff shows no count. */
+.assigned-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .5rem; }
+.account-workspace .assigned-head h2 { margin: 0; }
+.assigned-head p { margin: 0; color: var(--channel-slate); font-size: .875rem; }
+.assigned-staff .table-scroll { margin: 0 -8px; padding: 0; background: none; border-radius: 0; box-shadow: none; }
+/* Fixed widths: the name gets a fixed share, Staff ID and Status do not wrap, and venues take the rest. Cells align to the top line. */
+.assigned-table { table-layout: fixed; }
+.assigned-table thead th:nth-child(1) { width: 30%; }
+.assigned-table thead th:nth-child(2) { width: 8.5rem; }
+.assigned-table thead th:nth-child(4) { width: 10.5rem; }
+.assigned-table thead th:nth-child(5) { width: 1.5rem; }
+.assigned-table th, .assigned-table td { padding: 12px 8px; }
+.assigned-table tbody tr { position: relative; }
+.assigned-table tbody th, .assigned-table tbody td { vertical-align: top; }
+/* Names wrap. The shared table rule keeps row headers on one line. */
+.assigned-table tbody th { white-space: normal; overflow-wrap: anywhere; }
+.assigned-table td.staff-id { white-space: nowrap; color: var(--channel-slate); }
+.assigned-table .status-column { white-space: nowrap; }
+.assigned-table td.status-column { padding-top: 10px; }
+/* The chevron has a line height of 1, so it does not make the row taller than its text. */
+.assigned-table td.row-chevron { padding-top: 14px; line-height: 1; }
+.assigned-table .row-chevron { color: var(--faint-tide); font-size: 1.25rem; text-align: right; }
+.assigned-table.linked tbody tr { cursor: pointer; }
+.assigned-table.linked tbody tr:has(.row-link:focus-visible) { outline: 2px solid var(--signal-teal); outline-offset: -2px; }
+.assigned-table.linked tbody tr:hover .row-link { text-decoration: underline; }
+/* Without staff.accounts.manage the rows open nothing, so they do not react to the pointer. */
+.assigned-table:not(.linked) tbody tr:hover { background: none; }
+/* One venue per line. The gap keeps a wrapped venue name from reading as two venues. */
+.venue-list { margin: 0; padding: 0; list-style: none; }
+.venue-list li + li { margin-top: 6px; }
+.assigned-skeleton { display: grid; gap: 14px; padding: 8px 0 4px; }
+.assigned-skeleton span { display: block; height: 18px; background: var(--hairline-mist); border-radius: 999px; }
+.assigned-skeleton span:nth-child(2) { width: 82%; }
+.assigned-skeleton span:nth-child(3) { width: 64%; }
 .account-workspace .delete-zone h2 { margin-bottom: .5rem; }
 .wide-dialog { width: min(680px, calc(100% - 32px)); }
 .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 0; }
@@ -303,6 +347,8 @@ tbody tr:hover { background: var(--hover-mist); }
 .venue-access { margin: 1.25rem 0; padding: 22px 28px 24px; background: var(--deck-white); border-radius: var(--radius-xl); box-shadow: var(--shadow-resting); }
 /* Keep the title where the other card titles start. The 44px button overlaps the row instead of pushing the title down. */
 .venue-access .section-heading { flex-wrap: nowrap; margin-bottom: .25rem; }
+/* Without the hint, the heading keeps the same space as the other account cards. */
+.venue-access .section-heading:not(:has(+ .section-hint)) { margin-bottom: 1rem; }
 .venue-access .section-heading > button { margin-block: -11px; }
 .account-workspace .venue-access h2 { margin: 0; }
 .venue-table th, .venue-table td { padding: 12px 8px; }
@@ -311,7 +357,7 @@ tbody tr:hover { background: var(--hover-mist); }
 .empty-note { margin: 0; color: var(--channel-slate); }
 .account-action-dialog .empty-note + .empty-note, .account-action-dialog .empty-note + .venue-table { margin-top: .75rem; }
 /* The last item in an access card adds no space under the card content. */
-.access-review > :last-child { margin-bottom: 0; }
+.access-review > :last-child, .account-actions > :last-child:not(dialog) { margin-bottom: 0; }
 .venue-access .empty-note + .hint { margin-top: .5rem; }
 /* Edit venue access (Decision 11) */
 .venue-editor { margin: 1rem 0 0; max-height: min(52vh, 460px); overflow-y: auto; overscroll-behavior: contain;
@@ -434,7 +480,19 @@ tbody tr:hover { background: var(--hover-mist); }
   .dialog-actions > .secondary { flex: 0 0 auto; }
 }
 @media (max-width: 640px) {
-  .role-form, .delete-zone, .venue-access { padding-left: 20px; padding-right: 20px; }
+  .role-form, .delete-zone, .venue-access, .assigned-staff { padding-left: 20px; padding-right: 20px; }
+  .assigned-staff .table-scroll { margin: 0; overflow-x: visible; }
+  .assigned-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .assigned-table, .assigned-table tbody { display: block; }
+  .assigned-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--hairline-mist); }
+  .assigned-table tbody tr:first-child { border-top: 0; }
+  .assigned-table tbody tr:last-child, .venue-access .venue-table tr:last-child { padding-bottom: 0; }
+  .assigned-table tbody th, .assigned-table tbody td { display: block; width: auto; padding: 0; border: 0; }
+  .assigned-table tbody th { grid-column: 1; grid-row: 1; }
+  .assigned-table td.status-column { grid-column: 2; grid-row: 1; align-self: start; width: auto; padding: 0; }
+  .assigned-table td.staff-id { grid-column: 1 / -1; grid-row: 2; width: auto; font-size: .875rem; }
+  .assigned-table td.venues { grid-column: 1 / -1; grid-row: 3; font-size: .875rem; }
+  .assigned-table .row-chevron { display: none; }
   .venue-access .section-heading > button { margin-block: 0; }
   .venue-access .section-heading { margin-bottom: .75rem; }
   .role-group-head { padding-left: 20px; padding-right: 20px; }
@@ -465,7 +523,7 @@ tbody tr:hover { background: var(--hover-mist); }
   .optional-section, .next-step { border: 1px solid CanvasText; }
   select { appearance: auto; background-image: none; padding-right: .875rem; }
   .auth-card, .identity-form, .identity-details, .access-review, .account-actions, .history-version, .table-scroll, .account-list-card, .account-action-dialog,
-  .role-group, .role-form, .delete-zone, .venue-access, .radio-card, .diff-add, .diff-remove, .change-line { border: 1px solid CanvasText; }
+  .role-group, .role-form, .delete-zone, .venue-access, .assigned-staff, .radio-card, .diff-add, .diff-remove, .change-line { border: 1px solid CanvasText; }
   .editor-row.is-changed select { border-color: Highlight; }
   .history-version .identity-details { border: 0; }
   .status-chip, .permission-chip, .avatar { border: 1px solid CanvasText; }
@@ -581,12 +639,13 @@ fieldset + fieldset.nested-fieldset { padding-top: 0; border-top: 0; }
 .static-label { margin: 1.25rem 0 .4rem; font-size: .8125rem; font-weight: 600; line-height: 1.3; }
 legend:not(.sr-only) + .field-grid > div > label:first-child { margin-top: .25rem; }
 legend:not(.sr-only) + .nested-fieldset { margin-top: .25rem; }
+/* A field grid that follows other content in a fieldset keeps the normal label space above it. */
+:is(.nested-fieldset, .field-grid) + .field-grid > div > label:first-child { margin-top: 1.25rem; }
 .fact-list { display: flex; flex-wrap: wrap; gap: 8px 0; margin: .5rem 0 0; }
 .fact-list > div { display: flex; flex-direction: column; padding: 0 20px; border-left: 1px solid var(--tideline); }
 .fact-list > div:first-child { padding-left: 0; border-left: 0; }
 .fact-list dt { font-size: .8125rem; font-weight: 600; color: var(--channel-slate); }
 .fact-list dd { margin: 0; font-size: .9375rem; font-weight: 700; overflow-wrap: anywhere; }
-.form-voyage { margin: .25rem 0 0; }
 .meal-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
 .meal-row .radio-card { flex: none; align-items: center; min-height: 48px; padding: 10px 14px; }
 .when-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 1.5rem; }
