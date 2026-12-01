@@ -19,11 +19,6 @@ public class StaffFixtureLoader {
         }
     }
     private static void load() throws Exception {
-        String resetId = System.getenv("STAFF_RESET_ID");
-        if (resetId != null) {
-            resetPassword(resetId);
-            return;
-        }
         var input = new BufferedReader(new InputStreamReader(System.in));
         String admin = input.readLine();
         String ordinary = input.readLine();
@@ -131,21 +126,5 @@ public class StaffFixtureLoader {
                 SELECT id,revision,name,ARRAY(SELECT permission FROM staff_role_permission WHERE role_id=? ORDER BY permission),?
                 FROM staff_role WHERE id=?
                 """, role, actor, role);
-    }
-
-    private static void resetPassword(String staffId) throws Exception {
-        try (var db = DriverManager.getConnection(System.getenv("SPRING_DATASOURCE_URL"),
-                System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"))) {
-            db.setAutoCommit(false);
-            try {
-                db.createStatement().execute("SELECT pg_advisory_xact_lock(6006,1)");
-                String password = com.cruiseportal.staffaccess.StaffFixtureSupport.resetPassword(db, staffId);
-                db.commit();
-                System.out.println("Temporary password for " + staffId + " (shown one time, expires in 24 hours): " + password);
-            } catch (Exception failure) {
-                db.rollback();
-                throw failure;
-            }
-        }
     }
 }

@@ -136,6 +136,8 @@ grep -qx "OnCalendar=\*-\*-\* 08,12,16:35:00 Asia/Kuala_Lumpur" /etc/systemd/sys
 grep -q "systemctl enable --now cruise-portal-demo-reset.timer" /tmp/fake/calls || fail "timer enabled"
 [[ $(sha256sum </checks/infra/demo/server/backup.sh) == "$(sha256sum </opt/cruise-portal/backup.sh)" ]] || fail "backup script shipped"
 [[ $(stat -c "%a %u" /opt/cruise-portal/backup.sh) == "500 0" ]] || fail "backup script mode or owner"
+[[ $(sha256sum </checks/infra/demo/server/staff-cli.sh) == "$(sha256sum </opt/cruise-portal/staff-cli.sh)" ]] || fail "staff CLI script shipped"
+[[ $(stat -c "%a %u" /opt/cruise-portal/staff-cli.sh) == "500 0" ]] || fail "staff CLI script mode or owner"
 grep -Fxq "ExecStart=/bin/bash /opt/cruise-portal/backup.sh" /etc/systemd/system/cruise-portal-backup.service || fail "backup service"
 grep -Fxq "Persistent=false" /etc/systemd/system/cruise-portal-backup.timer || fail "backup timer catches up after a stop"
 grep -Fxq "systemctl enable --now cruise-portal-backup.timer" /tmp/fake/calls || fail "backup timer enabled"
@@ -249,4 +251,11 @@ for failure in dump-error upload-error; do
   ! compgen -G "/opt/cruise-portal/.backup.*" >/dev/null || fail "$failure left backup scratch files"
 done
 pass "dump and upload failures preserve the earlier backup, clean up scratch files, and publish no success metric"
+
+# 7. The installed staff CLI wrapper invokes the deployed backend runtime image without dependencies.
+: >/tmp/fake/calls
+bash /opt/cruise-portal/staff-cli.sh reset-password STAFF-000001 </dev/null >/tmp/out 2>&1 || { cat /tmp/out; fail "staff-cli"; }
+grep -Fxq "docker compose --env-file /opt/cruise-portal/demo.env -f /opt/cruise-portal/compose.yaml run --rm --no-deps -T backend cli reset-password STAFF-000001" /tmp/fake/calls \
+  || fail "staff-cli invocation"
+pass "staff-cli invokes the deployed backend runtime image with --no-deps and -T when non-interactive"
 TEST
