@@ -154,6 +154,30 @@ services:
       PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
     volumes:
       - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
+  # Optional local-only UI for inspecting and editing voyages, passengers, and demo data:
+  # docker compose up -d dev-panel -> https://localhost:5174/dev/
+  dev-panel:
+    profiles: [tools]
+    build:
+      context: ./backend
+      target: fixtures
+    user: "${LOCAL_UID:?Set LOCAL_UID to id -u}:${LOCAL_GID:?Set LOCAL_GID to id -g}"
+    entrypoint: ["java", "-XX:MaxRAMPercentage=25", "-cp", "test-classes:classes:libs/*", "com.cruiseportal.demo.DevPanel"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cruise_portal
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      STAFF_IDENTITY_ENCRYPTION_KEY_FILE: /run/secrets/staff-encryption.key
+      STAFF_IDENTITY_MATCHING_KEY_FILE: /run/secrets/staff-matching.key
+      STAFF_IDENTITY_ZONE: ${STAFF_IDENTITY_ZONE:?Set the ship timezone}
+      PASSENGER_PIN_LOOKUP_KEY_FILE: /run/secrets/passenger-pin-lookup.key
+      DEV_PANEL_HTML: /dev-panel/index.html
+    volumes:
+      - ${STAFF_SECRETS_DIR:-./.local/secrets}:/run/secrets:ro
+      - ./tools/local/dev-panel:/dev-panel:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
   postgres-test:
     profiles: [test]
     image: postgres:18.6
