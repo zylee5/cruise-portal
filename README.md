@@ -114,6 +114,7 @@ docker compose up --build -d
 | Staff portal | <https://localhost:5174> | Staff sign-in form |
 | Local Swagger UI (staff) | <https://localhost:5174/docs/> | Interactive staff API documentation |
 | Local Swagger UI (passenger) | <https://passenger.localhost:5173/docs/> | Interactive passenger API documentation |
+| Local Dev Panel (opt-in) | <https://localhost:5174/dev/> | Local fixture UI (`docker compose up -d dev-panel`) |
 | Backend health | <https://passenger.localhost:5173/api/v1/health> | Status `UP` |
 
 Ports bind only to the local computer. PostgreSQL has no published host port.

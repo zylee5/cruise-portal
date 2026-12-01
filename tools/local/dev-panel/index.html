@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Dev Panel — Cruise Portal</title>
+  <style>
+    :root {
+      --navy: #0e2439;
+      --navy-soft: #1b3a57;
+      --bg: #f3f6f9;
+      --card: #ffffff;
+      --border: #d8e2ec;
+      --text: #102a43;
+      --muted: #52677d;
+      --teal: #0f766e;
+      --teal-bg: #e6f4f1;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --slate: #475569;
+      --slate-bg: #e2e8f0;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .env-badge {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: #ffe08f;
+      color: var(--navy);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .header-meta {
+      font-size: 13px;
+      color: #cfe3f3;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    main {
+      max-width: 1160px;
+      margin: 20px auto 48px;
+      padding: 0 20px;
+      display: grid;
+      gap: 20px;
+    }
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .banner.show { display: flex; }
+    .banner.ok { background: var(--teal-bg); color: #115e59; border: 1px solid #99d6cb; }
+    .banner.err { background: var(--danger-bg); color: #991b1b; border: 1px solid #fca5a5; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .card-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .card-body { padding: 16px 18px; }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #e9eff5;
+      vertical-align: middle;
+    }
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: #f8fafc;
+      font-weight: 600;
+    }
+    tr:last-child td { border-bottom: none; }
+    .chip {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .chip-ACTIVE { background: var(--teal-bg); color: var(--teal); }
+    .chip-PLANNED { background: var(--amber-bg); color: var(--amber); }
+    .chip-COMPLETED { background: var(--slate-bg); color: var(--slate); }
+    button, select, input {
+      font: inherit;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover:not(:disabled) { background: #f1f5f9; border-color: #9fb3c8; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+    button.primary:hover:not(:disabled) { background: #0d625b; }
+    button.danger { color: var(--danger); border-color: #f5c2c7; }
+    button.danger:hover:not(:disabled) { background: var(--danger-bg); }
+    button.hdr { background: var(--navy-soft); border-color: #335c81; color: #fff; }
+    button.hdr:hover:not(:disabled) { background: #264c70; }
+    button.hdr-warn { background: #991b1b; border-color: #b91c1c; color: #fff; }
+    button.hdr-warn:hover:not(:disabled) { background: #7f1d1d; }
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .seg button {
+      border: none;
+      border-right: 1px solid var(--border);
+      border-radius: 0;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .seg button:last-child { border-right: none; }
+    .seg button.active {
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+    }
+    input, select {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    input[type="date"] { padding: 4px 6px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr 1.4fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+    .field label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input, .field select { width: 100%; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+    .group-block {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .group-block:last-child { margin-bottom: 0; }
+    .group-bar {
+      background: #f8fafc;
+      padding: 8px 12px;
+      border-bottom: 1px solid #e9eff5;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toggle-btn {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .toggle-on { background: var(--teal-bg); color: var(--teal); border-color: #99d6cb; }
+    .toggle-off { background: var(--slate-bg); color: var(--slate); border-color: #cbd5e1; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); }
+    .reset-confirm {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #7f1d1d;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+    .override-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .override-toggle.on {
+      color: var(--amber);
+      font-weight: 600;
+    }
+    .warn-tag {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--amber);
+      background: var(--amber-bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    @media (max-width: 860px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Cruise Portal <span class="env-badge">Local Dev Panel</span></h1>
+      <div class="header-meta" id="shipMeta">Loading local database...</div>
+    </div>
+    <div class="header-actions">
+      <a href="/" style="color:#cfe3f3;font-size:13px;text-decoration:none;margin-right:6px;">Staff Portal</a>
+      <button type="button" class="hdr" id="refreshBtn">Refresh</button>
+      <span id="resetArea">
+        <button type="button" class="hdr-warn" id="resetBtn">Reset demo data</button>
+      </span>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner" id="banner" role="status">
+      <span id="bannerText"></span>
+      <button type="button" id="bannerClose" style="padding:2px 8px;font-size:12px;">Dismiss</button>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Voyages</h2>
+        <div class="row-actions">
+          <label class="override-toggle" id="forceLabel" title="Bypass date-vs-status checks for edge-case testing">
+            <input type="checkbox" id="forceToggle">
+            Allow edge-case override
+          </label>
+          <span class="muted" id="voyageCount"></span>
+        </div>
+      </div>
+      <div class="table-wrap" id="voyagesWrap"></div>
+      <div class="card-body" style="border-top:1px solid var(--border);background:#fbfdff;">
+        <form id="createVoyageForm" class="form-grid">
+          <div class="field">
+            <label for="vName">New voyage name</label>
+            <input id="vName" name="name" required placeholder="e.g. Penang – Phuket – Krabi">
+          </div>
+          <div class="field">
+            <label for="vStart">Start date</label>
+            <input id="vStart" name="startDate" type="date" required>
+          </div>
+          <div class="field">
+            <label for="vEnd">End date</label>
+            <input id="vEnd" name="endDate" type="date" required>
+          </div>
+          <div class="field">
+            <label for="vStatus">Status</label>
+            <select id="vStatus" name="status">
+              <option value="PLANNED">PLANNED</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="COMPLETED">COMPLETED</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vTz">Ship timezone</label>
+            <input id="vTz" name="shipTimezone" list="tzList" value="Asia/Kuala_Lumpur" required>
+            <datalist id="tzList">
+              <option value="Asia/Kuala_Lumpur">
+              <option value="Asia/Singapore">
+              <option value="Asia/Bangkok">
+              <option value="Asia/Tokyo">
+              <option value="Australia/Sydney">
+              <option value="Europe/London">
+              <option value="America/New_York">
+              <option value="UTC">
+            </datalist>
+          </div>
+          <div>
+            <button type="submit" class="primary">Add voyage</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Booking groups &amp; passengers</h2>
+        <span class="muted" id="groupCount"></span>
+      </div>
+      <div class="card-body" id="groupsWrap"></div>
+    </section>
+  </main>
+
+  <script>
+    const state = { data: null, editingVoyageId: null, confirmingReset: false, force: false };
+
+    function statusDateIssue(status, startDate, endDate, shipToday) {
+      if (!shipToday) return null;
+      if (status === 'ACTIVE') {
+        if (endDate < shipToday) return 'Cannot be ACTIVE: ended before today (' + shipToday + ').';
+        if (startDate > shipToday) return 'Cannot be ACTIVE: starts after today (' + shipToday + ').';
+      } else if (status === 'PLANNED') {
+        if (startDate < shipToday) return 'Cannot be PLANNED: started before today (' + shipToday + ').';
+      } else if (status === 'COMPLETED') {
+        if (endDate > shipToday) return 'Cannot be COMPLETED: ends after today (' + shipToday + ').';
+      }
+      return null;
+    }
+
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function isoDateOffset(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function shiftIsoDate(iso, days) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + days));
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function showBanner(kind, text) {
+      const el = document.getElementById('banner');
+      el.className = 'banner show ' + kind;
+      document.getElementById('bannerText').textContent = text;
+    }
+
+    function hideBanner() {
+      document.getElementById('banner').className = 'banner';
+    }
+
+    async function api(method, path, body) {
+      const opts = { method, headers: {} };
+      if (method !== 'GET') {
+        opts.headers['X-Dev-Panel'] = '1';
+      }
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch('/dev/api' + path, opts);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(payload.error || ('Request failed (' + res.status + ')'));
+      }
+      return payload;
+    }
+
+    function renderResetControl() {
+      const area = document.getElementById('resetArea');
+      if (!state.confirmingReset) {
+        area.innerHTML = '<button type="button" class="hdr-warn" id="resetBtn">Reset demo data</button>';
+        document.getElementById('resetBtn').onclick = () => {
+          state.confirmingReset = true;
+          renderResetControl();
+        };
+        return;
+      }
+      area.innerHTML = '<span class="reset-confirm">Wipe local DB? '
+        + '<button type="button" class="hdr-warn" id="confirmResetBtn">Confirm reset</button>'
+        + '<button type="button" class="hdr" id="cancelResetBtn">Cancel</button></span>';
+      document.getElementById('cancelResetBtn').onclick = () => {
+        state.confirmingReset = false;
+        renderResetControl();
+      };
+      document.getElementById('confirmResetBtn').onclick = async () => {
+        const btn = document.getElementById('confirmResetBtn');
+        btn.disabled = true;
+        btn.textContent = 'Resetting...';
+        try {
+          const result = await api('POST', '/reset');
+          state.confirmingReset = false;
+          state.editingVoyageId = null;
+          renderResetControl();
+          showBanner('ok', result.summary || 'Demo data reset.');
+          await load();
+        } catch (err) {
+          state.confirmingReset = false;
+          renderResetControl();
+          showBanner('err', err.message);
+        }
+      };
+    }
+
+    function renderVoyages() {
+      const voyages = state.data.voyages || [];
+      document.getElementById('voyageCount').textContent = voyages.length + ' total';
+      const wrap = document.getElementById('voyagesWrap');
+      if (!voyages.length) {
+        wrap.innerHTML = '<div class="empty">No voyages in database. Click <strong>Reset demo data</strong> above or add one below.</div>';
+        return;
+      }
+      const rows = voyages.map((v) => {
+        const editing = state.editingVoyageId === v.id;
+        if (editing) {
+          return `<tr data-voyage="${esc(v.id)}">
+            <td><input data-field="name" value="${esc(v.name)}" style="width:100%;min-width:170px;"></td>
+            <td>
+              <div class="row-actions">
+                <input data-field="startDate" type="date" value="${esc(v.startDate)}">
+                <span>to</span>
+                <input data-field="endDate" type="date" value="${esc(v.endDate)}">
+              </div>
+            </td>
+            <td><input data-field="shipTimezone" list="tzList" value="${esc(v.shipTimezone)}" style="width:155px;"></td>
+            <td><span class="chip chip-${esc(v.status)}">${esc(v.status)}</span></td>
+            <td class="muted">${v.groupCount} groups · ${v.sessionCount} sessions</td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="primary" data-action="save-voyage">Save</button>
+                <button type="button" data-action="cancel-voyage">Cancel</button>
+              </div>
+            </td>
+          </tr>`;
+        }
+        const statusButtons = ['PLANNED', 'ACTIVE', 'COMPLETED'].map((st) => {
+          const issue = statusDateIssue(st, v.startDate, v.endDate, v.shipToday);
+          const disabled = !state.force && issue && v.status !== st;
+          return `<button type="button" class="${v.status === st ? 'active' : ''}" data-action="set-status" data-status="${st}"${disabled ? ' disabled' : ''}${issue ? ' title="' + esc(issue) + '"' : ''}>${st}</button>`;
+        }).join('');
+        const currentIssue = statusDateIssue(v.status, v.startDate, v.endDate, v.shipToday);
+        return `<tr data-voyage="${esc(v.id)}">
+          <td>
+            <strong>${esc(v.name)}</strong>
+            <div class="muted mono">${esc(v.id)}</div>
+            ${currentIssue ? '<div class="warn-tag">' + esc(currentIssue) + '</div>' : ''}
+          </td>
+          <td>
+            <div>${esc(v.startDate)} &rarr; ${esc(v.endDate)}</div>
+            <div class="row-actions" style="margin-top:4px;">
+              <button type="button" data-action="shift-days" data-days="-1" title="Shift dates earlier by 1 day">&minus;1d</button>
+              <button type="button" data-action="shift-days" data-days="1" title="Shift dates later by 1 day">+1d</button>
+            </div>
+          </td>
+          <td class="mono">${esc(v.shipTimezone)}<div class="muted">Today: ${esc(v.shipToday || '')}</div></td>
+          <td><div class="seg">${statusButtons}</div></td>
+          <td class="muted">${v.groupCount} groups · ${v.sessionCount} sessions</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" data-action="edit-voyage">Edit</button>
+              <button type="button" class="danger" data-action="delete-voyage" ${v.groupCount > 0 || v.sessionCount > 0 ? 'title="Referenced by groups or sessions"' : ''}>Delete</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+
+      wrap.innerHTML = `<table>
+        <thead>
+          <tr>
+            <th>Voyage</th>
+            <th>Dates</th>
+            <th>Ship timezone</th>
+            <th>Status</th>
+            <th>Usage</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+      wrap.querySelectorAll('tr[data-voyage]').forEach((tr) => {
+        const id = tr.dataset.voyage;
+        const voyage = voyages.find((item) => item.id === id);
+        tr.querySelectorAll('[data-action="set-status"]').forEach((btn) => {
+          btn.onclick = async () => {
+            try {
+              await api('PATCH', '/voyages/' + id, { status: btn.dataset.status, force: state.force });
+              showBanner('ok', 'Updated "' + voyage.name + '" to ' + btn.dataset.status + '.');
+              await load();
+            } catch (err) {
+              showBanner('err', err.message);
+            }
+          };
+        });
+        tr.querySelectorAll('[data-action="shift-days"]').forEach((btn) => {
+          btn.onclick = async () => {
+            const days = Number(btn.dataset.days);
+            try {
+              await api('PATCH', '/voyages/' + id, {
+                startDate: shiftIsoDate(voyage.startDate, days),
+                endDate: shiftIsoDate(voyage.endDate, days),
+                force: state.force
+              });
+              showBanner('ok', 'Shifted "' + voyage.name + '" by ' + (days > 0 ? '+' : '') + days + ' day.');
+              await load();
+            } catch (err) {
+              showBanner('err', err.message);
+            }
+          };
+        });
+        const editBtn = tr.querySelector('[data-action="edit-voyage"]');
+        if (editBtn) {
+          editBtn.onclick = () => {
+            state.editingVoyageId = id;
+            renderVoyages();
+          };
+        }
+        const cancelBtn = tr.querySelector('[data-action="cancel-voyage"]');
+        if (cancelBtn) {
+          cancelBtn.onclick = () => {
+            state.editingVoyageId = null;
+            renderVoyages();
+          };
+        }
+        const saveBtn = tr.querySelector('[data-action="save-voyage"]');
+        if (saveBtn) {
+          saveBtn.onclick = async () => {
+            const payload = {
+              name: tr.querySelector('[data-field="name"]').value,
+              startDate: tr.querySelector('[data-field="startDate"]').value,
+              endDate: tr.querySelector('[data-field="endDate"]').value,
+              shipTimezone: tr.querySelector('[data-field="shipTimezone"]').value,
+              force: state.force
+            };
+            try {
+              await api('PATCH', '/voyages/' + id, payload);
+              state.editingVoyageId = null;
+              showBanner('ok', 'Saved voyage changes.');
+              await load();
+            } catch (err) {
+              showBanner('err', err.message);
+            }
+          };
+        }
+        const delBtn = tr.querySelector('[data-action="delete-voyage"]');
+        if (delBtn) {
+          delBtn.onclick = async () => {
+            try {
+              await api('DELETE', '/voyages/' + id);
+              showBanner('ok', 'Deleted voyage "' + voyage.name + '".');
+              await load();
+            } catch (err) {
+              showBanner('err', err.message);
+            }
+          };
+        }
+      });
+    }
+
+    function renderGroups() {
+      const groups = state.data.groups || [];
+      const voyages = state.data.voyages || [];
+      document.getElementById('groupCount').textContent = groups.length + ' booking groups';
+      const wrap = document.getElementById('groupsWrap');
+      if (!groups.length) {
+        wrap.innerHTML = '<div class="empty">No booking groups found.</div>';
+        return;
+      }
+      wrap.innerHTML = groups.map((g) => {
+        const options = voyages.map((v) =>
+          `<option value="${esc(v.id)}" ${v.id === g.voyageId ? 'selected' : ''}>${esc(v.name)} (${esc(v.status)})</option>`
+        ).join('');
+        const pRows = g.passengers.map((p) => `
+          <tr data-passenger="${esc(p.id)}">
+            <td><strong>${esc(p.givenName)} ${esc(p.surname)}</strong></td>
+            <td class="mono">${esc(p.birthDate)}</td>
+            <td class="mono">${esc(p.cabinLabel || '—')}</td>
+            <td class="muted">${p.hasPin ? 'PIN active' : 'No PIN'}</td>
+            <td>
+              <button type="button" class="toggle-btn ${p.participationActive ? 'toggle-on' : 'toggle-off'}"
+                      data-action="toggle-participation" data-next="${!p.participationActive}">
+                ${p.participationActive ? 'Active' : 'Ended'}
+              </button>
+            </td>
+            <td>
+              <button type="button" class="toggle-btn ${p.onboard ? 'toggle-on' : 'toggle-off'}"
+                      data-action="toggle-onboard" data-next="${!p.onboard}">
+                ${p.onboard ? 'Onboard' : 'Ashore'}
+              </button>
+            </td>
+          </tr>
+        `).join('');
+        return `<div class="group-block" data-group="${esc(g.id)}">
+          <div class="group-bar">
+            <div>
+              <strong class="mono">${esc(g.bookingReference)}</strong>
+              <span class="chip chip-${esc(g.voyageStatus)}" style="margin-left:8px;">${esc(g.voyageStatus)}</span>
+            </div>
+            <div class="row-actions">
+              <label class="muted" for="grp-${esc(g.id)}">Voyage:</label>
+              <select id="grp-${esc(g.id)}" data-action="move-group">${options}</select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Passenger</th>
+                  <th>Birth date</th>
+                  <th>Cabin</th>
+                  <th>Login</th>
+                  <th>Participation</th>
+                  <th>Location</th>
+                </tr>
+              </thead>
+              <tbody>${pRows}</tbody>
+            </table>
+          </div>
+        </div>`;
+      }).join('');
+
+      wrap.querySelectorAll('[data-action="move-group"]').forEach((select) => {
+        select.onchange = async () => {
+          const groupId = select.closest('[data-group]').dataset.group;
+          try {
+            await api('PATCH', '/groups/' + groupId, { voyageId: select.value });
+            showBanner('ok', 'Moved booking group to selected voyage.');
+            await load();
+          } catch (err) {
+            showBanner('err', err.message);
+            await load();
+          }
+        };
+      });
+
+      wrap.querySelectorAll('tr[data-passenger]').forEach((tr) => {
+        const id = tr.dataset.passenger;
+        const partBtn = tr.querySelector('[data-action="toggle-participation"]');
+        partBtn.onclick = async () => {
+          try {
+            await api('PATCH', '/passengers/' + id, { participationActive: partBtn.dataset.next === 'true' });
+            showBanner('ok', 'Updated passenger participation.');
+            await load();
+          } catch (err) {
+            showBanner('err', err.message);
+          }
+        };
+        const locBtn = tr.querySelector('[data-action="toggle-onboard"]');
+        locBtn.onclick = async () => {
+          try {
+            await api('PATCH', '/passengers/' + id, { onboard: locBtn.dataset.next === 'true' });
+            showBanner('ok', 'Updated passenger onboard location.');
+            await load();
+          } catch (err) {
+            showBanner('err', err.message);
+          }
+        };
+      });
+    }
+
+    async function load() {
+      try {
+        state.data = await api('GET', '/state');
+        const ship = state.data.ship;
+        document.getElementById('shipMeta').textContent = ship
+          ? ('Ship: ' + ship.name + ' · Local Compose PostgreSQL')
+          : 'No ship loaded yet — use Reset demo data to seed the local database';
+        renderVoyages();
+        renderGroups();
+      } catch (err) {
+        showBanner('err', err.message);
+      }
+    }
+
+    document.getElementById('bannerClose').onclick = hideBanner;
+    document.getElementById('refreshBtn').onclick = () => { hideBanner(); load(); };
+    document.getElementById('forceToggle').onchange = (event) => {
+      state.force = event.currentTarget.checked;
+      document.getElementById('forceLabel').classList.toggle('on', state.force);
+      if (state.data) renderVoyages();
+    };
+
+    document.getElementById('vStart').value = isoDateOffset(7);
+    document.getElementById('vEnd').value = isoDateOffset(11);
+
+    document.getElementById('createVoyageForm').onsubmit = async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await api('POST', '/voyages', {
+          name: form.name.value,
+          startDate: form.startDate.value,
+          endDate: form.endDate.value,
+          status: form.status.value,
+          shipTimezone: form.shipTimezone.value,
+          force: state.force
+        });
+        form.name.value = '';
+        showBanner('ok', 'Created voyage.');
+        await load();
+      } catch (err) {
+        showBanner('err', err.message);
+      }
+    };
+
+    renderResetControl();
+    load();
+  </script>
+</body>
+</html>
