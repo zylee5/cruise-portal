@@ -136,13 +136,38 @@ The published accounts and the things to try are in [Try the demo](#try-the-demo
 To create upload samples for menu files, run `bash tools/local/make-menu-samples.sh`. The samples go to the ignored `.local/menu-samples/` directory.
 They include invalid files and the harmless EICAR antivirus test string. Keep this directory local.
 
-If no administrator can reset a staff password, run this local command with the Staff ID:
+### Staff operator CLI
+
+Use the staff operator CLI to bootstrap the first administrator on an empty database, grant or revoke administrative permissions, or issue a break-glass temporary password when no administrator can sign in. It runs inside the production `backend` runtime image without starting the web server.
+
+Locally:
 
 ```sh
-bash tools/local/reset-staff-password.sh STAFF_ID
+bash tools/local/staff-cli.sh bootstrap-admin
+bash tools/local/staff-cli.sh grant-admin STAFF_ID PERMISSION...
+bash tools/local/staff-cli.sh revoke-admin STAFF_ID PERMISSION...
+bash tools/local/staff-cli.sh reset-password STAFF_ID
 ```
 
-The command prints a generated temporary password once. It replaces the credential, ends the account's sessions, and keeps its state.
+On the demo server (from an interactive operator shell, so one-time passwords are not written to automation logs):
+
+```sh
+sudo bash /opt/cruise-portal/staff-cli.sh bootstrap-admin
+sudo bash /opt/cruise-portal/staff-cli.sh grant-admin STAFF_ID PERMISSION...
+sudo bash /opt/cruise-portal/staff-cli.sh revoke-admin STAFF_ID PERMISSION...
+sudo bash /opt/cruise-portal/staff-cli.sh reset-password STAFF_ID
+```
+
+- `bootstrap-admin` refuses to run if an `ACTIVE` or `PENDING_ACTIVATION` account already holds `staff.accounts.manage`. It prompts interactively for identity details, grants all five administrative permissions, and prints the Staff ID and a one-time 24-hour temporary password.
+- `grant-admin` and `revoke-admin` accept one or more of these administrative permissions:
+  - `audit.read` — Read central audit records
+  - `staff.accounts.manage` — Create and manage staff accounts
+  - `staff.roles.manage` — Create and manage shared venue roles
+  - `staff.assignments.manage` — Manage staff venue assignments
+  - `dining.restaurants.manage` — Create and edit restaurants and manage all dining sessions
+- `revoke-admin` refuses to remove `staff.accounts.manage` from the last `ACTIVE` account administrator.
+- `reset-password` works on any non-`ARCHIVED` staff account, prints a generated 24-hour temporary password once, ends the account's active sessions, and preserves its state.
+- On the public demo server, scheduled demo resets replace all data at 08:35, 12:35, and 16:35 Malaysia time.
 
 ### Everyday commands
 
