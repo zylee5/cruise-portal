@@ -148,6 +148,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: demo
+    permissions:
+      contents: write
+      id-token: write
     env:
       INSTANCE_ID: ${{ needs.check.outputs.instance_id }}
       TAG: ${{ needs.check.outputs.tag }}
@@ -179,20 +182,70 @@ jobs:
             echo "::error::https://$host/api/v1/health did not pass in 5 minutes."
             exit 1
           done
+      - name: Update the deployed/demo tag
+        id: tag_ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/deployed/demo" \
+            -f sha="$TAG" -F force=true >/dev/null 2>&1; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref='refs/tags/deployed/demo' -f sha="$TAG" >/dev/null
+          fi
       - name: Write the summary
         if: always()
         env:
+          GH_TOKEN: ${{ github.token }}
           PREVIOUS_TAG: ${{ steps.run.outputs.previous_tag }}
+          TAG_UPDATED: ${{ steps.tag_ref.outcome }}
           RESULT: ${{ job.status }}
         run: |
+          commit_link() {
+            local sha=$1
+            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              printf "\`%s\`" "${sha:-unknown}"
+              return
+            fi
+            local short=${sha:0:7}
+            local subject
+            subject=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.message | split("\n")[0]' 2>/dev/null || true)
+            subject=${subject//$'\r'/}
+            subject=${subject//|/\\|}
+            if [[ -n "$subject" ]]; then
+              printf "[\`%s\`](%s/%s/commit/%s) — %s" "$short" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$sha" "$subject"
+            else
+              printf "[\`%s\`](%s/%s/commit/%s)" "$short" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$sha"
+            fi
+          }
+
+          repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          deployed_commit=$(commit_link "$TAG")
+          previous_commit=$(commit_link "${PREVIOUS_TAG:-unknown}")
           {
             echo "## Deploy $RESULT"
             echo
             echo "| Item | Value |"
             echo "|---|---|"
+            echo "| Deployed commit | $deployed_commit |"
             echo "| Deployed image tag | \`$TAG\` |"
+            echo "| Previous commit | $previous_commit |"
             echo "| Previous image tag | \`${PREVIOUS_TAG:-unknown}\` |"
+            if [[ "$TAG_UPDATED" == success ]]; then
+              echo "| Tracking tag | [\`deployed/demo\`]($repo_url/commits/deployed/demo) |"
+            else
+              echo "| Tracking tag | Not updated (deploy did not succeed) |"
+            fi
+            if [[ "${PREVIOUS_TAG:-}" =~ ^[0-9a-f]{40}$ ]]; then
+              if [[ "$PREVIOUS_TAG" == "$TAG" ]]; then
+                echo "| Changes in this deploy | No code change (same commit redeployed) |"
+              else
+                echo "| Changes in this deploy | [Compare previous → deployed]($repo_url/compare/$PREVIOUS_TAG...$TAG) |"
+              fi
+            fi
+            if [[ "$TAG_UPDATED" == success ]]; then
+              echo "| Pending on \`main\` | [Compare \`deployed/demo\` → \`main\`]($repo_url/compare/deployed/demo...main) |"
+            fi
             echo
-            echo "To roll back, run this workflow from main with image_tag set to the previous tag."
+            echo "To roll back, run this workflow from main with \`image_tag\` set to the previous image tag."
             echo "A rollback does not undo a database migration."
           } >>"$GITHUB_STEP_SUMMARY"
