@@ -220,6 +220,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
+StandardOutput=null
 ExecStart=/bin/bash $APP_DIR/backup.sh
 UNIT
 cat >/etc/systemd/system/cruise-portal-backup.timer <<'UNIT'

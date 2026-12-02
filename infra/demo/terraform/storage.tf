@@ -98,6 +98,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "menus" {
   }
 }
 
+resource "aws_s3_bucket_versioning" "backups" {
+  bucket = aws_s3_bucket.private["backups"].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "backups" {
   bucket = aws_s3_bucket.private["backups"].id
 
@@ -111,8 +119,25 @@ resource "aws_s3_bucket_lifecycle_configuration" "backups" {
       days = 7
     }
 
+    noncurrent_version_expiration {
+      noncurrent_days = 7
+    }
+
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
     }
   }
+
+  rule {
+    id     = "cleanup-delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.backups]
 }

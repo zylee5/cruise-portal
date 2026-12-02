@@ -215,7 +215,7 @@ Paths are under `/api/v1/passenger`. Use F-05 rules for CSRF (`X-CSRF-TOKEN`), `
 | `GET /auth/session` | None | `200 {givenName}` |
 | `POST /auth/logout` | Empty body | `204`. Idempotent, as F-05. |
 | `GET /me/voyage` | None | `200` voyage summary below |
-| `GET /openapi` | None | `200` generated OpenAPI 3.1 description of the passenger routes |
+| `GET /openapi` | None | `200` generated OpenAPI 3.1 description in local development (`cruise.openapi.enabled=true`), `404` when disabled (`SEC-10`) |
 
 The voyage summary fields follow the error table. `cabinLabel` is `null` when the passenger has no active assignment. The response contains data of the signed-in passenger only. It contains no data of other group members, no birth date, and no internal UUIDs.
 

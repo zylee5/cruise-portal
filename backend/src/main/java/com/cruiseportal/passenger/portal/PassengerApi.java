@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -109,16 +110,18 @@ class PassengerApi extends OncePerRequestFilter {
     private final PassengerAccessService access;
     private final PassengerSessions sessions;
     private final ObjectMapper mapper;
-    private final PortalOpenApi openApi;
+    private final ObjectProvider<PortalOpenApi> openApi;
+    private final boolean openApiEnabled;
     private final TransactionTemplate transactions;
 
     PassengerApi(PassengerLogin login, PassengerAccessService access, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager, PortalOpenApi openApi) {
+            PlatformTransactionManager manager, ObjectProvider<PortalOpenApi> openApi, boolean openApiEnabled) {
         this.login = login;
         this.access = access;
         this.sessions = sessions;
         this.mapper = mapper;
         this.openApi = openApi;
+        this.openApiEnabled = openApiEnabled;
         this.transactions = new TransactionTemplate(manager);
     }
 
@@ -139,10 +142,15 @@ class PassengerApi extends OncePerRequestFilter {
         try {
             route = AuthRoute.match(request);
             if (route == AuthRoute.OPENAPI) {
+                PortalOpenApi spec = openApiEnabled ? openApi.getIfAvailable() : null;
+                if (spec == null) {
+                    write(response, error(404, "NOT_FOUND", "The requested resource does not exist.", id));
+                    return;
+                }
                 // The description holds no passenger data. It reads no session and does not restart the inactivity timer.
                 response.setStatus(200);
                 response.setContentType("application/json");
-                response.getOutputStream().write(openApi.passenger(request));
+                response.getOutputStream().write(spec.passenger(request));
                 return;
             }
             Input input = null;

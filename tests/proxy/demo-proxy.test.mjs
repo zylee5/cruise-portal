@@ -1,4 +1,4 @@
-// F-10.6: the demo nginx configuration follows the F-10 contract, Decisions 3, 4, and 5.
+// F-10.6 & SEC-10: the portal-specific demo nginx configurations follow F-10 Decisions 3-5 and SEC-10 Decisions 1-3.
 // The fixture backend returns every header that nginx forwards when the request has X-Cloud-Check.
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
@@ -7,11 +7,12 @@ import { setTimeout } from 'node:timers/promises';
 
 const portals = { passenger: 'http://demo-passenger:8080', staff: 'http://demo-staff:8080' };
 const menuFile = '/api/v1/staff/dining/menus/0193b0a1-0000-7000-8000-000000000001/file';
+const newMenuFile = '/api/v1/staff/dining/restaurants/0193b0a1-0000-7000-8000-000000000001/menu-files';
 
 async function ready(origin) {
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
-      if ((await fetch(`${origin}/api/v1/probe`, { signal: AbortSignal.timeout(1000) })).ok) return;
+      if ((await fetch(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(1000) })).ok) return;
     } catch { /* Allow container startup before asserting. */ }
     await setTimeout(500);
   }
@@ -33,7 +34,13 @@ function raw(origin, path, { method = 'GET', headers = {}, body } = {}) {
       let text = '';
       incoming.setEncoding('utf8');
       incoming.on('data', (chunk) => { text += chunk; });
-      incoming.on('end', () => resolve({ status: incoming.statusCode, setCookie: incoming.headers['set-cookie'], json: () => JSON.parse(text), text }));
+      incoming.on('end', () => resolve({
+        status: incoming.statusCode,
+        headers: incoming.headers,
+        setCookie: incoming.headers['set-cookie'],
+        json: () => JSON.parse(text),
+        text,
+      }));
     });
     outgoing.on('timeout', () => outgoing.destroy(new Error('timeout')));
     outgoing.on('error', reject);
@@ -42,11 +49,12 @@ function raw(origin, path, { method = 'GET', headers = {}, body } = {}) {
 }
 
 for (const [portal, origin] of Object.entries(portals)) {
+  const other = portal === 'passenger' ? 'staff' : 'passenger';
   const host = `${portal}.moonvoyager.dev`;
 
   test(`${portal}: demo proxy replaces every forwarding header from the browser`, async () => {
     await ready(origin);
-    const response = await raw(origin, '/api/v1/demo-check?test=1', {
+    const response = await raw(origin, `/api/v1/${portal}/demo-check?test=1`, {
       method: 'POST',
       headers: {
         Host: host,
@@ -74,7 +82,7 @@ for (const [portal, origin] of Object.entries(portals)) {
       'XSRF-TOKEN=fixture-csrf; Path=/; SameSite=Lax',
     ]);
     const received = response.json();
-    assert.equal(received.path, '/api/v1/demo-check?test=1');
+    assert.equal(received.path, `/api/v1/${portal}/demo-check?test=1`);
     assert.equal(received.method, 'POST');
     assert.equal(received.bodyLength, 13);
     const h = received.headers;
@@ -96,32 +104,58 @@ for (const [portal, origin] of Object.entries(portals)) {
 
   test(`${portal}: without CF-Connecting-IP, a browser X-Forwarded-For value is still ignored`, async () => {
     await ready(origin);
-    const received = (await raw(origin, '/api/v1/demo-check', {
+    const received = (await raw(origin, `/api/v1/${portal}/demo-check`, {
       headers: { Host: host, 'X-Forwarded-For': '198.51.100.66' },
     })).json();
     assert.notEqual(received.headers['x-forwarded-for'], '198.51.100.66');
     assert.doesNotMatch(received.headers['x-forwarded-for'], /198\.51\.100\.66/);
   });
 
-  test(`${portal}: /docs and other paths get the SPA, never the backend or the API reference`, async () => {
+  test(`${portal}: SPA responses emit security headers and HSTS without version token, and /docs never hits backend`, async () => {
     await ready(origin);
-    for (const path of ['/docs', '/docs/', '/docs/index.html', '/api/v2/anything', '/api/']) {
+    for (const path of ['/', '/docs', '/docs/', '/docs/index.html', '/api/v2/anything', '/api/']) {
       const response = await raw(origin, path, { headers: { Host: host } });
       assert.equal(response.status, 200, path);
       assert.doesNotMatch(response.text, /swagger|"path"/i, path);
       assert.match(response.text, /<html/i, path);
+      assert.equal(response.headers.server, 'nginx', path);
+      assert.equal(response.headers['x-frame-options'], 'DENY', path);
+      assert.equal(response.headers['x-content-type-options'], 'nosniff', path);
+      assert.equal(response.headers['referrer-policy'], 'no-referrer', path);
+      assert.equal(response.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()', path);
+      assert.match(response.headers['content-security-policy'] ?? '', /frame-ancestors 'none'/, path);
+      assert.equal(response.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', path);
     }
   });
 
-  test(`${portal}: request bodies above 1 MB are refused, except menu-file uploads up to 6 MB`, async () => {
+  test(`${portal}: enforces portal API isolation, blocks OpenAPI, and preserves menu download CSP`, async () => {
+    await ready(origin);
+    assert.equal((await send(origin, `/api/v1/${other}/auth/session`)).status, 404);
+    assert.equal((await send(origin, '/api/v1/other')).status, 404);
+    assert.equal((await send(origin, `/api/v1/${portal}/openapi`)).status, 404);
+
+    const download = await send(origin, `/api/v1/${portal}/dining/menu-files/0193b0a1-0000-7000-8000-000000000001`);
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.equal(download.headers.get('cache-control'), 'private, no-store');
+  });
+
+  test(`${portal}: request bodies above 1 MB are refused; staff menu-file uploads allow up to 6 MB`, async () => {
     await ready(origin);
     const twoMegabytes = 'x'.repeat(2 * 1024 * 1024);
-    assert.equal((await send(origin, '/api/v1/demo-check', { method: 'POST', body: twoMegabytes })).status, 413);
-    const fiveAndAHalf = 'x'.repeat(5.5 * 1024 * 1024);
-    const upload = await send(origin, menuFile, { method: 'POST', body: fiveAndAHalf });
-    assert.equal(upload.status, 200);
-    assert.equal((await upload.json()).bodyLength, fiveAndAHalf.length);
-    const sevenMegabytes = 'x'.repeat(7 * 1024 * 1024);
-    assert.equal((await send(origin, menuFile, { method: 'POST', body: sevenMegabytes })).status, 413);
+    assert.equal((await send(origin, `/api/v1/${portal}/demo-check`, { method: 'POST', body: twoMegabytes })).status, 413);
+    if (portal === 'staff') {
+      const fiveAndAHalf = 'x'.repeat(5.5 * 1024 * 1024);
+      const sevenMegabytes = 'x'.repeat(7 * 1024 * 1024);
+      for (const path of [menuFile, newMenuFile]) {
+        const upload = await send(origin, path, { method: 'POST', body: fiveAndAHalf });
+        assert.equal(upload.status, 200, path);
+        assert.equal((await upload.json()).bodyLength, fiveAndAHalf.length, path);
+        assert.equal((await send(origin, path, { method: 'POST', body: sevenMegabytes })).status, 413, path);
+      }
+    } else {
+      assert.equal((await send(origin, menuFile, { method: 'POST', body: 'x' })).status, 404);
+      assert.equal((await send(origin, newMenuFile, { method: 'POST', body: 'x' })).status, 404);
+    }
   });
 }

@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-25 AS source
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS source
 WORKDIR /workspace
 COPY pom.xml .
 COPY checkstyle.xml .
@@ -14,7 +14,7 @@ CMD ["mvn", "-B", "verify"]
 FROM source AS fixtures-build
 RUN mvn -B test-compile dependency:copy-dependencies -DoutputDirectory=/opt/fixture-libs
 
-FROM eclipse-temurin:25-jre AS fixtures
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS fixtures
 WORKDIR /app
 COPY --from=fixtures-build /workspace/target/test-classes test-classes
 COPY --from=fixtures-build /workspace/target/classes classes
@@ -25,7 +25,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=25", "-cp", "test-classes:classes:libs
 FROM source AS build
 RUN mvn -B -DskipTests package
 
-FROM eclipse-temurin:25-jre AS runtime
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS runtime
 WORKDIR /app
 COPY --from=build /workspace/target/cruise-portal-0.0.1-SNAPSHOT.jar app.jar
 USER 10001:10001

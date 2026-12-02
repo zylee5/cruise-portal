@@ -25,14 +25,17 @@ import java.util.Map;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springdoc.webmvc.api.MultipleOpenApiWebMvcResource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
  * Generates OpenAPI 3.1 descriptions from Spring MVC controllers via springdoc-openapi (TDD §5, Decision Q11),
  * adding the portal authentication routes that remain in the portal adapters (Exception X1).
+ * Enabled only in local development and test configurations (SEC-10).
  */
 @Configuration
+@ConditionalOnProperty(name = "cruise.openapi.enabled", havingValue = "true")
 public class PortalOpenApi {
     private static final String PASSENGER_PREFIX = "/api/v1/passenger";
     private static final String STAFF_PREFIX = "/api/v1/staff";

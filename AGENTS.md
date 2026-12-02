@@ -78,10 +78,11 @@ Create a GitHub Release only when requested, and only for a commit on `main` tha
 - When a source change is complete, rebuild only the changed services in the running local stack. Do not start a stack that is not running.
 - Run full `verify.sh` locally when browser tests, proxy checks, fixture loaders, their configuration, or verification tooling changes.
 - Run both security scripts locally when dependencies, security tooling, or security configuration change. Required PR CI runs both scripts for every PR.
-- Reject every vulnerability severity, including findings without fixes. Missing reports, incomplete coverage, and scanner errors must fail.
-- Scan all npm lockfiles, including development dependencies, and runtime JAR libraries. Keep coverage checks current.
+- Reject every vulnerability severity, including findings without fixes, for application dependencies (`npm` lockfiles including development dependencies, `backend.jar`, and `/opt/fixture-libs`).
+- Scan OS packages (`--pkg-types os`) in the built `backend` (`runtime`) and `frontend` (`demo-runtime`) container images, save the complete JSON report, and reject any fixable `HIGH` or `CRITICAL` OS vulnerability. Missing reports, incomplete coverage, and scanner errors must fail.
+- Keep coverage checks current.
 - Redact all secret-scan output. Use `--redact=100` for Gitleaks. Exclude ignored local secrets from scan inputs.
-- Keep scanner images pinned by digest and GitHub Actions pinned by commit.
+- Keep application base images and scanner images pinned by digest and GitHub Actions pinned by commit.
 
 ## Technical Writing — ASD-STE100
 

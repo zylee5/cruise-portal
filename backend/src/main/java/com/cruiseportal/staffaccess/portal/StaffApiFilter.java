@@ -30,6 +30,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -101,15 +103,18 @@ class StaffApiFilter extends OncePerRequestFilter {
     private final StaffAuthorization authorization;
     private final StaffLogin login;
     private final ObjectMapper mapper;
-    private final PortalOpenApi openApi;
+    private final ObjectProvider<PortalOpenApi> openApi;
+    private final boolean openApiEnabled;
 
     StaffApiFilter(StaffSessions sessions, StaffAuthorization authorization, StaffLogin login,
-            ObjectMapper mapper, PortalOpenApi openApi) {
+            ObjectMapper mapper, ObjectProvider<PortalOpenApi> openApi,
+            @Value("${cruise.openapi.enabled:false}") boolean openApiEnabled) {
         this.sessions = sessions;
         this.authorization = authorization;
         this.login = login;
         this.mapper = mapper;
         this.openApi = openApi;
+        this.openApiEnabled = openApiEnabled;
     }
 
     @Override
@@ -135,9 +140,14 @@ class StaffApiFilter extends OncePerRequestFilter {
                 String path = request.getRequestURI().substring(PREFIX.length());
                 authRoute = AuthRoute.match(request.getMethod(), path);
                 if (authRoute == AuthRoute.OPENAPI) {
+                    PortalOpenApi spec = openApiEnabled ? openApi.getIfAvailable() : null;
+                    if (spec == null) {
+                        write(response, StaffResult.error(404, "NOT_FOUND", id));
+                        return;
+                    }
                     response.setStatus(200);
                     response.setContentType("application/json");
-                    response.getOutputStream().write(openApi.staff(request));
+                    response.getOutputStream().write(spec.staff(request));
                     return;
                 }
                 request.setAttribute(AUTH_ROUTE, authRoute);

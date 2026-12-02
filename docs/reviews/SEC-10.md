@@ -1,0 +1,36 @@
+# SEC-10 — Proxy headers, portal isolation, local-only OpenAPI, supply chain, and demo infrastructure hardening
+
+**Task ID:** SEC-10
+**Title:** Proxy headers, portal isolation, local-only OpenAPI, supply chain, and demo infrastructure hardening
+**Status:** Ready for review
+**Date:** 2026-12-02
+
+## 1. Summary
+
+Implemented [SEC-10](../contracts/SEC-10-proxy-supply-chain-and-demo-infra-hardening.md) to harden Nginx reverse-proxy headers and portal isolation, gate OpenAPI specifications to local development and tests, pin all deployed application Dockerfiles with two-tier Trivy vulnerability scanning, protect S3 backups with versioning, and replace `AWS-RunShellScript` with Terraform-managed custom Systems Manager Command Documents.
+
+- Created shared `frontend/nginx/security-headers.inc` applied to SPA static `location /` responses across demo, local, and default runtime Nginx configs (with HSTS on demo and local HTTPS), set `server_tokens off` everywhere, and left `/api/v1/` menu download headers untouched.
+- Split `frontend/nginx/demo/default.conf` into `passenger.conf` and `staff.conf` (selected by `ARG APP` in `frontend/Dockerfile`) and aligned `local/passenger.conf` and `local/staff.conf` so each portal proxies only `/api/v1/health` and its own `/api/v1/<portal>/` prefix (returning `404` otherwise), with `client_max_body_size 6m` on both staff menu upload paths.
+- Gated `/api/v1/staff/openapi` and `/api/v1/passenger/openapi` behind `cruise.openapi.enabled=false` (enabled in `application-local.properties` and `application-default.properties` for tests), conditionally disabled `PortalOpenApi` / `springdoc.api-docs.enabled`, and added explicit `404` proxy rules in demo Nginx.
+- Pinned all `FROM` instructions in `backend/Dockerfile`, `frontend/Dockerfile`, and `tools/swagger-ui/Dockerfile` to multi-arch `@sha256:` digests; upgraded Alpine packages (`apk upgrade --no-cache`) in Nginx stages and bumped `tests/quality` `minimatch` override (`11.0.1` → `11.0.8`) to satisfy the two-tier Trivy policy; expanded `tests/ci/security.sh` and `security-policy.mjs` to enforce zero-CVE on `npm`, `backend.jar`, and `/opt/fixture-libs` plus fixable `HIGH`/`CRITICAL` rejection on built `backend` (`runtime`) and `frontend` (`demo-runtime`) OS packages.
+- Enabled S3 versioning and 7-day noncurrent version / delete-marker lifecycle expiration on the `backups` bucket in `infra/demo/terraform/storage.tf`, and added `StandardOutput=null` to `cruise-portal-backup.service` in `infra/demo/server/deploy.sh`.
+- Added Terraform-managed `aws_ssm_document` resources `cruise-portal-demo-deploy` and `cruise-portal-demo-reset` in `infra/demo/terraform/ssm.tf`, removed `AWS-RunShellScript` from `infra/demo/terraform/deploy-role.tf`, and updated `infra/demo/server/send-deploy.sh` and `.github/workflows/reset-demo.yml`.
+
+## 2. Changes Made
+
+- **Nginx & Dockerfiles:** [security-headers.inc](../../frontend/nginx/security-headers.inc), [demo/passenger.conf](../../frontend/nginx/demo/passenger.conf), [demo/staff.conf](../../frontend/nginx/demo/staff.conf), [demo/proxy-headers.inc](../../frontend/nginx/demo/proxy-headers.inc), [local/passenger.conf](../../frontend/nginx/local/passenger.conf), [local/staff.conf](../../frontend/nginx/local/staff.conf), [runtime.conf](../../frontend/nginx/runtime.conf), removed `frontend/nginx/demo/default.conf`, [frontend/Dockerfile](../../frontend/Dockerfile), [backend/Dockerfile](../../backend/Dockerfile), [tools/swagger-ui/Dockerfile](../../tools/swagger-ui/Dockerfile), [compose.yaml](../../compose.yaml).
+- **OpenAPI gating:** [application.properties](../../backend/src/main/resources/application.properties), [application-local.properties](../../backend/src/main/resources/application-local.properties), [application-default.properties](../../backend/src/test/resources/application-default.properties), [PortalOpenApi.java](../../backend/src/main/java/com/cruiseportal/PortalOpenApi.java), [StaffApiFilter.java](../../backend/src/main/java/com/cruiseportal/staffaccess/portal/StaffApiFilter.java), [StaffProblem.java](../../backend/src/main/java/com/cruiseportal/staffaccess/StaffProblem.java), [PassengerApi.java](../../backend/src/main/java/com/cruiseportal/passenger/portal/PassengerApi.java), [PassengerSecurityConfiguration.java](../../backend/src/main/java/com/cruiseportal/passenger/portal/PassengerSecurityConfiguration.java), [OpenApiDisabledTests.java](../../backend/src/test/java/com/cruiseportal/OpenApiDisabledTests.java).
+- **Supply chain & security CI:** [security.sh](../../tests/ci/security.sh), [security-policy.mjs](../../tests/ci/security-policy.mjs), [security-policy.test.mjs](../../tests/ci/security-policy.test.mjs), [AGENTS.md](../../AGENTS.md), [tests/quality/package.json](../../tests/quality/package.json), [tests/quality/package-lock.json](../../tests/quality/package-lock.json).
+- **Demo Terraform & deploy:** [ssm.tf](../../infra/demo/terraform/ssm.tf), [deploy-role.tf](../../infra/demo/terraform/deploy-role.tf), [storage.tf](../../infra/demo/terraform/storage.tf), [deploy.sh](../../infra/demo/server/deploy.sh), [send-deploy.sh](../../infra/demo/server/send-deploy.sh), [reset-demo.yml](../../.github/workflows/reset-demo.yml).
+- **Tests & docs:** [compose.proxy.yaml](../../tests/proxy/compose.proxy.yaml), [proxy-server.mjs](../../tests/proxy/proxy-server.mjs), [proxy.test.mjs](../../tests/proxy/proxy.test.mjs), [demo-proxy.test.mjs](../../tests/proxy/demo-proxy.test.mjs), [server-deploy.test.sh](../../tests/deploy/server-deploy.test.sh), [playwright.config.ts](../../tests/e2e/playwright.config.ts), [F-07](../contracts/F-07-staff-sessions.md), [F-09](../contracts/F-09-passenger-login.md), [F-10](../contracts/F-10-cloud-deployment.md), [SEC-10](../contracts/SEC-10-proxy-supply-chain-and-demo-infra-hardening.md).
+
+## 3. Automated Verification
+
+- **`bash tests/ci/quality.sh`** (2026-12-02): Passed (0 Checkstyle violations, `terraform fmt -check`, `terraform validate`, `actionlint`, `shellcheck`, `eslint`, and lint rejection probes).
+- **`bash tests/ci/security-checks.sh`** (2026-12-02): Passed (`16` policy unit tests covering strict `npm`/`jar` and fixable `HIGH`/`CRITICAL` `os` tiers, Gitleaks redaction probe, Trivy error probe).
+- **`bash tests/ci/security.sh`** (2026-12-02): Passed (`0` Gitleaks findings across source & history; `0` `npm` CVEs; `0` `backend.jar` CVEs; `0` `/opt/fixture-libs` CVEs; `0` blocking fixable `HIGH`/`CRITICAL` OS CVEs on `backend` `runtime` (`105` unfixed/lower informational findings saved); `0` total OS CVEs on `frontend` `demo-runtime`).
+- **`bash tests/ci/verify.sh`** (full, 2026-12-02): Passed (`340` backend tests including [OpenApiDisabledTests.java](../../backend/src/test/java/com/cruiseportal/OpenApiDisabledTests.java), `81` passenger component tests, `176` staff component tests, `90` Playwright e2e browser tests, `15` proxy tests, `11` server-deploy checks, CI failure probes, and fictional-data verification).
+
+## 4. Issues / Review Notes
+
+None. After merging to `main`, run `terraform plan` and approved `terraform apply` on `infra/demo/terraform/` to activate S3 backup versioning and the `cruise-portal-demo-deploy` / `cruise-portal-demo-reset` SSM documents before running the `Deploy` or `Reset demo data` workflows.

@@ -7,7 +7,12 @@ cd "$(dirname "$0")/../.."
 source tests/ci/tools.sh
 
 docker run --rm -i -v "$PWD/infra/demo/server:/checks/infra/demo/server:ro" \
-  -v "$PWD/infra/demo/compose.yaml:/checks/infra/demo/compose.yaml:ro" "$AMAZONLINUX_IMAGE" bash -euo pipefail -s <<'TEST'
+  -v "$PWD/infra/demo/compose.yaml:/checks/infra/demo/compose.yaml:ro" \
+  -v "$PWD/infra/demo/terraform/ssm.tf:/checks/infra/demo/terraform/ssm.tf:ro" \
+  -v "$PWD/infra/demo/terraform/deploy-role.tf:/checks/infra/demo/terraform/deploy-role.tf:ro" \
+  -v "$PWD/infra/demo/terraform/storage.tf:/checks/infra/demo/terraform/storage.tf:ro" \
+  -v "$PWD/.github/workflows/reset-demo.yml:/checks/.github/workflows/reset-demo.yml:ro" \
+  "$AMAZONLINUX_IMAGE" bash -euo pipefail -s <<'TEST'
 fake=/tmp/fake; mkdir -p "$fake/bin" /opt/cruise-portal
 mkdir -p /etc/systemd/system
 cat >"$fake/bin/aws" <<"STUB"
@@ -16,13 +21,51 @@ set -eu
 echo "aws $*" >>/tmp/fake/calls
 case "$1 $2" in
   "ssm send-command")
-    while [[ "$1" != --parameters ]]; do shift; done
-    python3 - "${2#file://}" <<'PY'
-import json, subprocess, sys
+    doc=""
+    params=""
+    shift 2
+    while (( $# > 0 )); do
+      case "$1" in
+        --document-name) doc=$2; shift 2 ;;
+        --parameters) params=${2#file://}; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    [[ "$doc" == "cruise-portal-demo-deploy" ]] || { echo "unexpected SSM document: $doc" >&2; exit 254; }
+    python3 - "$params" <<'PY'
+import json, os, re, shutil, subprocess, sys
 
-with open(sys.argv[1]) as source, open("/tmp/fake/server-output", "w") as output:
-    commands = json.load(source)["commands"]
-    result = subprocess.run(["bash", "-c", "\n".join(commands)], stdout=output, stderr=subprocess.STDOUT)
+with open(sys.argv[1]) as source:
+    data = json.load(source)
+assert set(data.keys()) == {"DeployTag", "Registry"}, f"unexpected SSM parameters: {data.keys()}"
+tag = data["DeployTag"][0]
+registry = data["Registry"][0]
+assert re.fullmatch(r"[0-9a-f]{40}", tag), f"invalid DeployTag: {tag}"
+assert re.fullmatch(r"[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com", registry), f"invalid Registry: {registry}"
+
+# Simulate the Terraform-managed cruise-portal-demo-deploy document writing the 7 server files atomically under umask 077.
+os.umask(0o077)
+app = "/opt/cruise-portal"
+os.makedirs(app, exist_ok=True)
+os.chmod(app, 0o711)
+files = [
+    ("compose.yaml", "/checks/infra/demo/compose.yaml", 0o400),
+    ("deploy.sh", "/checks/infra/demo/server/deploy.sh", 0o500),
+    ("reset-demo.sh", "/checks/infra/demo/server/reset-demo.sh", 0o500),
+    ("cloudwatch-agent.json", "/checks/infra/demo/server/cloudwatch-agent.json", 0o400),
+    ("backup.sh", "/checks/infra/demo/server/backup.sh", 0o500),
+    ("refresh-menu-identity.sh", "/checks/infra/demo/server/refresh-menu-identity.sh", 0o500),
+    ("staff-cli.sh", "/checks/infra/demo/server/staff-cli.sh", 0o500),
+]
+for name, src, mode in files:
+    tmp = f"{app}/.{name}.new"
+    shutil.copyfile(src, tmp)
+    os.chmod(tmp, mode)
+    os.replace(tmp, f"{app}/{name}")
+
+env = dict(os.environ, DEPLOY_TAG=tag, REGISTRY=registry)
+with open("/tmp/fake/server-output", "w") as output:
+    result = subprocess.run(["bash", f"{app}/deploy.sh"], env=env, stdout=output, stderr=subprocess.STDOUT)
 with open("/tmp/fake/server-status", "w") as status:
     print("Success" if result.returncode == 0 else "Failed", file=status)
 PY
@@ -138,6 +181,7 @@ grep -q "systemctl enable --now cruise-portal-demo-reset.timer" /tmp/fake/calls 
 [[ $(stat -c "%a %u" /opt/cruise-portal/backup.sh) == "500 0" ]] || fail "backup script mode or owner"
 [[ $(sha256sum </checks/infra/demo/server/staff-cli.sh) == "$(sha256sum </opt/cruise-portal/staff-cli.sh)" ]] || fail "staff CLI script shipped"
 [[ $(stat -c "%a %u" /opt/cruise-portal/staff-cli.sh) == "500 0" ]] || fail "staff CLI script mode or owner"
+grep -Fxq "StandardOutput=null" /etc/systemd/system/cruise-portal-backup.service || fail "backup service suppresses journal stdout"
 grep -Fxq "ExecStart=/bin/bash /opt/cruise-portal/backup.sh" /etc/systemd/system/cruise-portal-backup.service || fail "backup service"
 grep -Fxq "Persistent=false" /etc/systemd/system/cruise-portal-backup.timer || fail "backup timer catches up after a stop"
 grep -Fxq "systemctl enable --now cruise-portal-backup.timer" /tmp/fake/calls || fail "backup timer enabled"
@@ -258,4 +302,19 @@ bash /opt/cruise-portal/staff-cli.sh reset-password STAFF-000001 </dev/null >/tm
 grep -Fxq "docker compose --env-file /opt/cruise-portal/demo.env -f /opt/cruise-portal/compose.yaml run --rm --no-deps -T backend cli reset-password STAFF-000001" /tmp/fake/calls \
   || fail "staff-cli invocation"
 pass "staff-cli invokes the deployed backend runtime image with --no-deps and -T when non-interactive"
+
+# 8. SEC-10: custom SSM documents replace AWS-RunShellScript, send-deploy.sh validates inputs, and backups bucket enables versioning.
+if INSTANCE_ID=i-fictional REGISTRY=$registry TAG=not-a-sha AWS_REGION=ap-southeast-1 GITHUB_OUTPUT=/tmp/fake/github-output \
+  bash /checks/infra/demo/server/send-deploy.sh >/tmp/out 2>&1; then fail "send-deploy accepted short tag"; fi
+if INSTANCE_ID=i-fictional REGISTRY=evil.example TAG=$first AWS_REGION=ap-southeast-1 GITHUB_OUTPUT=/tmp/fake/github-output \
+  bash /checks/infra/demo/server/send-deploy.sh >/tmp/out 2>&1; then fail "send-deploy accepted invalid registry"; fi
+for file in /checks/infra/demo/terraform/deploy-role.tf /checks/infra/demo/server/send-deploy.sh /checks/.github/workflows/reset-demo.yml; do
+  grep -Fq "AWS-RunShellScript" "$file" && fail "$file still references AWS-RunShellScript"
+done
+grep -Fq "cruise-portal-demo-reset" /checks/.github/workflows/reset-demo.yml || fail "reset-demo.yml does not target custom SSM document"
+grep -Fq "cruise-portal-demo-deploy" /checks/infra/demo/terraform/ssm.tf || fail "ssm.tf missing demo deploy document"
+grep -Fq "cruise-portal-demo-reset" /checks/infra/demo/terraform/ssm.tf || fail "ssm.tf missing demo reset document"
+grep -Fq "aws_s3_bucket_versioning" /checks/infra/demo/terraform/storage.tf || fail "storage.tf missing backups versioning"
+grep -Fq "noncurrent_version_expiration" /checks/infra/demo/terraform/storage.tf || fail "storage.tf missing noncurrent expiration"
+pass "SEC-10 custom SSM documents, input checks, and backups bucket versioning verified"
 TEST

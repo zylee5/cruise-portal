@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Deploy workflow sends the server configuration and scripts in one Systems Manager command.
-# It waits for the result and prints the server output (F-10 contract, Decision 9).
+# The Deploy workflow invokes the Terraform-managed cruise-portal-demo-deploy Systems Manager document
+# with strictly validated DeployTag and Registry parameters (F-10 contract Decision 9, SEC-10).
 #
 # Required environment: INSTANCE_ID, REGISTRY, TAG, AWS_REGION, and GITHUB_OUTPUT.
 # Output: previous_tag in GITHUB_OUTPUT.
@@ -9,42 +9,25 @@ cd "$(dirname "$0")/../../.."
 
 : "${INSTANCE_ID:?}" "${REGISTRY:?}" "${TAG:?}" "${AWS_REGION:?}" "${GITHUB_OUTPUT:?}"
 
+if [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+  echo '::error::TAG must be a full 40-character commit SHA.' >&2
+  exit 1
+fi
+if [[ ! "$REGISTRY" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-1\.amazonaws\.com$ ]]; then
+  echo '::error::REGISTRY must be the ap-southeast-1 ECR registry host.' >&2
+  exit 1
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-# Decode the files on the server before running the deploy script.
 python3 - "$work/parameters.json" <<'PY'
-import base64, json, os, sys
-def encoded(path):
-    with open(path, "rb") as source:
-        return base64.b64encode(source.read()).decode()
-app = "/opt/cruise-portal"
-commands = [
-    "set -e",
-    f"mkdir -p {app}",
-    f"chmod 0711 {app}",
-    f"echo '{encoded('infra/demo/compose.yaml')}' | base64 -d > {app}/compose.yaml",
-    f"echo '{encoded('infra/demo/server/deploy.sh')}' | base64 -d > {app}/deploy.sh",
-    f"echo '{encoded('infra/demo/server/reset-demo.sh')}' | base64 -d > {app}/reset-demo.sh",
-    f"echo '{encoded('infra/demo/server/cloudwatch-agent.json')}' | base64 -d > {app}/cloudwatch-agent.json",
-    f"echo '{encoded('infra/demo/server/backup.sh')}' | base64 -d > {app}/.backup.sh.new",
-    f"chmod 0500 {app}/.backup.sh.new",
-    f"mv -f {app}/.backup.sh.new {app}/backup.sh",
-    f"echo '{encoded('infra/demo/server/refresh-menu-identity.sh')}' | base64 -d > {app}/.refresh-menu-identity.new",
-    f"chmod 0500 {app}/.refresh-menu-identity.new",
-    f"mv -f {app}/.refresh-menu-identity.new {app}/refresh-menu-identity.sh",
-    f"echo '{encoded('infra/demo/server/staff-cli.sh')}' | base64 -d > {app}/.staff-cli.sh.new",
-    f"chmod 0500 {app}/.staff-cli.sh.new",
-    f"mv -f {app}/.staff-cli.sh.new {app}/staff-cli.sh",
-    f"chmod 0500 {app}/reset-demo.sh",
-    f"chmod 0500 {app}/deploy.sh",
-    f"DEPLOY_TAG='{os.environ['TAG']}' REGISTRY='{os.environ['REGISTRY']}' bash {app}/deploy.sh",
-]
+import json, os, sys
 with open(sys.argv[1], "w") as target:
-    json.dump({"commands": commands, "executionTimeout": ["900"]}, target)
+    json.dump({"DeployTag": [os.environ["TAG"]], "Registry": [os.environ["REGISTRY"]]}, target)
 PY
 
-command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name cruise-portal-demo-deploy \
   --comment "Deploy ${TAG:0:12}" --timeout-seconds 600 \
   --parameters "file://$work/parameters.json" --query Command.CommandId --output text)
 echo "Systems Manager command: $command_id"
