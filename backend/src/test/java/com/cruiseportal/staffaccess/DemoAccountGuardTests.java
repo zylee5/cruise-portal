@@ -109,6 +109,39 @@ class DemoAccountGuardTests {
         }
 
         @Test
+        void unauthorizedCallersReceiveAccessDeniedBeforeDemoGuardProbing() {
+            String admin = venueAdmin();
+            String target = guarded(this);
+            String ordinaryStaff = permanent(false);
+            String ordinary = login(ordinaryStaff, PASSWORD);
+            String restaurant = restaurant();
+            var held = role(admin, "dining.reservations.access");
+            jdbc.update("""
+                    INSERT INTO staff_venue_assignment(staff_account_id,role_id,restaurant_id)
+                    SELECT id,?::uuid,?::uuid FROM staff_account WHERE staff_id=?
+                    """, held.get("id").asString(), restaurant, target);
+
+            var responses = List.of(
+                    write("PUT", "/accounts/" + target + "/identity", ordinary, Map.of("mutationId", UUID.randomUUID().toString())),
+                    write("POST", "/accounts/" + target + "/status", ordinary, disableBody(this, admin, target)),
+                    write("POST", "/accounts/" + target + "/recovery", ordinary, mutation(admin, target)),
+                    write("PUT", "/accounts/" + target + "/assignments", ordinary, Map.of("mutationId", UUID.randomUUID().toString(),
+                            "expectedAssignmentRevision", 0, "assignments", List.of())),
+                    write("PUT", "/accounts/" + target + "/assignments/RESTAURANT/" + restaurant, ordinary,
+                            Map.of("mutationId", UUID.randomUUID().toString(), "expectedAssignmentRevision", 0, "roleId", held.get("id").asString())),
+                    write("PUT", "/roles/" + held.get("id").asString(), ordinary, Map.of("mutationId", UUID.randomUUID().toString())),
+                    write("POST", "/roles/" + held.get("id").asString() + "/delete", ordinary,
+                            Map.of("mutationId", UUID.randomUUID().toString(), "expectedRevision", 0)));
+            for (var response : responses) {
+                assertThat(response.status()).as(String.valueOf(response.body())).isEqualTo(403);
+                assertThat(response.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+            }
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action='DEMO_ACCOUNT_GUARD' AND actor_staff_id=?",
+                    Integer.class, ordinaryStaff)).isZero();
+        }
+
+        @Test
         void allAccountsRefuseMenuFileUploadsWhenGuardIsOnAndPermissionChecksRunFirst() throws Exception {
             String admin = venueAdmin();
             String target = guarded(this);

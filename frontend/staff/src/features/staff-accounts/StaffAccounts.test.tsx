@@ -921,3 +921,26 @@ it('when the roles are not saved, says so, shows the prompt, and opens the edito
   expect(within(dialog).getByLabelText('Aurora Dining Room')).toHaveValue('');
   expect(within(dialog).getByText('1 change')).toBeInTheDocument();
 });
+
+it('hides status and recovery buttons for administrative accounts and renders Operator CLI for null status actor', async () => {
+  const peerAdmin = account({
+    staffId: 'STAFF-000004',
+    name: 'Fictional Peer Admin',
+    state: 'DISABLED',
+    administrativePermissions: ['audit.read'],
+    lastStatusChange: {
+      fromState: 'ACTIVE',
+      toState: 'DISABLED',
+      reason: 'Operator security hold',
+      changedBy: null,
+      changedAt: '2026-12-02T09:00:00Z',
+    },
+  });
+  window.history.replaceState(null, '', '#/accounts/STAFF-000004');
+  vi.spyOn(api, 'staffApi').mockImplementation(async path => path === '/accounts' ? page : peerAdmin);
+  render(<StaffAccounts currentStaffId="STAFF-000001" onAuthenticationRequired={vi.fn()} />);
+  await screen.findByRole('heading', { level: 1, name: 'Fictional Peer Admin' });
+  expect(screen.getByText(/by Operator CLI/)).toBeInTheDocument();
+  expect(screen.getByText('This account holds administrative permissions. Use the operator CLI to disable, reactivate, or reset its password.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Disable account|Reactivate account|Reset password/ })).not.toBeInTheDocument();
+});

@@ -76,12 +76,12 @@ class AssignmentService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     AssignmentList replaceAll(ReplaceCommand command) {
         StaffActor actor = authorization.currentActor();
-        if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
-            throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
-        }
         if (!authorization.hasAdministrativePermission(actor, ASSIGNMENT_PERMISSION)) {
             auditAssignment(actor, command.staffId(), command.requestId(), true);
             throw StaffProblem.of(403, "ACCESS_DENIED");
+        }
+        if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
+            throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
         return savepoint.run(() -> {
             UUID mutationId = requireMutationId(command.mutationId());
@@ -103,12 +103,12 @@ class AssignmentService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     AssignmentList changeSingle(SingleCommand command) {
         StaffActor actor = authorization.currentActor();
-        if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
-            throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
-        }
         if (!authorization.hasAdministrativePermission(actor, ASSIGNMENT_PERMISSION)) {
             auditAssignment(actor, command.staffId(), command.requestId(), true);
             throw StaffProblem.of(403, "ACCESS_DENIED");
+        }
+        if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
+            throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
         return savepoint.run(() -> {
             UUID mutationId = requireMutationId(command.mutationId());

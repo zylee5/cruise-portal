@@ -21,7 +21,7 @@ const permissionLabel = (permission: string) => ({ 'audit.read': 'View audit rec
   'staff.roles.manage': 'Manage roles', 'staff.assignments.manage': 'Manage venue assignments',
   'dining.restaurants.manage': 'Manage restaurants' }[permission] ?? 'Other administrative access');
 const documentLabel = (type: string) => type === 'PASSPORT' ? 'Passport' : type === 'NATIONAL_ID' ? 'National identity document' : 'Identity document';
-type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string; changedAt: string };
+type StatusChange = { fromState: string; toState: string; reason: string | null; changedBy: string | null; changedAt: string };
 type Account = { staffId: string; name: string; state: string; revision: number; activated: boolean; identity?: Identity; administrativePermissions?: string[];
   signInStatus?: string; signedInNow?: boolean; temporaryPasswordExpiresAt?: string | null; createdAt?: string; createdBy?: string | null;
   lastSignInAt?: string | null; lastStatusChange?: StatusChange | null; attention?: string[]; assignments?: Assignment[] };
@@ -627,7 +627,7 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canMan
           <div><dt>Created by</dt><dd>{account.createdBy ?? 'Not recorded'}</dd></div>
           <div><dt>Last sign-in</dt><dd>{account.lastSignInAt ? instant(account.lastSignInAt) : 'Never signed in'}</dd></div>
           <div><dt>Last status change</dt><dd>{account.lastStatusChange ? <>
-            {account.lastStatusChange.toState === 'DISABLED' ? 'Disabled' : 'Reactivated'} {instant(account.lastStatusChange.changedAt)} by {account.lastStatusChange.changedBy}
+            {account.lastStatusChange.toState === 'DISABLED' ? 'Disabled' : 'Reactivated'} {instant(account.lastStatusChange.changedAt)} by {account.lastStatusChange.changedBy ?? 'Operator CLI'}
             {account.lastStatusChange.reason && <span className="status-reason">Reason: {account.lastStatusChange.reason}</span>}</> : 'No status change recorded'}</dd></div>
         </dl></section>
       <section className="access-review"><h2>Administrative permissions</h2>
@@ -641,9 +641,10 @@ export function StaffAccounts({ onAuthenticationRequired, currentStaffId, canMan
           <p className="hint">You need permission to manage venue assignments to change this access.</p></section>}
       <section className="account-actions"><h2>Account controls</h2>
         {own ? <p className="empty-note">You cannot disable or reset your own account.</p>
-          : <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
-            {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>}
-        {confirmation && !own && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
+          : account.administrativePermissions?.length ? <p className="empty-note">This account holds administrative permissions. Use the operator CLI to disable, reactivate, or reset its password.</p>
+            : <div className="action-row"><button className={account.state === 'DISABLED' ? 'secondary compact' : 'danger compact'} disabled={pending} onClick={() => openConfirmation(account.state === 'DISABLED' ? 'reactivate' : 'disable')}>{account.state === 'DISABLED' ? 'Reactivate account' : 'Disable account'}</button>
+              {account.state !== 'DISABLED' && <button className="secondary compact" disabled={pending} onClick={() => openConfirmation('recovery')}>{recoveryLabel}</button>}</div>}
+        {confirmation && !own && !account.administrativePermissions?.length && <AccountActionDialog title={confirmation === 'disable' ? 'Disable account?' : confirmation === 'reactivate' ? 'Reactivate account?' : recoveryTitle} pending={pending} onDismiss={closeConfirmation}>
           <p className="dialog-account"><strong>{account.name}</strong><span>{account.staffId}</span></p>
           <p id="account-action-description">{confirmation === 'reactivate'
             ? 'Permissions don\'t change. Review them below, then reactivate.'

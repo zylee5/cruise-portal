@@ -242,11 +242,13 @@ class StaffAccountManagementTests extends StaffManagementTestSupport {
         assertThat(jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, id)).isEqualTo(current);
     }
     @Test
-    void administratorsCannotResetTheirOwnAccountButAnotherAdministratorCan() {
+    void administratorsCannotResetTheirOwnOrPeerAdminAccountButCanResetOrdinaryCrew() {
         String first = permanent(true);
         String second = permanent(true);
+        String crew = permanent(false);
         String firstSession = login(first, PASSWORD);
         String secondSession = login(second, PASSWORD);
+        String crewSession = login(crew, PASSWORD);
         var own = mutation(firstSession, first);
         String hash = jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", String.class, first);
         var denied = write("POST", "/accounts/" + first + "/recovery", firstSession, own);
@@ -259,8 +261,11 @@ class StaffAccountManagementTests extends StaffManagementTestSupport {
         var ownDisable = mutation(firstSession, first);
         ownDisable.put("state", "DISABLED");
         assertThat(write("POST", "/accounts/" + first + "/status", firstSession, ownDisable).status()).isEqualTo(403);
-        recover(secondSession, first);
-        assertThat(read("/auth/session", firstSession).status()).isEqualTo(401);
+        // SEC-06: peer administrator recovery via web API is also denied; ordinary crew recovery succeeds.
+        assertThat(write("POST", "/accounts/" + first + "/recovery", secondSession, mutation(secondSession, first)).status()).isEqualTo(403);
+        assertThat(read("/auth/session", firstSession).status()).isEqualTo(200);
+        recover(secondSession, crew);
+        assertThat(read("/auth/session", crewSession).status()).isEqualTo(401);
     }
     @Test
     void localPasswordResetReplacesTheCredentialRevokesSessionsAndWritesOneNullActorAudit() throws Exception {
@@ -398,26 +403,56 @@ class StaffAccountManagementTests extends StaffManagementTestSupport {
         }
     }
     @Test
-    void concurrentCrossDisableLeavesAnActiveAdministrator() throws Exception {
-        String a = permanent(true);
-        String b = permanent(true);
-        String first = login(a, PASSWORD);
-        String second = login(b, PASSWORD);
-        var disableB = mutation(first, b);
-        disableB.put("state", "DISABLED");
-        disableB.put("reason", REASON);
-        var disableA = mutation(second, a);
-        disableA.put("state", "DISABLED");
-        disableA.put("reason", REASON);
-        var csrfA = read("/auth/csrf", first);
-        var csrfB = read("/auth/csrf", second);
-        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            var results = pool.invokeAll(List.of(
-                    () -> request("POST", "/accounts/" + b + "/status", first, csrfA.body().get("token").asString(), disableB).status(),
-                    () -> request("POST", "/accounts/" + a + "/status", second, csrfB.body().get("token").asString(), disableA).status()));
-            assertThat(List.of(results.get(0).get(), results.get(1).get())).contains(200);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_account WHERE staff_id IN (?,?) AND state='ACTIVE'", Integer.class, a, b)).isEqualTo(1);
+    void webApiBlocksStatusChangesAndRecoveryOnAdministrativeAccountsAndShowsOperatorStatusChanges() {
+        String adminStaff = permanent(true);
+        String admin = login(adminStaff, PASSWORD);
+        String peerAdmin = permanent(true);
+        String auditOnlyAdmin = permanent(false);
+        jdbc.update("""
+                INSERT INTO staff_admin_permission(staff_account_id, permission)
+                SELECT id, 'audit.read' FROM staff_account WHERE staff_id = ?
+                """, auditOnlyAdmin);
+
+        for (String target : List.of(peerAdmin, auditOnlyAdmin)) {
+            var disable = mutation(admin, target);
+            disable.put("state", "DISABLED");
+            disable.put("reason", REASON);
+            var statusDenied = write("POST", "/accounts/" + target + "/status", admin, disable);
+            assertThat(statusDenied.status()).as(target).isEqualTo(403);
+            assertThat(statusDenied.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+            var recoveryDenied = write("POST", "/accounts/" + target + "/recovery", admin, mutation(admin, target));
+            assertThat(recoveryDenied.status()).as(target).isEqualTo(403);
+            assertThat(recoveryDenied.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
+
+            assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE staff_id = ?", String.class, target))
+                    .isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action='STAFF_ACCOUNT_STATUS_CHANGE' AND target_id=? AND outcome='DENIED'",
+                    Integer.class, target)).isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action='STAFF_RECOVERY_ISSUE' AND target_id=? AND outcome='DENIED'",
+                    Integer.class, target)).isEqualTo(1);
         }
+
+        // Operator-initiated status change (changed_by IS NULL) remains visible on account detail with changedBy = null.
+        UUID peerId = jdbc.queryForObject("SELECT id FROM staff_account WHERE staff_id = ?", UUID.class, peerAdmin);
+        jdbc.update("UPDATE staff_account SET state = 'DISABLED' WHERE id = ?", peerId);
+        jdbc.update("""
+                INSERT INTO staff_status_change(staff_account_id, from_state, to_state, reason, changed_by)
+                VALUES (?, 'ACTIVE', 'DISABLED', 'Operator hold', NULL)
+                """, peerId);
+        // Web API reactivation of an administrative account is also blocked.
+        var reactivate = mutation(admin, peerAdmin);
+        reactivate.put("state", "ACTIVE");
+        reactivate.put("accessReviewed", true);
+        assertThat(write("POST", "/accounts/" + peerAdmin + "/status", admin, reactivate).status()).isEqualTo(403);
+
+        var detail = read("/accounts/" + peerAdmin, admin);
+        assertThat(detail.status()).isEqualTo(200);
+        assertThat(detail.body().path("lastStatusChange").path("toState").asString()).isEqualTo("DISABLED");
+        assertThat(detail.body().path("lastStatusChange").path("reason").asString()).isEqualTo("Operator hold");
+        assertThat(detail.body().path("lastStatusChange").path("changedBy").isNull()).isTrue();
     }
     @Test
     void warningBoundariesCaseFoldingAndCiphertextAuthentication() {

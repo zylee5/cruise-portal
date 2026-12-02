@@ -5,6 +5,7 @@ import com.cruiseportal.staffaccess.operator.StaffOperatorService.BootstrapResul
 import com.cruiseportal.staffaccess.operator.StaffOperatorService.OperatorFailure;
 import com.cruiseportal.staffaccess.operator.StaffOperatorService.PasswordResetResult;
 import com.cruiseportal.staffaccess.operator.StaffOperatorService.PermissionChangeResult;
+import com.cruiseportal.staffaccess.operator.StaffOperatorService.StatusChangeResult;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -36,6 +37,8 @@ public class StaffOperatorCommand {
                 case "grant-admin" -> runGrant(args, out, err);
                 case "revoke-admin" -> runRevoke(args, out, err);
                 case "reset-password" -> runResetPassword(args, out, err);
+                case "disable" -> runDisable(args, out, err);
+                case "reactivate" -> runReactivate(args, out, err);
                 default -> {
                     err.println("Unknown command: " + args[0]);
                     printUsage(err);
@@ -126,6 +129,27 @@ public class StaffOperatorCommand {
         return 0;
     }
 
+    private int runDisable(String[] args, PrintStream out, PrintStream err) {
+        if (args.length != 3) {
+            err.println("Usage: disable <STAFF_ID> <REASON>");
+            return 1;
+        }
+        StatusChangeResult result = service.disable(args[1], args[2]);
+        out.println("Disabled staff account " + result.staffId() + " (state: " + result.toState()
+                + "). All active sessions ended.");
+        return 0;
+    }
+
+    private int runReactivate(String[] args, PrintStream out, PrintStream err) {
+        if (args.length != 2) {
+            err.println("Usage: reactivate <STAFF_ID>");
+            return 1;
+        }
+        StatusChangeResult result = service.reactivate(args[1]);
+        out.println("Reactivated staff account " + result.staffId() + " (state restored: " + result.toState() + ").");
+        return 0;
+    }
+
     private static String prompt(BufferedReader in, PrintStream out, String label) throws IOException {
         out.print(label);
         out.flush();
@@ -142,6 +166,8 @@ public class StaffOperatorCommand {
         target.println("  grant-admin <STAFF_ID> <PERMISSION...>  Grant administrative permission(s)");
         target.println("  revoke-admin <STAFF_ID> <PERMISSION...> Revoke administrative permission(s)");
         target.println("  reset-password <STAFF_ID>               Issue a one-time 24-hour temporary password");
+        target.println("  disable <STAFF_ID> <REASON>             Disable an active or pending staff account");
+        target.println("  reactivate <STAFF_ID>                   Reactivate a disabled staff account");
         target.println();
         target.println("Valid administrative permissions:");
         for (String permission : StaffOperatorService.ALLOWED_PERMISSIONS) {

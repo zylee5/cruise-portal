@@ -13,6 +13,7 @@ Task-completion approval remains separate.
 **Amendment:** [F-06.2](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) sign-in status, account record, disable reason, and identity timeline. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and "Signed in now" added to Decision 1.
 
 **Amendment:** [F-06.3](../IMPLEMENTATION_PLAN_Phase1.md#f-063--find-staff-accounts) search, status filter, and attention marks. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and an `ARCHIVED` status filter added to Decision 3.
+**Amendment:** [SEC-06](SEC-06-admin-account-lifecycle-boundary.md) (approved 2 December 2026): web-API status changes (`POST /accounts/{staffId}/status`) and recovery (`POST /accounts/{staffId}/recovery`) refuse any target holding one or more `staff_admin_permission` rows with `403 ACCESS_DENIED` and a `DENIED` audit row; the Staff Portal hides those buttons for administrative accounts and renders `"Operator CLI"` when `lastStatusChange.changedBy` is `null`; authorization runs before `DemoAccountGuard`.
 
 ## 1. Scope
 
