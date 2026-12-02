@@ -49,9 +49,10 @@ public final class PassengerFixtureLoader {
                 while (rows.next()) {
                     String givenName = rows.getString("given_name");
                     names.add(givenName);
+                    UUID groupId = rows.getObject("group_id", UUID.class);
                     insert.setObject(1, rows.getObject("id", UUID.class));
-                    insert.setObject(2, rows.getObject("group_id", UUID.class));
-                    String pin = issuePin(insert, encoder, lookup, random);
+                    insert.setObject(2, groupId);
+                    String pin = issuePin(insert, groupId, encoder, lookup, random);
                     issued.add(new IssuedPin(rows.getString("booking_reference"),
                             givenName + " " + rows.getString("surname"), pin));
                 }
@@ -63,12 +64,12 @@ public final class PassengerFixtureLoader {
         }
     }
 
-    private static String issuePin(java.sql.PreparedStatement insert, Argon2PasswordEncoder encoder,
+    private static String issuePin(java.sql.PreparedStatement insert, UUID groupId, Argon2PasswordEncoder encoder,
             PassengerPinLookup lookup, RandomGenerator random) throws SQLException {
         for (int attempt = 0; attempt < 20; attempt++) {
             String pin = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
             insert.setString(3, encoder.encode(pin));
-            insert.setString(4, lookup.lookup(pin));
+            insert.setString(4, lookup.lookup(groupId, pin));
             if (insert.executeUpdate() == 1) {
                 return pin;
             }

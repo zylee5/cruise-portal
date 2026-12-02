@@ -315,8 +315,8 @@ Benchmark on the actual server. Do not reveal which credential was incorrect. Av
 **A failed PIN does not necessarily identify a passenger.** Finalize the safe attribution and abuse-limiting design before implementing per-passenger lockouts. Do not change the login fields or silently fall back to booking-group-wide lockouts. Passenger session inactivity duration is also undecided; do not assume the staff duration applies.
 
 **Passenger credential decision, 7 November 2026:** The developer approved these rules. The [F-09 contract](contracts/F-09-passenger-login.md) defines their details.
-- A PIN is exactly 6 ASCII digits. Two passengers in one booking group must not have the same PIN. A keyed lookup value with a database unique constraint enforces this rule.
-- Failed attempts count against one guard per booking reference. The limit is 10 × the number of passengers in the group with an active credential, in 15 minutes. The restriction is 5 minutes. This explicit rule replaces the per-passenger value in the table above. A successful login does not clear the guard.
+- A PIN is exactly 6 ASCII digits. Two passengers in one booking group must not have the same PIN. A group-bound keyed lookup value (`HMAC-SHA256(key, "passenger-pin:" + bookingGroupId + ":" + pin)`, amended 2 December 2026 by [SEC-08](contracts/SEC-08-passenger-login-hardening.md)) with a database unique constraint enforces this rule.
+- Failed attempts count against one guard per canonical booking reference. Amended 2 December 2026 by [SEC-08](contracts/SEC-08-passenger-login-hardening.md): the limit is uniformly 10 failed attempts in 15 minutes regardless of booking-group size or existence, with progressive restriction backoff (`5 min -> 15 min -> 60 min`) resetting after 24 hours without restrictions. A successful login does not clear the guard.
 - A passenger session ends after **30 minutes** without a qualifying foreground action.
 
 ### 6.2 Staff sessions and authorization

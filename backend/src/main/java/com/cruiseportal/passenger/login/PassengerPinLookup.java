@@ -8,12 +8,13 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Keyed HMAC lookup for passenger PINs and cruise cards. Public within the passenger module only. */
+/** Keyed HMAC lookup for group-bound passenger PINs and cruise cards (F-09, SEC-08). Public within the passenger module only. */
 @Component
 public class PassengerPinLookup {
     private final SecretKeySpec key;
@@ -45,15 +46,22 @@ public class PassengerPinLookup {
     }
 
     public byte[] cardHash(String credential) {
-        return HexFormat.of().parseHex(lookup("cruise-card:" + credential));
+        return HexFormat.of().parseHex(hmacHex("cruise-card:" + credential));
     }
 
-    public String lookup(String pin) {
+    public String lookup(UUID bookingGroupId, String pin) {
+        if (bookingGroupId == null) {
+            throw new IllegalArgumentException("Booking group ID is required");
+        }
+        return hmacHex("passenger-pin:" + bookingGroupId + ":" + pin);
+    }
+
+    private String hmacHex(String input) {
         requireKey();
         try {
             Mac mac = Mac.getInstance(key.getAlgorithm());
             mac.init(key);
-            return HexFormat.of().formatHex(mac.doFinal(pin.getBytes(StandardCharsets.US_ASCII)));
+            return HexFormat.of().formatHex(mac.doFinal(input.getBytes(StandardCharsets.US_ASCII)));
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Passenger PIN lookup is unavailable");
         }

@@ -60,7 +60,7 @@ class MigrationTests {
     @Test
     void migratesPostgres18OnceWithEmptyFoundationTables() throws Exception {
         var first = flyway("classpath:db/migration").migrate();
-        assertThat(first.migrationsExecuted).isEqualTo(20);
+        assertThat(first.migrationsExecuted).isEqualTo(21);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var version = statement.executeQuery("SHOW server_version_num");
             version.next();
@@ -93,7 +93,7 @@ class MigrationTests {
         }
         var restarted = flyway("classpath:db/migration");
         assertThat(restarted.migrate().migrationsExecuted).isZero();
-        assertThat(restarted.info().applied()).hasSize(20);
+        assertThat(restarted.info().applied()).hasSize(21);
     }
 
     @Test
@@ -105,7 +105,7 @@ class MigrationTests {
             row.next();
             id = row.getObject(1, UUID.class);
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(12);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(13);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var row = statement.executeQuery("""
                     SELECT r.id,r.name,r.price_type,r.default_admission_type,r.default_seats,r.revision,v.snapshot
@@ -202,7 +202,7 @@ class MigrationTests {
             statement.execute("INSERT INTO staff_credential(staff_account_id,password_hash) SELECT id,'disposable-unusable-hash' FROM staff_account");
             statement.execute("INSERT INTO staff_admin_permission(staff_account_id,permission) SELECT id,'audit.read' FROM staff_account");
         }
-        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(flyway("classpath:db/migration").migrate().migrationsExecuted).isEqualTo(18);
         try (var connection = connect(url); var statement = connection.createStatement()) {
             var migrated = statement.executeQuery("SELECT a.staff_id,a.current_identity_id,a.activated_at=a.created_at,c.password_hash,c.kind,p.permission "
                     + "FROM staff_account a JOIN staff_credential c ON c.staff_account_id=a.id JOIN staff_admin_permission p ON p.staff_account_id=a.id");

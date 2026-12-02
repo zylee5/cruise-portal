@@ -19,16 +19,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Passenger login, logout, rate-limit guards, and scheduled cleanup (F-09). Public within the passenger module only. */
+/** Passenger login, logout, progressive backoff rate-limit guards, and scheduled cleanup (F-09, SEC-08). Public within the passenger module only. */
 @Service
 public class PassengerLogin {
     public record Login(SignedIn passenger, Long retryAfter) {}
-    private record Group(UUID id, long credentialCount) {}
     private record Credential(UUID passengerId, String pinHash) {}
-    private record Guard(UUID id, Instant restrictedUntil) {}
+    private record Guard(UUID id, Instant restrictedUntil, int restrictionCount, Instant lastRestrictedAt) {}
 
+    private static final long FAILURE_LIMIT = 10L;
     private static final Duration WINDOW = Duration.ofMinutes(15);
-    private static final Duration RESTRICTION = Duration.ofMinutes(5);
+    private static final Duration QUIET_RESET = Duration.ofHours(24);
+    private static final Duration TIER_1 = Duration.ofMinutes(5);
+    private static final Duration TIER_2 = Duration.ofMinutes(15);
+    private static final Duration TIER_3 = Duration.ofMinutes(60);
 
     private final JdbcTemplate jdbc;
     private final AuditTrail audit;
@@ -63,29 +66,32 @@ public class PassengerLogin {
         Instant now = sessions.now();
         jdbc.update("INSERT INTO passenger_login_guard(login_key) VALUES (?) ON CONFLICT (login_key) DO NOTHING", reference);
         Guard guard = jdbc.queryForObject("""
-                SELECT id, restricted_until FROM passenger_login_guard WHERE login_key = ?
+                SELECT id, restricted_until, restriction_count, last_restricted_at
+                FROM passenger_login_guard WHERE login_key = ?
                 """, (rs, row) -> {
                     Timestamp until = rs.getTimestamp("restricted_until");
-                    return new Guard(rs.getObject("id", UUID.class), until == null ? null : until.toInstant());
+                    Timestamp lastRestricted = rs.getTimestamp("last_restricted_at");
+                    return new Guard(
+                            rs.getObject("id", UUID.class),
+                            until == null ? null : until.toInstant(),
+                            rs.getInt("restriction_count"),
+                            lastRestricted == null ? null : lastRestricted.toInstant());
                 }, reference);
-        var group = jdbc.query("""
-                SELECT g.id, (SELECT count(*) FROM passenger_credential c
-                    WHERE c.booking_group_id = g.id AND c.state = 'ACTIVE') AS credential_count
-                FROM passenger_booking_group g WHERE g.booking_reference = ?
-                """, (rs, row) -> new Group(rs.getObject("id", UUID.class), rs.getLong("credential_count")), reference)
+        UUID groupId = jdbc.query(
+                "SELECT id FROM passenger_booking_group WHERE booking_reference = ?",
+                (rs, row) -> rs.getObject("id", UUID.class), reference)
                 .stream().findFirst().orElse(null);
-        UUID groupId = group == null ? null : group.id();
         if (guard.restrictedUntil() != null && now.isBefore(guard.restrictedUntil())) {
             Duration remaining = Duration.between(now, guard.restrictedUntil());
             event(now, "PASSENGER_LOGIN", "RESTRICTED", "BOOKING_GROUP", groupId, requestId, "LOGIN_RESTRICTED");
             return new Login(null, remaining.toSeconds() + (remaining.getNano() == 0 ? 0 : 1));
         }
 
-        var credential = jdbc.query("""
+        Credential credential = groupId == null ? null : jdbc.query("""
                 SELECT passenger_id, pin_hash FROM passenger_credential
                 WHERE booking_group_id = ?::uuid AND pin_lookup = ? AND state = 'ACTIVE'
                 """, (rs, row) -> new Credential(rs.getObject("passenger_id", UUID.class), rs.getString("pin_hash")),
-                groupId, pins.lookup(pin)).stream().findFirst().orElse(null);
+                groupId, pins.lookup(groupId, pin)).stream().findFirst().orElse(null);
         boolean matches = encoder.matches(pin, credential == null ? dummyHash : credential.pinHash());
         Optional<SignedIn> passenger = matches && credential != null
                 ? access.eligiblePassenger(credential.passengerId()) : Optional.empty();
@@ -100,13 +106,18 @@ public class PassengerLogin {
         long failures = jdbc.queryForObject("""
                 SELECT count(*) FROM passenger_login_failure WHERE guard_id = ? AND failed_at > ?
                 """, Long.class, guard.id(), Timestamp.from(now.minus(WINDOW)));
-        // A group without active credentials gets the unknown-reference limit (F-09.1), so it is never 0.
-        long limit = 10 * Math.max(1, group == null ? 0 : group.credentialCount());
-        if (failures >= limit) {
-            jdbc.update("UPDATE passenger_login_guard SET restricted_until = ? WHERE id = ?",
-                    Timestamp.from(now.plus(RESTRICTION)), guard.id());
+        if (failures >= FAILURE_LIMIT) {
+            boolean reset = guard.lastRestrictedAt() == null
+                    || !now.isBefore(guard.lastRestrictedAt().plus(QUIET_RESET));
+            int nextCount = reset ? 1 : guard.restrictionCount() + 1;
+            Duration duration = restrictionDuration(nextCount);
+            jdbc.update("""
+                    UPDATE passenger_login_guard
+                    SET restricted_until = ?, restriction_count = ?, last_restricted_at = ?
+                    WHERE id = ?
+                    """, Timestamp.from(now.plus(duration)), nextCount, Timestamp.from(now), guard.id());
             event(now, "PASSENGER_LOGIN", "RESTRICTED", "BOOKING_GROUP", groupId, requestId, "LOGIN_RESTRICTED");
-            return new Login(null, RESTRICTION.toSeconds());
+            return new Login(null, duration.toSeconds());
         }
         event(now, "PASSENGER_LOGIN", "FAILURE", "BOOKING_GROUP", groupId, requestId, "INVALID_CREDENTIALS");
         return new Login(null, null);
@@ -117,6 +128,14 @@ public class PassengerLogin {
             event(sessions.now(), "PASSENGER_LOGOUT", "SUCCESS", "PASSENGER", passenger.id(), requestId, null);
         }
         sessions.end(session);
+    }
+
+    private static Duration restrictionDuration(int restrictionCount) {
+        return switch (Math.min(restrictionCount, 3)) {
+            case 1 -> TIER_1;
+            case 2 -> TIER_2;
+            default -> TIER_3;
+        };
     }
 
     private void event(Instant now, String action, String outcome, String type, UUID target, UUID requestId, String reason) {
@@ -133,7 +152,8 @@ public class PassengerLogin {
         sessions.cleanup();
         for (String reference : jdbc.queryForList("""
                 SELECT g.login_key FROM passenger_login_guard g
-                WHERE g.restricted_until IS NULL OR g.restricted_until <= clock_timestamp()
+                WHERE ((g.restricted_until IS NULL OR g.restricted_until <= clock_timestamp())
+                        AND (g.last_restricted_at IS NULL OR g.last_restricted_at <= clock_timestamp() - interval '24 hours'))
                     OR EXISTS (SELECT 1 FROM passenger_login_failure f
                         WHERE f.guard_id = g.id AND f.failed_at <= clock_timestamp() - interval '15 minutes')
                 """, String.class)) {
@@ -146,9 +166,11 @@ public class PassengerLogin {
                         """, reference, Timestamp.from(now.minus(WINDOW)));
                 jdbc.update("""
                         DELETE FROM passenger_login_guard g
-                        WHERE g.login_key = ? AND (g.restricted_until IS NULL OR g.restricted_until <= ?)
-                        AND NOT EXISTS (SELECT 1 FROM passenger_login_failure f WHERE f.guard_id = g.id)
-                        """, reference, Timestamp.from(now));
+                        WHERE g.login_key = ?
+                          AND (g.restricted_until IS NULL OR g.restricted_until <= ?)
+                          AND (g.last_restricted_at IS NULL OR g.last_restricted_at <= ?)
+                          AND NOT EXISTS (SELECT 1 FROM passenger_login_failure f WHERE f.guard_id = g.id)
+                        """, reference, Timestamp.from(now), Timestamp.from(now.minus(QUIET_RESET)));
             });
         }
     }

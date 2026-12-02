@@ -154,7 +154,8 @@ class PassengerAuthenticationTests {
             }
             assertThat(authentication.findByCard(null, voyage)).isEmpty();
             assertThat(authentication.findByCard("unknown", voyage)).isEmpty();
-            assertThat(lookup.cardHash(card)).hasSize(32).isNotEqualTo(java.util.HexFormat.of().parseHex(lookup.lookup(card)));
+            UUID adaGroup = jdbc.queryForObject("SELECT booking_group_id FROM passenger_passenger WHERE id = ?", UUID.class, ada);
+            assertThat(lookup.cardHash(card)).hasSize(32).isNotEqualTo(java.util.HexFormat.of().parseHex(lookup.lookup(adaGroup, card)));
             jdbc.update("INSERT INTO passenger_cruise_card(passenger_id,credential_hash) VALUES (?,?)", cy, lookup.cardHash("CC-INACTIVE"));
             assertThat(authentication.findByCard("CC-INACTIVE", voyage).orElseThrow().participationActive()).isFalse();
             jdbc.update("UPDATE passenger_cruise_card SET revoked_at=clock_timestamp() WHERE passenger_id=?", ada);
@@ -234,8 +235,9 @@ class PassengerAuthenticationTests {
     }
 
     @Test
-    void retainsFailuresOnSuccessAndSerializesConcurrentAttemptsAtTheGroupLimit() throws Exception {
-        seedFailures(NOVEMBER, 48, "1 minute");
+    void retainsFailuresOnSuccessAndEnforcesUniformLimitWithProgressiveBackoff() throws Exception {
+        // SEC-08: multi-member group (NOVEMBER has 5 active credentials) still restricts at 10 failures (no group-size oracle).
+        seedFailures(NOVEMBER, 8, "1 minute");
         seedFailures(NOVEMBER, 4, "15 minutes");
         var ada = login(csrf(null), NOVEMBER, ADA_PIN);
         assertThat(ada.getStatus()).isEqualTo(200);
@@ -258,16 +260,53 @@ class PassengerAuthenticationTests {
         }
         var until = jdbc.queryForObject("SELECT restricted_until FROM passenger_login_guard WHERE login_key = ?",
                 java.sql.Timestamp.class, NOVEMBER);
+        assertThat(jdbc.queryForObject("SELECT restriction_count FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isEqualTo(1);
         var restricted = login(first, NOVEMBER, BEN_PIN);
         assertError(restricted, 429, "LOGIN_RESTRICTED");
         assertThat(Long.parseLong(restricted.getHeader("Retry-After"))).isBetween(1L, 300L);
         assertThat(jdbc.queryForObject("SELECT restricted_until FROM passenger_login_guard WHERE login_key = ?",
                 java.sql.Timestamp.class, NOVEMBER)).isEqualTo(until);
+        assertThat(jdbc.queryForObject("SELECT restriction_count FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM passenger_login_failure WHERE failed_at > clock_timestamp() - interval '15 minutes'
-                """, Integer.class)).isEqualTo(50);
+                """, Integer.class)).isEqualTo(10);
+
+        // Expire tier 1 restriction: successful login works and does NOT clear failures or restriction_count.
         jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp() WHERE login_key = ?", NOVEMBER);
-        assertThat(login(first, NOVEMBER, BEN_PIN).getStatus()).isEqualTo(200);
+        assertThat(login(csrf(null), NOVEMBER, BEN_PIN).getStatus()).isEqualTo(200);
+        // Trigger tier 2 (15 min = 900s) within 24 hours.
+        var tier2 = login(first, NOVEMBER, WRONG_PIN);
+        assertError(tier2, 429, "LOGIN_RESTRICTED");
+        assertThat(tier2.getHeader("Retry-After")).isEqualTo("900");
+        assertThat(jdbc.queryForObject("SELECT restriction_count FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isEqualTo(2);
+
+        // Trigger tier 3 (60 min = 3600s) within 24 hours.
+        jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp() WHERE login_key = ?", NOVEMBER);
+        var tier3 = login(first, NOVEMBER, WRONG_PIN);
+        assertError(tier3, 429, "LOGIN_RESTRICTED");
+        assertThat(tier3.getHeader("Retry-After")).isEqualTo("3600");
+        assertThat(jdbc.queryForObject("SELECT restriction_count FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isEqualTo(3);
+
+        // Cleanup preserves guard while last_restricted_at is within 24 hours.
+        jdbc.update("UPDATE passenger_login_failure SET failed_at = clock_timestamp() - interval '15 minutes'");
+        jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp() WHERE login_key = ?", NOVEMBER);
+        passengerLogin.cleanup();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isEqualTo(1);
+
+        // After 24-hour quiet period, cleanup removes the guard and next restriction restarts at tier 1 (300s).
+        jdbc.update("UPDATE passenger_login_guard SET last_restricted_at = clock_timestamp() - interval '25 hours' WHERE login_key = ?", NOVEMBER);
+        passengerLogin.cleanup();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard WHERE login_key = ?",
+                Integer.class, NOVEMBER)).isZero();
+        seedFailures(NOVEMBER, 9, "1 minute");
+        var resetTier1 = login(first, NOVEMBER, WRONG_PIN);
+        assertError(resetTier1, 429, "LOGIN_RESTRICTED");
+        assertThat(resetTier1.getHeader("Retry-After")).isEqualTo("300");
     }
 
     @Test
@@ -280,7 +319,7 @@ class PassengerAuthenticationTests {
         assertAudit(restricted, "PASSENGER_LOGIN", "RESTRICTED", "BOOKING_GROUP", null);
 
         jdbc.update("UPDATE passenger_login_failure SET failed_at = clock_timestamp() - interval '15 minutes'");
-        jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp()");
+        jdbc.update("UPDATE passenger_login_guard SET restricted_until = clock_timestamp(), last_restricted_at = clock_timestamp() - interval '25 hours'");
         passengerLogin.cleanup();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_failure", Integer.class)).isZero();
@@ -534,10 +573,14 @@ class PassengerAuthenticationTests {
     }
 
     @Test
-    void databasePreventsConcurrentDuplicateLookupsWithinOneGroup() throws Exception {
+    void databasePreventsConcurrentDuplicateLookupsWithinOneGroupAndIsolatesAcrossGroups() throws Exception {
         UUID ada = passengerId("Ada");
         UUID ben = passengerId("Ben");
-        String sameLookup = lookup.lookup("246810");
+        UUID novGroup = jdbc.queryForObject("SELECT booking_group_id FROM passenger_passenger WHERE id = ?", UUID.class, ada);
+        UUID decGroup = jdbc.queryForObject("SELECT booking_group_id FROM passenger_passenger WHERE id = ?", UUID.class, passengerId("Dee"));
+        String sameLookup = lookup.lookup(novGroup, "246810");
+        // SEC-08: identical PIN in two different booking groups produces distinct group-bound digests.
+        assertThat(lookup.lookup(decGroup, "246810")).isNotEqualTo(sameLookup);
         var start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> setLookup(start, ada, sameLookup));
@@ -546,8 +589,8 @@ class PassengerAuthenticationTests {
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
         } finally {
-            jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(ADA_PIN), ada);
-            jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(BEN_PIN), ben);
+            jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(novGroup, ADA_PIN), ada);
+            jdbc.update("UPDATE passenger_credential SET pin_lookup = ? WHERE passenger_id = ?", lookup.lookup(novGroup, BEN_PIN), ben);
         }
     }
 

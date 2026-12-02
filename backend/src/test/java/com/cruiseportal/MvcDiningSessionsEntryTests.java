@@ -107,7 +107,6 @@ class MvcDiningSessionsEntryTests {
     @BeforeAll
     void setupFixtures() throws Exception {
         bookingReference = "ARC13-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String pinLookup = hmacHex(PASSENGER_PIN);
         String pinHash = encoder.encode(PASSENGER_PIN);
         passengerOneCard = "CC-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
         passengerTwoCard = "CC-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
@@ -152,7 +151,7 @@ class MvcDiningSessionsEntryTests {
             jdbc.update("""
                     INSERT INTO passenger_credential(passenger_id, booking_group_id, pin_hash, pin_lookup, state)
                     VALUES (?, ?, ?, ?, 'ACTIVE')
-                    """, passengerOneId, bookingGroupId, pinHash, pinLookup);
+                    """, passengerOneId, bookingGroupId, pinHash, hmacHex("passenger-pin:" + bookingGroupId + ":" + PASSENGER_PIN));
             jdbc.update("INSERT INTO passenger_cruise_card(passenger_id, credential_hash) VALUES (?, ?)",
                     passengerOneId, cardOneHash);
             jdbc.update("INSERT INTO passenger_cruise_card(passenger_id, credential_hash) VALUES (?, ?)",
@@ -585,13 +584,17 @@ class MvcDiningSessionsEntryTests {
         return header.substring(name.length() + 1, header.indexOf(';'));
     }
 
-    private static byte[] hmacBytes(String value) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
-        return mac.doFinal(value.getBytes(StandardCharsets.US_ASCII));
+    private static byte[] hmacBytes(String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
+            return mac.doFinal(value.getBytes(StandardCharsets.US_ASCII));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
-    private static String hmacHex(String value) throws Exception {
+    private static String hmacHex(String value) {
         return HexFormat.of().formatHex(hmacBytes(value));
     }
 

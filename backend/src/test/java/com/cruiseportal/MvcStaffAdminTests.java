@@ -103,7 +103,6 @@ class MvcStaffAdminTests {
     @BeforeAll
     void setupFixtures() throws Exception {
         bookingReference = "ARC11-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String pinLookup = pinLookup(PASSENGER_PIN);
         String pinHash = encoder.encode(PASSENGER_PIN);
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
 
@@ -132,7 +131,7 @@ class MvcStaffAdminTests {
             jdbc.update("""
                     INSERT INTO passenger_credential(passenger_id, booking_group_id, pin_hash, pin_lookup, state)
                     VALUES (?, ?, ?, ?, 'ACTIVE')
-                    """, passengerId, bookingGroupId, pinHash, pinLookup);
+                    """, passengerId, bookingGroupId, pinHash, pinLookup(bookingGroupId, PASSENGER_PIN));
 
             restaurantId = jdbc.queryForObject("INSERT INTO restaurant(name) VALUES (?) RETURNING id",
                     UUID.class, "ARC11 Bistro " + UUID.randomUUID());
@@ -474,10 +473,14 @@ class MvcStaffAdminTests {
         return (String) ids.get("staffId");
     }
 
-    private static String pinLookup(String pin) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
-        return HexFormat.of().formatHex(mac.doFinal(pin.getBytes(StandardCharsets.US_ASCII)));
+    private static String pinLookup(UUID groupId, String pin) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("passenger-pin:" + groupId + ":" + pin).getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private String loginPassenger(String ref, String pin) throws Exception {
