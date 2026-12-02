@@ -2,7 +2,7 @@
 
 **Task ID:** SEC-10
 **Title:** Proxy headers, portal isolation, local-only OpenAPI, supply chain, and demo infrastructure hardening
-**Status:** Ready for review
+**Status:** Approved
 **Date:** 2026-12-02
 
 ## 1. Summary

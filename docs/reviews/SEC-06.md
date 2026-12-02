@@ -1,6 +1,6 @@
 # SEC-06 — Administrative account lifecycle boundary and operator CLI status controls
 
-**Status** — Ready for review
+**Status** — Approved
 
 ## Summary
 

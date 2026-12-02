@@ -1,6 +1,6 @@
 # SEC-05 — Demo upload block and menu file parser hardening
 
-**Status** — Ready for review
+**Status** — Approved
 
 ## Summary
 

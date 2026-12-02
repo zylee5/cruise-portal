@@ -1,6 +1,6 @@
 # SEC-07 — Dining check-in, release re-admission, and walk-in overlap integrity
 
-**Status** — Ready for review
+**Status** — Approved
 
 ## Summary
 

@@ -2,7 +2,7 @@
 
 **Task ID:** SEC-09
 **Title:** Login/CSRF isolation, out-of-lock Argon2id, and menu upload quotas
-**Status:** Ready for review
+**Status:** Approved
 **Date:** 2026-12-02
 
 ## 1. Summary

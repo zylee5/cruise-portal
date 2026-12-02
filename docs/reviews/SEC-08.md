@@ -2,7 +2,7 @@
 
 **Task ID:** SEC-08
 **Title:** Passenger login throttling, progressive backoff, and domain-separated PIN lookup
-**Status:** Ready for review
+**Status:** Approved
 **Date:** 2026-12-02
 
 ## 1. Summary
