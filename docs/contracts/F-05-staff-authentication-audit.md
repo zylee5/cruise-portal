@@ -178,7 +178,9 @@ Generate attribution/time server-side. Exclude secrets, request bodies, session 
 - Persist required audit-read events before returning protected data. Required persistence failure returns `503`.
 - Return success/cookie changes only after commit. A delivery failure after commit is ambiguous, not a reason to undo committed state.
 - Lock existing session rows before CSRF changes, login rotation, or logout. Recheck state/expiry. Never recreate deleted sessions from stale objects.
-- Verify at most two staff or passenger sign-ins concurrently per backend process. Allow two additional requests to wait up to two seconds before opening a transaction. Return `503 SERVICE_UNAVAILABLE` when the queue is full or the wait expires. A capacity refusal adds no credential failure.
+- Verify at most two staff sign-ins and two passenger sign-ins concurrently per backend process in portal-isolated `LoginCapacity` pools, each allowing two additional waiting requests for up to two seconds (`SEC-09`). Acquire verification permits only after CSRF and credential format validation pass. Return `503 SERVICE_UNAVAILABLE` when the portal pool is full or the wait expires. A capacity refusal adds no credential failure.
+- Anonymous CSRF sessions expire after 5 minutes of inactivity and expand to 30 minutes on sign-in; expired-session cleanup deletes rows in bounded batches of 1000 (`SEC-09`).
+- Unauthenticated `GET /api/v1/staff/auth/csrf` executes in a short standalone transaction without acquiring the shared staff advisory lock (`SEC-09`).
 - Check CSRF and current restrictions before password verification. Release the transaction before hashing the password. Recheck the session, credential, account state, expiration, and restrictions under lock before recording the result.
 - For login, acquire the session row lock before `pg_advisory_xact_lock(hashtextextended(login_key, 0))`. Then access guard rows.
 - Read PostgreSQL `clock_timestamp()` after locking for rate-limit calculations. Guard cleanup uses the same advisory lock, without session locks.

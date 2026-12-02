@@ -448,6 +448,35 @@ class DiningMenusTests {
     }
 
     @Test
+    void unattachedMenuUploadEnforcesSingleCheckingAndFivePassedLimit() throws Exception {
+        MenuSampleWriter.main(new String[] {samples.toString()});
+        byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
+        // Concurrent second unattached CHECKING upload on the same restaurant returns 409 FILE_CHECK_RUNNING.
+        var first = uploadNew(UUID.randomUUID().toString(), good, "one.png");
+        assertThat(first.status()).isEqualTo(202);
+        assertCode(uploadNew(UUID.randomUUID().toString(), good, "two.png"), "FILE_CHECK_RUNNING");
+        worker.check(fileRow(UUID.fromString(json(first).path("id").asString())));
+
+        // Fill up to 5 unattached PASSED files, then verify 6th returns 409 FILE_LIMIT_REACHED.
+        UUID fifthId = null;
+        for (int i = 2; i <= 5; i++) {
+            var res = uploadNew(UUID.randomUUID().toString(), good, "file-" + i + ".png");
+            assertThat(res.status()).isEqualTo(202);
+            fifthId = UUID.fromString(json(res).path("id").asString());
+            worker.check(fileRow(fifthId));
+        }
+        var sixth = uploadNew(UUID.randomUUID().toString(), good, "sixth.png");
+        assertThat(sixth.status()).isEqualTo(409);
+        assertCode(sixth, "FILE_LIMIT_REACHED");
+
+        // Dismissing one unattached PASSED file frees a slot so another upload succeeds.
+        assertThat(call("POST", "/dining/menu-files/" + fifthId + "/dismiss", map("mutationId", UUID.randomUUID())).status())
+                .isEqualTo(200);
+        var seventh = uploadNew(UUID.randomUUID().toString(), good, "seventh.png");
+        assertThat(seventh.status()).isEqualTo(202);
+    }
+
+    @Test
     void aPassedReplacementWaitsForPublishChanges() throws Exception {
         MenuSampleWriter.main(new String[] {samples.toString()});
         byte[] good = Files.readAllBytes(samples.resolve("menu.png"));

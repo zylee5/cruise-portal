@@ -1,21 +1,36 @@
 package com.cruiseportal.staffaccess.password;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** JDBC queries for staff credential replacement and account activation (F-06). */
+/** JDBC queries for staff credential replacement and account activation (F-06, SEC-09). */
 @Repository
 class StaffCredentialRepository {
+    record TemporaryCredential(UUID credentialId, UUID accountId, String passwordHash, Instant expiresAt) {}
+
     private final JdbcTemplate jdbc;
 
     StaffCredentialRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    String findPasswordHash(UUID accountId) {
-        return jdbc.queryForObject("SELECT password_hash FROM staff_credential WHERE staff_account_id=?",
-                String.class, accountId);
+    Optional<TemporaryCredential> findTemporaryCredential(UUID accountId) {
+        return jdbc.query("""
+                SELECT id, staff_account_id, password_hash, expires_at
+                FROM staff_credential
+                WHERE staff_account_id = ? AND kind = 'TEMPORARY' AND expires_at > clock_timestamp()
+                """, (rs, n) -> {
+                    Timestamp expires = rs.getTimestamp("expires_at");
+                    return new TemporaryCredential(
+                            rs.getObject("id", UUID.class),
+                            rs.getObject("staff_account_id", UUID.class),
+                            rs.getString("password_hash"),
+                            expires == null ? null : expires.toInstant());
+                }, accountId).stream().findFirst();
     }
 
     void updatePermanentPassword(UUID accountId, String passwordHash) {

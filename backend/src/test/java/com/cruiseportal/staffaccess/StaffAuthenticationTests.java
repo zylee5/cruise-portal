@@ -308,18 +308,69 @@ class StaffAuthenticationTests {
     void capacityRefusalPreservesTheAnonymousSessionAndFailureBudget() {
         String id = account(false);
         var anonymous = csrf(null);
-        assertThat(loginSlots.tryAcquire()).isTrue();
-        assertThat(loginSlots.tryAcquire()).isTrue();
+        assertThat(loginSlots.tryAcquireStaff()).isTrue();
+        assertThat(loginSlots.tryAcquireStaff()).isTrue();
         try {
             assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
                     Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(503);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM staff_login_guard WHERE login_key=?", Integer.class, id)).isZero();
         } finally {
-            loginSlots.release();
-            loginSlots.release();
+            loginSlots.releaseStaff();
+            loginSlots.releaseStaff();
         }
         assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
                 Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(200);
+    }
+
+    @Test
+    void saturatingPassengerLoginCapacityDoesNotBlockStaffLoginAndBadRequestsSkipCapacity() {
+        String id = account(false);
+        var anonymous = csrf(null);
+        assertThat(loginSlots.tryAcquirePassenger()).isTrue();
+        assertThat(loginSlots.tryAcquirePassenger()).isTrue();
+        try {
+            assertThat(call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
+                    Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(200);
+        } finally {
+            loginSlots.releasePassenger();
+            loginSlots.releasePassenger();
+        }
+        // Invalid CSRF and malformed login bodies are rejected before acquiring a staff LoginCapacity permit.
+        var second = csrf(null);
+        assertThat(loginSlots.tryAcquireStaff()).isTrue();
+        assertThat(loginSlots.tryAcquireStaff()).isTrue();
+        try {
+            assertThat(call("POST", "/auth/login", second.cookie(), "wrong-csrf",
+                    Map.of("staffId", id, "password", PASSWORD)).status()).isEqualTo(403);
+            assertThat(call("POST", "/auth/login", second.cookie(), token(second),
+                    Map.of("staffId", "NOT-VALID", "password", PASSWORD)).status()).isEqualTo(400);
+        } finally {
+            loginSlots.releaseStaff();
+            loginSlots.releaseStaff();
+        }
+    }
+
+    @Test
+    void anonymousCsrfSessionsExpireInFiveMinutesExpandOnLoginAndCleanupInBatches() {
+        String id = account(false);
+        var anonymous = csrf(null);
+        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM spring_session WHERE session_id=?",
+                Integer.class, anonymous.cookie())).isEqualTo(300);
+        var signedIn = call("POST", "/auth/login", anonymous.cookie(), token(anonymous),
+                Map.of("staffId", id, "password", PASSWORD));
+        assertThat(signedIn.status()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM spring_session WHERE session_id=?",
+                Integer.class, signedIn.cookie())).isEqualTo(1800);
+
+        // Insert > 1000 expired anonymous rows and verify batched cleanup removes all of them.
+        jdbc.update("""
+                INSERT INTO spring_session(primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time)
+                SELECT 'sec09-exp-' || g, 'sec09-sid-' || g, 1, 1, 300, 1
+                FROM generate_series(1, 1050) AS g
+                """);
+        staffSessions.cleanupExpired();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM spring_session WHERE primary_id LIKE 'sec09-exp-%'",
+                Integer.class)).isZero();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -648,4 +699,45 @@ class StaffAuthenticationTests {
         System.out.println("Local container Argon2id encode benchmark: " + elapsed + " ms");
     }
 
+    @Test
+    void passwordChangeRunsArgon2OutsideGlobalLockAndSkipsHashingOnReuse() throws Exception {
+        String id = account(false);
+        String other = account(false);
+        var otherSession = login(other);
+        jdbc.update("UPDATE staff_credential SET kind='TEMPORARY',expires_at=clock_timestamp()+interval '1 hour' "
+                + "WHERE staff_account_id=(SELECT id FROM staff_account WHERE staff_id=?)", id);
+        String tempCookie = login(id).cookie();
+        String tempCsrf = token(csrf(tempCookie));
+
+        // Reuse (newPassword == temporaryPassword) short-circuits without invoking Argon2id.
+        org.mockito.Mockito.clearInvocations(encoder);
+        var reuse = call("POST", "/auth/password", tempCookie, tempCsrf,
+                Map.of("temporaryPassword", PASSWORD, "newPassword", PASSWORD, "confirmPassword", PASSWORD));
+        assertThat(reuse.status()).isEqualTo(400);
+        org.mockito.Mockito.verify(encoder, org.mockito.Mockito.never()).matches(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(encoder, org.mockito.Mockito.never()).encode(org.mockito.ArgumentMatchers.any());
+
+        // Real password change executes Argon2id outside any transaction/global lock so concurrent staff requests proceed.
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var resume = new java.util.concurrent.CountDownLatch(1);
+        var txActive = new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            txActive.set(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            started.countDown();
+            assertThat(resume.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(encoder).matches(org.mockito.ArgumentMatchers.eq(PASSWORD), org.mockito.ArgumentMatchers.anyString());
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = pool.submit(() -> call("POST", "/auth/password", tempCookie, tempCsrf,
+                    Map.of("temporaryPassword", PASSWORD, "newPassword", "New-Disposable-Password-99",
+                            "confirmPassword", "New-Disposable-Password-99")));
+            assertThat(started.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(txActive.get()).isFalse();
+            assertThat(call("GET", "/auth/session", otherSession.cookie(), null, Map.of()).status()).isEqualTo(200);
+            resume.countDown();
+            assertThat(pending.get(15, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(204);
+        } finally {
+            org.mockito.Mockito.reset(encoder);
+        }
+    }
 }

@@ -122,19 +122,72 @@ class PassengerAuthenticationTests {
     }
 
     @Autowired private com.cruiseportal.LoginCapacity loginSlots;
+    @MockitoSpyBean private org.springframework.security.crypto.argon2.Argon2PasswordEncoder encoder;
 
     @Test
     void excessLoginWorkIsRefusedBeforeRecordingAFailure() throws Exception {
         var anonymous = csrf(null);
-        assertThat(loginSlots.tryAcquire()).isTrue();
-        assertThat(loginSlots.tryAcquire()).isTrue();
+        assertThat(loginSlots.tryAcquirePassenger()).isTrue();
+        assertThat(loginSlots.tryAcquirePassenger()).isTrue();
         try {
             assertError(login(anonymous, "CAPACITY-TEST", "123456"), 503, "SERVICE_UNAVAILABLE");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_login_guard WHERE login_key='CAPACITY-TEST'", Integer.class)).isZero();
+            // Invalid CSRF and malformed credentials are rejected before consuming a passenger LoginCapacity permit.
+            assertError(login(session(anonymous), "wrong-csrf", "CAPACITY-TEST", "123456"), 403, "CSRF_INVALID");
+            assertError(login(anonymous, "CAPACITY-TEST", "badpin"), 400, "INVALID_REQUEST");
         } finally {
-            loginSlots.release();
-            loginSlots.release();
+            loginSlots.releasePassenger();
+            loginSlots.releasePassenger();
         }
+    }
+
+    @Test
+    void passengerArgon2RunsOutsideTransactionAndRechecksCredentialSnapshot() throws Exception {
+        var anonymous = csrf(null);
+        var started = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var txActiveDuringHash = new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            txActiveDuringHash.set(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            started.countDown();
+            assertThat(resume.await(15, TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(encoder).matches(org.mockito.ArgumentMatchers.eq(ADA_PIN), org.mockito.ArgumentMatchers.anyString());
+        UUID adaId = passengerId("Ada");
+        String originalHash = jdbc.queryForObject("SELECT pin_hash FROM passenger_credential WHERE passenger_id=?", String.class, adaId);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = pool.submit(() -> login(anonymous, NOVEMBER, ADA_PIN));
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(txActiveDuringHash.get()).isFalse();
+            // Rotate credential hash concurrently while Phase 2 Argon2id is running.
+            jdbc.update("UPDATE passenger_credential SET pin_hash = ? WHERE passenger_id = ?", originalHash + "x", adaId);
+            resume.countDown();
+            var response = pending.get(15, TimeUnit.SECONDS);
+            assertError(response, 401, "INVALID_CREDENTIALS");
+        } finally {
+            org.mockito.Mockito.reset(encoder);
+            jdbc.update("UPDATE passenger_credential SET pin_hash = ? WHERE passenger_id = ?", originalHash, adaId);
+        }
+    }
+
+    @Test
+    void anonymousPassengerCsrfSessionsExpireInFiveMinutesAndCleanupInBatches() throws Exception {
+        var anonymous = csrf(null);
+        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM passenger_session WHERE session_id=?",
+                Integer.class, session(anonymous))).isEqualTo(300);
+        var signedIn = login(anonymous, NOVEMBER, ADA_PIN);
+        assertThat(signedIn.getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM passenger_session WHERE session_id=?",
+                Integer.class, session(signedIn))).isEqualTo(1800);
+
+        jdbc.update("""
+                INSERT INTO passenger_session(primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time)
+                SELECT 'sec09-pax-' || g, 'sec09-psid-' || g, 1, 1, 300, 1
+                FROM generate_series(1, 1050) AS g
+                """);
+        passengerLogin.cleanup();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM passenger_session WHERE primary_id LIKE 'sec09-pax-%'",
+                Integer.class)).isZero();
     }
 
     @Test

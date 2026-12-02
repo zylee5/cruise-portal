@@ -54,7 +54,10 @@ class StaffCsrfTokenRepository implements CsrfTokenRepository {
     public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
         // Invalid POST requests must not allocate anonymous sessions or issue cookies.
         if (request.getMethod().equals("GET") && request.getRequestURI().equals("/api/v1/staff/auth/csrf")) {
-            var session = sessions.saveCsrf(cookie(request), token == null ? null : token.getToken());
+            Session existing = Boolean.TRUE.equals(request.getAttribute(SESSION_LOADED))
+                    ? (Session) request.getAttribute(SESSION)
+                    : sessions.lockSession(cookie(request));
+            var session = sessions.saveCsrf(existing, token == null ? null : token.getToken());
             request.setAttribute(COOKIE, session.getId());
         }
     }

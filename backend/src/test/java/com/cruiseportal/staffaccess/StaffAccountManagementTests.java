@@ -534,4 +534,58 @@ class StaffAccountManagementTests extends StaffManagementTestSupport {
             }
         }
     }
+
+    @Test
+    void temporaryPasswordChangeShortCircuitsReuseAuditsFailuresAndRevokesOnFifthFailure() throws Exception {
+        String admin = login(permanent(true), PASSWORD);
+        String id = create(admin, identity());
+        String temporary = temp(id);
+        String restricted = login(id, temporary);
+
+        // Set last_access_time in the past to verify reuse rejection does NOT renew activity.
+        long past = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant().toEpochMilli() - 60_000;
+        jdbc.update("""
+                UPDATE spring_session_attributes SET attribute_bytes = convert_to(?, 'UTF8')
+                WHERE attribute_name = 'lastForegroundActionAt'
+                  AND session_primary_id = (SELECT primary_id FROM spring_session WHERE session_id = ?)
+                """, "{\"long\":" + past + "}", restricted);
+        jdbc.update("UPDATE spring_session SET last_access_time=?, expiry_time=? WHERE session_id=?",
+                past, past + 1_800_000, restricted);
+
+        // Reuse short-circuits with 400 INVALID_REQUEST on newPassword without renewing activity or recording a failure audit.
+        var reuse = write("POST", "/auth/password", restricted,
+                Map.of("temporaryPassword", temporary, "newPassword", temporary, "confirmPassword", temporary));
+        assertThat(reuse.status()).isEqualTo(400);
+        assertThat(reuse.body().get("fields").get(0).asString()).isEqualTo("newPassword");
+        assertThat(jdbc.queryForObject("SELECT last_access_time FROM spring_session WHERE session_id=?", Long.class, restricted))
+                .isEqualTo(past);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM audit_event WHERE action='STAFF_PASSWORD_CHANGE' AND target_id=?",
+                Integer.class, id)).isZero();
+
+        // 4 wrong temporaryPassword attempts return 401, keep session alive, and record FAILURE audit events.
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            var wrong = write("POST", "/auth/password", restricted,
+                    Map.of("temporaryPassword", "Wrong temporary password " + attempt,
+                            "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD));
+            assertThat(wrong.status()).isEqualTo(401);
+            assertThat(wrong.body().get("code").asString()).isEqualTo("INVALID_CREDENTIALS");
+            assertThat(read("/auth/session", restricted).status()).isEqualTo(200);
+        }
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM audit_event WHERE action='STAFF_PASSWORD_CHANGE' AND target_id=? AND outcome='FAILURE' AND reason_code='INVALID_CREDENTIALS'",
+                Integer.class, id)).isEqualTo(4);
+
+        // 5th consecutive wrong temporaryPassword revokes the temporary session and clears the cookie.
+        var fifth = write("POST", "/auth/password", restricted,
+                Map.of("temporaryPassword", "Wrong temporary password 5",
+                        "newPassword", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD));
+        assertThat(fifth.status()).isEqualTo(401);
+        assertThat(fifth.body().get("code").asString()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(fifth.cookie()).isEmpty();
+        assertThat(read("/auth/session", restricted).status()).isEqualTo(401);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM audit_event WHERE action='STAFF_PASSWORD_CHANGE' AND target_id=? AND outcome='FAILURE' AND reason_code='INVALID_CREDENTIALS'",
+                Integer.class, id)).isEqualTo(5);
+    }
 }

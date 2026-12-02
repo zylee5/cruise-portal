@@ -272,7 +272,7 @@ Apply the F-05 transaction rules, with passenger tables and keys:
 - Run guard and session cleanup every minute with the F-05 rules.
 - PIN issue for one passenger is one transaction. A unique-constraint violation generates a new PIN (Decision 2).
 
-**Clarification, 28 November 2026, developer decision:** Passenger login verifies the PIN inside the login transaction. This is an exception to the F-05 rule "Release the transaction before hashing the password." `LoginCapacity` limits concurrent verifications to two for each backend process. Review this exception if the Argon2id benchmark on the target server shows a long verification time.
+**Amended by [SEC-09](SEC-09-lock-and-quota-hardening.md) (2 December 2026):** Passenger login now runs in two phases so `Argon2PasswordEncoder.matches` executes outside any database transaction or advisory lock under a passenger-isolated `LoginCapacity` pool (acquired only after CSRF and credential format validation), and Phase 3 re-verifies the session, restriction guard, and credential snapshot before signing in or recording a failure. Anonymous CSRF sessions expire after 5 minutes and expand to 30 minutes upon sign-in; cleanup deletes expired sessions in bounded batches of 1000.
 
 ## 5. Acceptance Checks
 

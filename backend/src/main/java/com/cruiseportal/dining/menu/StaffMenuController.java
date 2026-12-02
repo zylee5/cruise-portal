@@ -305,11 +305,13 @@ class StaffMenuController {
                             schema = @Schema(implementation = MenuFileResponse.class))))
     ResponseEntity<MenuFileResponse> uploadNewMenuFile(@PathVariable UUID restaurantId, HttpServletRequest http) {
         UUID reqId = requestId(http);
-        files.authorizeUploadForRestaurant(restaurantId, reqId);
+        UUID actorAccountId = files.authorizeUploadForRestaurant(restaurantId, reqId);
         http.setAttribute(DeferredTransfer.ATTRIBUTE, new DeferredTransfer.Upload(
-                input -> files.stageUpload(input.mutationId(), input.content()),
+                input -> files.stageUpload(actorAccountId, restaurantId, false, input.mutationId(), input.content()),
                 staged -> completeUpload(new UploadCommand(restaurantId, false, staged.mutationId(),
-                        staged.content(), staged.filename(), staged.stagedKey(), reqId), reqId)));
+                        staged.content(), staged.filename(), staged.stagedKey(), reqId), reqId),
+                files::discardStagedUpload,
+                files::queueOrphanDeletion));
         return ResponseEntity.noContent().build();
     }
 
@@ -324,11 +326,13 @@ class StaffMenuController {
                             schema = @Schema(implementation = MenuFileResponse.class))))
     ResponseEntity<MenuFileResponse> uploadReplacementFile(@PathVariable UUID menuId, HttpServletRequest http) {
         UUID reqId = requestId(http);
-        files.authorizeUploadForMenu(menuId, reqId);
+        UUID actorAccountId = files.authorizeUploadForMenu(menuId, reqId);
         http.setAttribute(DeferredTransfer.ATTRIBUTE, new DeferredTransfer.Upload(
-                input -> files.stageUpload(input.mutationId(), input.content()),
+                input -> files.stageUpload(actorAccountId, menuId, true, input.mutationId(), input.content()),
                 staged -> completeUpload(new UploadCommand(menuId, true, staged.mutationId(),
-                        staged.content(), staged.filename(), staged.stagedKey(), reqId), reqId)));
+                        staged.content(), staged.filename(), staged.stagedKey(), reqId), reqId),
+                files::discardStagedUpload,
+                files::queueOrphanDeletion));
         return ResponseEntity.noContent().build();
     }
 
@@ -457,12 +461,14 @@ class StaffMenuController {
     private DeferredTransfer.Result completeUpload(UploadCommand command, UUID requestId) {
         try {
             var result = files.completeUpload(command);
-            return new DeferredTransfer.Result(result.status(), menuFile(result.file()));
+            return new DeferredTransfer.Result(result.status(), menuFile(result.file()),
+                    result.replayed() && command.stagedKey() != null);
         } catch (DiningProblem problem) {
-            return new DeferredTransfer.Result(problem.status(), problem.toApiError(requestId));
+            return new DeferredTransfer.Result(problem.status(), problem.toApiError(requestId),
+                    command.stagedKey() != null);
         } catch (AccessDeniedException denied) {
             return new DeferredTransfer.Result(403, ApiError.of("ACCESS_DENIED",
-                    "You do not have access to this operation.", requestId));
+                    "You do not have access to this operation.", requestId), command.stagedKey() != null);
         }
     }
 

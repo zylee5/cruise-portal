@@ -2,7 +2,6 @@ package com.cruiseportal.passenger.portal;
 
 import com.cruiseportal.ApiError;
 import com.cruiseportal.DeferredResponse;
-import com.cruiseportal.LoginCapacity;
 import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.RequestFailureLog;
 import com.cruiseportal.SessionActivity;
@@ -96,6 +95,7 @@ class PassengerApi extends OncePerRequestFilter {
         Session session;
         PassengerAccessService.SignedIn passenger;
         String newCsrfCookie;
+        PassengerLogin.PendingLogin pendingLogin;
         Result result;
 
         RequestState(UUID id, AuthRoute route, Input input) {
@@ -108,17 +108,15 @@ class PassengerApi extends OncePerRequestFilter {
     private final PassengerLogin login;
     private final PassengerAccessService access;
     private final PassengerSessions sessions;
-    private final LoginCapacity loginSlots;
     private final ObjectMapper mapper;
     private final PortalOpenApi openApi;
     private final TransactionTemplate transactions;
 
     PassengerApi(PassengerLogin login, PassengerAccessService access, PassengerSessions sessions, ObjectMapper mapper,
-            PlatformTransactionManager manager, LoginCapacity loginSlots, PortalOpenApi openApi) {
+            PlatformTransactionManager manager, PortalOpenApi openApi) {
         this.login = login;
         this.access = access;
         this.sessions = sessions;
-        this.loginSlots = loginSlots;
         this.mapper = mapper;
         this.openApi = openApi;
         this.transactions = new TransactionTemplate(manager);
@@ -136,7 +134,6 @@ class PassengerApi extends OncePerRequestFilter {
         }
         Result result;
         DeferredResponse deferred = null;
-        boolean admitted = false;
         AuthRoute route = null;
         HttpServletRequest dispatched = request;
         try {
@@ -179,17 +176,13 @@ class PassengerApi extends OncePerRequestFilter {
             }
             var state = new RequestState(id, route, input);
             dispatched.setAttribute(REQUEST_STATE, state);
-            if (route == AuthRoute.LOGIN) {
-                admitted = loginSlots.tryAcquire();
-                if (!admitted) {
-                    write(response, error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id));
-                    return;
-                }
-            }
             var buffered = new DeferredResponse(response);
             deferred = buffered;
             HttpServletRequest activeRequest = dispatched;
             result = transactions.execute(status -> transact(activeRequest, buffered, chain, state));
+            if (state.pendingLogin != null) {
+                result = toLoginResult(state.pendingLogin.finish(), id);
+            }
         } catch (IllegalArgumentException | JacksonException invalid) {
             result = error(400, "INVALID_REQUEST", "Some details aren't valid. Check the highlighted fields.", id);
         } catch (Exception unavailable) {
@@ -197,9 +190,6 @@ class PassengerApi extends OncePerRequestFilter {
             RequestFailureLog.unavailable(id, routeTemplate(dispatched, route), unavailable);
             result = error(503, "SERVICE_UNAVAILABLE", "The service is unavailable. Try again later.", id);
         } finally {
-            if (admitted) {
-                loginSlots.release();
-            }
             request.removeAttribute(REQUEST_STATE);
             request.removeAttribute(ApiError.REQUEST_ID_ATTRIBUTE);
             SecurityContextHolder.clearContext();
@@ -232,6 +222,9 @@ class PassengerApi extends OncePerRequestFilter {
         if (state.result != null) {
             return state.result;
         }
+        if (state.pendingLogin != null) {
+            return null;
+        }
         if (state.passenger != null && renewsActivity(request, response.getStatus())) {
             sessions.renew(state.session);
         }
@@ -245,36 +238,38 @@ class PassengerApi extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        if (state.route == AuthRoute.LOGIN) {
+            if (state.passenger != null) {
+                state.result = error(409, "ALREADY_AUTHENTICATED", "You are already signed in.", state.id);
+            } else {
+                state.pendingLogin = login.prepare(state.session, state.input.reference(), state.input.pin(), state.id);
+            }
+            return;
+        }
         state.result = switch (state.route) {
             case CSRF -> {
                 var token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
                 String value = token.getToken();
                 yield new Result(200, Map.of("token", value, "headerName", token.getHeaderName()), state.newCsrfCookie);
             }
-            case LOGIN -> signIn(state);
             case SESSION -> state.passenger == null ? authenticationRequired(state.id, null)
                     : new Result(200, new Name(state.passenger.summary().givenName()), null);
             case LOGOUT -> {
                 login.logout(state.session, state.passenger, state.id);
                 yield new Result(204, null, "");
             }
-            case OPENAPI -> throw new IllegalStateException("OpenAPI route handled before security dispatch");
+            case LOGIN, OPENAPI -> throw new IllegalStateException("Route handled before security dispatch");
         };
     }
 
-    private Result signIn(RequestState state) {
-        if (state.passenger != null) {
-            return error(409, "ALREADY_AUTHENTICATED", "You are already signed in.", state.id);
-        }
-        var outcome = login.login(state.session, state.input.reference(), state.input.pin(), state.id);
-        if (outcome.retryAfter() != null) {
-            var error = error(429, "LOGIN_RESTRICTED", "Sign-in is temporarily restricted. Try again later.", state.id);
-            return new Result(error.status(), error.body(), null, outcome.retryAfter());
-        }
-        if (outcome.passenger() == null) {
-            return error(401, "INVALID_CREDENTIALS", "Sign-in failed. Check your booking reference and PIN.", state.id);
-        }
-        return new Result(200, new Name(outcome.passenger().summary().givenName()), state.session.getId());
+    private static Result toLoginResult(PassengerLogin.Outcome outcome, UUID requestId) {
+        return switch (outcome) {
+            case PassengerLogin.Outcome.Authenticated authenticated ->
+                    new Result(200, new Name(authenticated.passenger().summary().givenName()), authenticated.cookie());
+            case PassengerLogin.Outcome.Rejected rejected ->
+                    new Result(rejected.status(), ApiError.of(rejected.code(), rejected.message(), requestId),
+                            null, rejected.retryAfter());
+        };
     }
 
     void authenticationRequired(HttpServletRequest request) {

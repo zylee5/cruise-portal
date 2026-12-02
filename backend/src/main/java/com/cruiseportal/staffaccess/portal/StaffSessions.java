@@ -1,5 +1,6 @@
 package com.cruiseportal.staffaccess.portal;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -20,13 +21,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Staff JDBC session storage and bounded global staff lock coordination (F-05, F-06 §4, F-07, ARC-10).
+ * Staff JDBC session storage and bounded global staff lock coordination (F-05, F-06 §4, F-07, ARC-10, SEC-09).
  * Public within the staffaccess module only.
  */
 @Component
 public class StaffSessions {
     public static final Duration INACTIVITY_LIMIT = Duration.ofMinutes(30);
+    public static final Duration ANONYMOUS_INACTIVITY_LIMIT = Duration.ofMinutes(5);
     public static final String CLEAR_COOKIE_ATTRIBUTE = StaffSessions.class.getName() + ".clearCookie";
+    public static final String PENDING_WORK_ATTRIBUTE = StaffSessions.class.getName() + ".pendingWork";
+    public static final String SKIP_ACTIVITY_RENEWAL_ATTRIBUTE = StaffSessions.class.getName() + ".skipActivityRenewal";
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    private static final int CLEANUP_MAX_BATCHES = 100;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> CREDENTIAL_MODES = Set.of("PERMANENT", "TEMPORARY");
 
@@ -50,6 +56,11 @@ public class StaffSessions {
 
     public long lockWaitTimeoutMs() {
         return lockWaitTimeoutMs;
+    }
+
+    /** Executes work in a standalone database transaction without acquiring the global staff advisory lock (SEC-09). */
+    public <T> T inTransaction(Supplier<T> work) {
+        return transaction.execute(status -> work.get());
     }
 
     /**
@@ -102,8 +113,9 @@ public class StaffSessions {
             return null;
         }
         var session = sessions.findById(cookie);
+        boolean authenticated = session.getAttribute("staffAccountId") != null;
         boolean expired = false;
-        if (session.getAttribute("staffAccountId") != null) {
+        if (authenticated) {
             Long last = session.getAttribute("lastForegroundActionAt");
             String mode = session.getAttribute("credentialMode");
             expired = last == null || checkedAt - last >= INACTIVITY_LIMIT.toMillis()
@@ -117,14 +129,20 @@ public class StaffSessions {
             sessions.deleteById(cookie);
             return null;
         }
-        session.setMaxInactiveInterval(INACTIVITY_LIMIT);
+        session.setMaxInactiveInterval(authenticated ? INACTIVITY_LIMIT : ANONYMOUS_INACTIVITY_LIMIT);
         return session;
     }
 
     public Session saveCsrf(String cookie, String token) {
-        var session = lockSession(cookie);
+        return saveCsrf(lockSession(cookie), token);
+    }
+
+    public Session saveCsrf(Session existing, String token) {
+        var session = existing;
         if (session == null) {
             session = sessions.createSession();
+            session.setLastAccessedTime(now());
+            session.setMaxInactiveInterval(ANONYMOUS_INACTIVITY_LIMIT);
         }
         session.setAttribute("csrfToken", token);
         sessions.save(session);
@@ -138,8 +156,13 @@ public class StaffSessions {
 
     public void renewActivity(Session session) {
         Instant actionTime = now();
+        session.setMaxInactiveInterval(INACTIVITY_LIMIT);
         session.setAttribute("lastForegroundActionAt", actionTime.toEpochMilli());
         session.setLastAccessedTime(actionTime);
+        sessions.save(session);
+    }
+
+    public void saveWithoutRenewing(Session session) {
         sessions.save(session);
     }
 
@@ -161,11 +184,26 @@ public class StaffSessions {
     }
 
     public void cleanupExpired() {
-        jdbc.update("DELETE FROM spring_session WHERE expiry_time <= ?", now().toEpochMilli());
+        long cutoff = now().toEpochMilli();
+        for (int batch = 0; batch < CLEANUP_MAX_BATCHES; batch++) {
+            int deleted = jdbc.update("""
+                    DELETE FROM spring_session
+                    WHERE primary_id IN (
+                        SELECT primary_id FROM spring_session WHERE expiry_time <= ? LIMIT ?
+                    )
+                    """, cutoff, CLEANUP_BATCH_SIZE);
+            if (deleted < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
     }
 
     public Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
+    }
+
+    public static String sessionCookie(HttpServletRequest request) {
+        return StaffCsrfTokenRepository.cookie(request);
     }
 
     public static String token() {

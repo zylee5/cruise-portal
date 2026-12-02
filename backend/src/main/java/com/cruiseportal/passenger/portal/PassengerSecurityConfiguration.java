@@ -1,6 +1,5 @@
 package com.cruiseportal.passenger.portal;
 
-import com.cruiseportal.LoginCapacity;
 import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.passenger.login.PassengerLogin;
 import com.cruiseportal.passenger.profile.PassengerAccessService;
@@ -26,8 +25,8 @@ class PassengerSecurityConfiguration {
     @Order(1)
     SecurityFilterChain passengerChain(HttpSecurity http, PassengerLogin login, PassengerAccessService access,
             PassengerSessions sessions, ObjectMapper mapper, PlatformTransactionManager manager,
-            LoginCapacity loginSlots, PortalOpenApi openApi) throws Exception {
-        var api = new PassengerApi(login, access, sessions, mapper, manager, loginSlots, openApi);
+            PortalOpenApi openApi) throws Exception {
+        var api = new PassengerApi(login, access, sessions, mapper, manager, openApi);
         var headersOnly = new CsrfTokenRequestAttributeHandler() {
             @Override
             public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {
