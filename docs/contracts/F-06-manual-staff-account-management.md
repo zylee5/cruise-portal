@@ -13,6 +13,7 @@ Task-completion approval remains separate.
 **Amendment:** [F-06.2](../IMPLEMENTATION_PLAN_Phase1.md#f-062--show-account-sign-in-status-and-identity-change-history) sign-in status, account record, disable reason, and identity timeline. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and "Signed in now" added to Decision 1.
 
 **Amendment:** [F-06.3](../IMPLEMENTATION_PLAN_Phase1.md#f-063--find-staff-accounts) search, status filter, and attention marks. The developer approved it and authorized implementation on 6 November 2026, with the recommended choice for each decision and an `ARCHIVED` status filter added to Decision 3.
+**Amendment:** [SEC-06](SEC-06-admin-account-lifecycle-boundary.md) (approved 2 December 2026): web-API status changes (`POST /accounts/{staffId}/status`) and recovery (`POST /accounts/{staffId}/recovery`) refuse any target holding one or more `staff_admin_permission` rows with `403 ACCESS_DENIED` and a `DENIED` audit row; the Staff Portal hides those buttons for administrative accounts and renders `"Operator CLI"` when `lastStatusChange.changedBy` is `null`; authorization runs before `DemoAccountGuard`.
 
 ## 1. Scope
 
@@ -633,7 +634,7 @@ The implementation details above specify document fields, confirmations, and add
 - For this Phase 1 foundation, acquire one exclusive application-wide staff transaction advisory lock before CSRF/session row locks on staff API requests.
 - Use the same advisory lock for local staff setup and fixture-completion writes. Acquire account locks afterward in UUID order.
 - Preserve F-05 login guard locking after session locks. Never acquire the shared staff lock after a session/account lock.
-- This deliberately serializes staff requests. It includes the Argon2id work of password change and temporary-password issue. Staff login verifies the password between two locked transactions, so login hashing does not hold the shared lock (F-05 login sequence). This rule favors a simple concurrency guarantee for the fictional MVP and limits staff throughput.
+- This deliberately serializes staff requests, including temporary-password issue. Staff login and `POST /auth/password` verify/hash passwords between two locked transactions under a staff `LoginCapacity` permit so Argon2id does not hold the shared lock (`F-05`, `SEC-09`). `POST /auth/password` short-circuits `newPassword == temporaryPassword` without hashing or renewing activity, records `STAFF_PASSWORD_CHANGE` (`FAILURE`, `INVALID_CREDENTIALS`) on wrong `temporaryPassword`, and revokes the temporary session after 5 consecutive failures (`SEC-09`). Unauthenticated `GET /auth/csrf` runs in a short standalone transaction without acquiring the shared lock (`SEC-09`).
 - Do not call object storage or the malware scanner while the shared staff advisory lock is held, unless a feature contract states the reason (developer decision, 28 November 2026).
 - Session and login-guard cleanup must not acquire the shared staff lock after acquiring their own locks. They must not resurrect sessions.
 - Serialize duplicate checks with identity creation/replacement. Concurrent matching requests must not create two accounts.

@@ -44,6 +44,8 @@ class StaffOperatorService {
 
     record PasswordResetResult(String staffId, String state, String temporaryPassword, Instant expiresAt) {}
 
+    record StatusChangeResult(String staffId, String fromState, String toState) {}
+
     static final class OperatorFailure extends RuntimeException {
         OperatorFailure(String message) {
             super(message);
@@ -127,6 +129,7 @@ class StaffOperatorService {
             AccountRow account = lockMutableAccount(normalizedStaffId);
             if ("ACTIVE".equals(account.state())
                     && requested.contains(ACCOUNT_MANAGE_PERMISSION)
+                    && repository.hasPermanentCredential(account.id())
                     && repository.hasAdminPermission(account.id(), ACCOUNT_MANAGE_PERMISSION)
                     && repository.countActiveAccountAdministrators() <= 1) {
                 throw new OperatorFailure(
@@ -164,6 +167,62 @@ class StaffOperatorService {
             auditAction(now, "STAFF_OPERATOR_PASSWORD_RESET", account.staffId());
             return new PasswordResetResult(account.staffId(), account.state(), temporaryPassword, expiresAt);
         });
+    }
+
+    StatusChangeResult disable(String staffId, String rawReason) {
+        String normalizedStaffId = requireStaffId(staffId);
+        String reason = requireValidReason(rawReason);
+        return transaction.execute(status -> {
+            repository.lockGlobalStaff();
+            AccountRow account = lockMutableAccount(normalizedStaffId);
+            if (!"ACTIVE".equals(account.state()) && !"PENDING_ACTIVATION".equals(account.state())) {
+                throw new OperatorFailure("Staff account cannot be disabled from state " + account.state() + ": "
+                        + account.staffId());
+            }
+            if ("ACTIVE".equals(account.state())
+                    && repository.hasPermanentCredential(account.id())
+                    && repository.hasAdminPermission(account.id(), ACCOUNT_MANAGE_PERMISSION)
+                    && repository.countActiveAccountAdministrators() <= 1) {
+                throw new OperatorFailure("Cannot disable the last active account administrator.");
+            }
+            Instant now = repository.now();
+            repository.updateAccountState(account.id(), account.state(), "DISABLED", reason);
+            repository.revokeAllSessions(account.id());
+            repository.incrementRevision(account.id());
+            auditAction(now, "STAFF_OPERATOR_DISABLE", account.staffId());
+            return new StatusChangeResult(account.staffId(), account.state(), "DISABLED");
+        });
+    }
+
+    StatusChangeResult reactivate(String staffId) {
+        String normalizedStaffId = requireStaffId(staffId);
+        return transaction.execute(status -> {
+            repository.lockGlobalStaff();
+            AccountRow account = lockMutableAccount(normalizedStaffId);
+            if (!"DISABLED".equals(account.state())) {
+                throw new OperatorFailure("Only DISABLED staff accounts can be reactivated (current state: "
+                        + account.state() + "): " + account.staffId());
+            }
+            String restored = account.activatedAt() == null ? "PENDING_ACTIVATION" : "ACTIVE";
+            Instant now = repository.now();
+            repository.updateAccountState(account.id(), "DISABLED", restored, null);
+            repository.revokeAllSessions(account.id());
+            repository.incrementRevision(account.id());
+            auditAction(now, "STAFF_OPERATOR_REACTIVATE", account.staffId());
+            return new StatusChangeResult(account.staffId(), "DISABLED", restored);
+        });
+    }
+
+    private static String requireValidReason(String rawReason) {
+        if (rawReason == null) {
+            throw new OperatorFailure("Disable reason is required (1 to 500 characters, no control characters).");
+        }
+        int length = rawReason.codePointCount(0, rawReason.length());
+        if (length < 1 || length > 500 || rawReason.isBlank()
+                || rawReason.codePoints().anyMatch(Character::isISOControl)) {
+            throw new OperatorFailure("Disable reason must be 1 to 500 non-blank characters with no control characters.");
+        }
+        return rawReason;
     }
 
     private ProtectedIdentity validateIdentity(IdentityInput input) {

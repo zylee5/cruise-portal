@@ -109,20 +109,98 @@ class DemoAccountGuardTests {
         }
 
         @Test
-        void aPublishedAccountCannotUploadMenuFiles() {
+        void unauthorizedCallersReceiveAccessDeniedBeforeDemoGuardProbing() {
+            String admin = venueAdmin();
             String target = guarded(this);
-            String other = permanent(false);
-            for (String staffId : List.of(target, other)) {
-                UUID id = jdbc.queryForObject("SELECT id FROM staff_account WHERE staff_id=?", UUID.class, staffId);
-                SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new StaffActor(id, staffId), null, List.of()));
-                // The dining request rolls back after a refusal. The audit record is written in its own transaction and stays.
-                new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status -> {
-                    assertThat(access.refuseDemoGuardedUpload("menu-files", UUID.randomUUID())).as(staffId).isEqualTo(staffId.equals(target));
-                    status.setRollbackOnly();
-                });
+            String ordinaryStaff = permanent(false);
+            String ordinary = login(ordinaryStaff, PASSWORD);
+            String restaurant = restaurant();
+            var held = role(admin, "dining.reservations.access");
+            jdbc.update("""
+                    INSERT INTO staff_venue_assignment(staff_account_id,role_id,restaurant_id)
+                    SELECT id,?::uuid,?::uuid FROM staff_account WHERE staff_id=?
+                    """, held.get("id").asString(), restaurant, target);
+
+            var responses = List.of(
+                    write("PUT", "/accounts/" + target + "/identity", ordinary, Map.of("mutationId", UUID.randomUUID().toString())),
+                    write("POST", "/accounts/" + target + "/status", ordinary, disableBody(this, admin, target)),
+                    write("POST", "/accounts/" + target + "/recovery", ordinary, mutation(admin, target)),
+                    write("PUT", "/accounts/" + target + "/assignments", ordinary, Map.of("mutationId", UUID.randomUUID().toString(),
+                            "expectedAssignmentRevision", 0, "assignments", List.of())),
+                    write("PUT", "/accounts/" + target + "/assignments/RESTAURANT/" + restaurant, ordinary,
+                            Map.of("mutationId", UUID.randomUUID().toString(), "expectedAssignmentRevision", 0, "roleId", held.get("id").asString())),
+                    write("PUT", "/roles/" + held.get("id").asString(), ordinary, Map.of("mutationId", UUID.randomUUID().toString())),
+                    write("POST", "/roles/" + held.get("id").asString() + "/delete", ordinary,
+                            Map.of("mutationId", UUID.randomUUID().toString(), "expectedRevision", 0)));
+            for (var response : responses) {
+                assertThat(response.status()).as(String.valueOf(response.body())).isEqualTo(403);
+                assertThat(response.body().path("code").asString()).isEqualTo("ACCESS_DENIED");
             }
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action='DEMO_ACCOUNT_GUARD' AND target_type='DINING_MENU' AND actor_staff_id=?",
-                    Integer.class, target)).isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action='DEMO_ACCOUNT_GUARD' AND actor_staff_id=?",
+                    Integer.class, ordinaryStaff)).isZero();
+        }
+
+        @Test
+        void allAccountsRefuseMenuFileUploadsWhenGuardIsOnAndPermissionChecksRunFirst() throws Exception {
+            String admin = venueAdmin();
+            String target = guarded(this);
+            String practice = permanent(false);
+            String noPerm = permanent(false);
+            String restaurant = restaurant();
+            String roleId = role(admin, "dining.menus.manage").get("id").asString();
+            assertThat(assign(admin, practice, restaurant, roleId, 0).status()).isEqualTo(200);
+            jdbc.update("""
+                    INSERT INTO staff_venue_assignment(staff_account_id,role_id,restaurant_id)
+                    SELECT id,?::uuid,?::uuid FROM staff_account WHERE staff_id=?
+                    """, roleId, restaurant, target);
+
+            // Both demo_guarded=true and demo_guarded=false accounts holding dining.menus.manage get 403 DEMO_ACCOUNT_PROTECTED.
+            for (String staffId : List.of(target, practice)) {
+                String cookie = login(staffId, PASSWORD);
+                String csrf = read("/auth/csrf", cookie).body().path("token").asString();
+                var res = uploadMenuFile("/dining/restaurants/" + restaurant + "/menu-files", cookie, csrf);
+                assertThat(res.getStatus()).as(staffId).isEqualTo(403);
+                var body = mapper.readTree(res.getContentAsByteArray());
+                assertThat(body.path("code").asString()).isEqualTo("DEMO_ACCOUNT_PROTECTED");
+                assertThat(body.path("message").asString())
+                        .isEqualTo("File uploads are blocked in the public demo. The seeded menus stay available.");
+                assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM audit_event WHERE action='DEMO_ACCOUNT_GUARD' AND target_type='DINING_MENU' AND actor_staff_id=?",
+                        Integer.class, staffId)).isEqualTo(1);
+            }
+
+            // A staff account without dining.menus.manage receives 403 ACCESS_DENIED and records no DEMO_ACCOUNT_GUARD audit row.
+            String noPermCookie = login(noPerm, PASSWORD);
+            String noPermCsrf = read("/auth/csrf", noPermCookie).body().path("token").asString();
+            var denied = uploadMenuFile("/dining/restaurants/" + restaurant + "/menu-files", noPermCookie, noPermCsrf);
+            assertThat(denied.getStatus()).isEqualTo(403);
+            assertThat(mapper.readTree(denied.getContentAsByteArray()).path("code").asString()).isEqualTo("ACCESS_DENIED");
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action='DEMO_ACCOUNT_GUARD' AND actor_staff_id=?",
+                    Integer.class, noPerm)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file WHERE restaurant_id=?::uuid",
+                    Integer.class, restaurant)).isZero();
+        }
+
+        private org.springframework.mock.web.MockHttpServletResponse uploadMenuFile(String path, String cookie, String csrf)
+                throws Exception {
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                    .addFilters(chain).build();
+            return mvc.perform(servletContext -> {
+                var request = new org.springframework.mock.web.MockHttpServletRequest(servletContext, "POST",
+                        "/api/v1/staff" + path);
+                request.setSecure(true);
+                request.setCookies(new jakarta.servlet.http.Cookie("STAFF_SESSION", cookie));
+                request.addHeader("X-CSRF-TOKEN", csrf);
+                request.setContentType("multipart/form-data; boundary=menu-boundary");
+                request.setContent(("--menu-boundary\r\nContent-Disposition: form-data; name=\"mutationId\"\r\n\r\n"
+                        + UUID.randomUUID()
+                        + "\r\n--menu-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"menu.png\"\r\n"
+                        + "Content-Type: image/png\r\n\r\nPNG\r\n--menu-boundary--\r\n")
+                        .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+                return request;
+            }).andReturn().getResponse();
         }
     }
 

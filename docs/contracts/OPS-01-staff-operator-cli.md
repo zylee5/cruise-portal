@@ -4,6 +4,7 @@
 **Date:** 2026-12-01
 **Sources:** [PRD v1.2 §§15.1–15.7, 16.6, 21](../PRD_v1.2.md), [TDD v0.17 §§2.1–2.3, 3.5, 5–6](../TDD_v0.17.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-06 contract](F-06-manual-staff-account-management.md), [F-08 contract](F-08-venue-scoped-access.md), [R-01 contract](R-01-restaurants-and-dining-sessions.md), [F-10 contract](F-10-cloud-deployment.md).
 **Approval:** Approved by the developer in chat on 1 December 2026. Task-completion approval remains separate.
+**Amendment:** [SEC-06](SEC-06-admin-account-lifecycle-boundary.md) (approved 2 December 2026): adds `cli disable <STAFF_ID> <REASON>` and `cli reactivate <STAFF_ID>` (`V19`), makes the operator CLI the sole lifecycle authority for accounts holding administrative permissions, and requires `staff_credential.kind = 'PERMANENT'` in the last-administrator safeguard for `revoke-admin` and `disable`.
 
 ## 1. Scope
 

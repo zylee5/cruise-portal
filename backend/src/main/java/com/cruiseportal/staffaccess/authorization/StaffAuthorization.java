@@ -139,16 +139,13 @@ public class StaffAuthorization implements StaffAccess {
         return staff;
     }
 
-    /** F-10 contract, Decision 13: refuses a menu file upload by a published demo account, and records the refusal. */
+    /** F-10 Decision 13 / SEC-05: refuses every menu file upload when DEMO_ACCOUNT_GUARD=on, and records the refusal. */
     @Override
     public boolean refuseDemoGuardedUpload(String targetId, UUID requestId) {
         if (!guard.enabled()) {
             return false;
         }
         StaffActor actor = currentActor();
-        if (!repository.isDemoGuardedByAccountId(actor.accountId())) {
-            return false;
-        }
         separateAudit.executeWithoutResult(status -> audit.append(new AuditEventDetails(Instant.now(), actor.accountId(),
                 actor.staffId(), "DEMO_ACCOUNT_GUARD", "DINING_MENU", targetId, "DENIED", requestId, "DEMO_ACCOUNT_PROTECTED")));
         return true;

@@ -17,7 +17,7 @@ public final class PassengerDemoSupport {
         var lookup = new PassengerPinLookup(keyFile);
         if (pin != null) {
             jdbc.update("INSERT INTO passenger_credential(passenger_id,booking_group_id,pin_hash,pin_lookup,state) VALUES (?,?,?,?,'ACTIVE')",
-                    passenger, group, new Argon2PasswordEncoder(16, 32, 1, 65536, 3).encode(pin), lookup.lookup(pin));
+                    passenger, group, new Argon2PasswordEncoder(16, 32, 1, 65536, 3).encode(pin), lookup.lookup(group, pin));
         }
         jdbc.update("INSERT INTO passenger_cruise_card(passenger_id,credential_hash) VALUES (?,?)", passenger, lookup.cardHash(card));
     }

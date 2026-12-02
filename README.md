@@ -147,6 +147,8 @@ bash tools/local/staff-cli.sh bootstrap-admin
 bash tools/local/staff-cli.sh grant-admin STAFF_ID PERMISSION...
 bash tools/local/staff-cli.sh revoke-admin STAFF_ID PERMISSION...
 bash tools/local/staff-cli.sh reset-password STAFF_ID
+bash tools/local/staff-cli.sh disable STAFF_ID "Reason"
+bash tools/local/staff-cli.sh reactivate STAFF_ID
 ```
 
 On the demo server (from an interactive operator shell, so one-time passwords are not written to automation logs):
@@ -156,6 +158,8 @@ sudo bash /opt/cruise-portal/staff-cli.sh bootstrap-admin
 sudo bash /opt/cruise-portal/staff-cli.sh grant-admin STAFF_ID PERMISSION...
 sudo bash /opt/cruise-portal/staff-cli.sh revoke-admin STAFF_ID PERMISSION...
 sudo bash /opt/cruise-portal/staff-cli.sh reset-password STAFF_ID
+sudo bash /opt/cruise-portal/staff-cli.sh disable STAFF_ID "Reason"
+sudo bash /opt/cruise-portal/staff-cli.sh reactivate STAFF_ID
 ```
 
 - `bootstrap-admin` refuses to run if an `ACTIVE` or `PENDING_ACTIVATION` account already holds `staff.accounts.manage`. It prompts interactively for identity details, grants all five administrative permissions, and prints the Staff ID and a one-time 24-hour temporary password.

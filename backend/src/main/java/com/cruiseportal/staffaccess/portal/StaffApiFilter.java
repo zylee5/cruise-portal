@@ -3,7 +3,6 @@ package com.cruiseportal.staffaccess.portal;
 import com.cruiseportal.ApiError;
 import com.cruiseportal.DeferredResponse;
 import com.cruiseportal.DeferredTransfer;
-import com.cruiseportal.LoginCapacity;
 import com.cruiseportal.PortalOpenApi;
 import com.cruiseportal.RequestFailureLog;
 import com.cruiseportal.SessionActivity;
@@ -28,7 +27,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -99,18 +102,19 @@ class StaffApiFilter extends OncePerRequestFilter {
     private final StaffSessions sessions;
     private final StaffAuthorization authorization;
     private final StaffLogin login;
-    private final LoginCapacity loginSlots;
     private final ObjectMapper mapper;
-    private final PortalOpenApi openApi;
+    private final ObjectProvider<PortalOpenApi> openApi;
+    private final boolean openApiEnabled;
 
     StaffApiFilter(StaffSessions sessions, StaffAuthorization authorization, StaffLogin login,
-            ObjectMapper mapper, LoginCapacity loginSlots, PortalOpenApi openApi) {
+            ObjectMapper mapper, ObjectProvider<PortalOpenApi> openApi,
+            @Value("${cruise.openapi.enabled:false}") boolean openApiEnabled) {
         this.sessions = sessions;
         this.authorization = authorization;
         this.login = login;
-        this.loginSlots = loginSlots;
         this.mapper = mapper;
         this.openApi = openApi;
+        this.openApiEnabled = openApiEnabled;
     }
 
     @Override
@@ -127,7 +131,6 @@ class StaffApiFilter extends OncePerRequestFilter {
         response.setHeader("Cache-Control", "no-store");
         StaffResult result;
         DeferredResponse deferred = null;
-        boolean admitted = false;
         AuthRoute authRoute = null;
         HttpServletRequest dispatched = request;
         try {
@@ -137,9 +140,14 @@ class StaffApiFilter extends OncePerRequestFilter {
                 String path = request.getRequestURI().substring(PREFIX.length());
                 authRoute = AuthRoute.match(request.getMethod(), path);
                 if (authRoute == AuthRoute.OPENAPI) {
+                    PortalOpenApi spec = openApiEnabled ? openApi.getIfAvailable() : null;
+                    if (spec == null) {
+                        write(response, StaffResult.error(404, "NOT_FOUND", id));
+                        return;
+                    }
                     response.setStatus(200);
                     response.setContentType("application/json");
-                    response.getOutputStream().write(openApi.staff(request));
+                    response.getOutputStream().write(spec.staff(request));
                     return;
                 }
                 request.setAttribute(AUTH_ROUTE, authRoute);
@@ -180,55 +188,75 @@ class StaffApiFilter extends OncePerRequestFilter {
                     dispatched = new CachedBodyRequest(request, body);
                 }
                 dispatched.setAttribute(INPUT, input);
-                if (authRoute == AuthRoute.LOGIN) {
-                    admitted = loginSlots.tryAcquire();
-                    if (!admitted) {
-                        write(response, StaffResult.error(503, "SERVICE_UNAVAILABLE", id));
-                        return;
-                    }
-                }
                 var buffered = new DeferredResponse(response);
                 deferred = buffered;
                 HttpServletRequest activeRequest = dispatched;
-                // Keep the session lock from CSRF validation through the business operation.
-                // Write the response only after the transaction commits.
-                result = sessions.inGlobalLock(() -> {
-                    var context = authenticate(StaffCsrfTokenRepository.cookie(activeRequest));
-                    activeRequest.setAttribute(SESSION_CONTEXT, context);
-                    activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION_LOADED, Boolean.TRUE);
-                    activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION, context.session());
-                    if (context.session() != null) {
-                        activeRequest.setAttribute(StaffCsrfTokenRepository.COOKIE, context.session().getId());
-                    }
-                    installAuthentication(context);
-                    try {
-                        chain.doFilter(activeRequest, buffered);
-                    } catch (ServletException | IOException failure) {
-                        throw new IllegalStateException("Staff request failed", failure);
-                    }
-                    var handled = (StaffResult) activeRequest.getAttribute(RESULT);
-                    if (handled != null) {
-                        if (context.temporary() && context.actor() != null && handled.status() == 403
-                                && isPasswordChangeRequired(handled) && sessions.exists(context.session())) {
+                if (authRoute == AuthRoute.CSRF) {
+                    // SEC-09: anonymous CSRF issuance executes in a short standalone transaction without the global lock.
+                    result = sessions.inTransaction(() -> {
+                        var session = sessions.lockSession(StaffCsrfTokenRepository.cookie(activeRequest));
+                        var context = new SessionContext(session, null, false);
+                        activeRequest.setAttribute(SESSION_CONTEXT, context);
+                        activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION_LOADED, Boolean.TRUE);
+                        activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION, session);
+                        if (session != null) {
+                            activeRequest.setAttribute(StaffCsrfTokenRepository.COOKIE, session.getId());
+                        }
+                        SecurityContextHolder.clearContext();
+                        try {
+                            chain.doFilter(activeRequest, buffered);
+                        } catch (ServletException | IOException failure) {
+                            throw new IllegalStateException("Staff request failed", failure);
+                        }
+                        return (StaffResult) activeRequest.getAttribute(RESULT);
+                    });
+                } else {
+                    // Keep the session lock from CSRF validation through the business operation.
+                    // Write the response only after the transaction commits.
+                    result = sessions.inGlobalLock(() -> {
+                        var context = authenticate(StaffCsrfTokenRepository.cookie(activeRequest));
+                        activeRequest.setAttribute(SESSION_CONTEXT, context);
+                        activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION_LOADED, Boolean.TRUE);
+                        activeRequest.setAttribute(StaffCsrfTokenRepository.SESSION, context.session());
+                        if (context.session() != null) {
+                            activeRequest.setAttribute(StaffCsrfTokenRepository.COOKIE, context.session().getId());
+                        }
+                        installAuthentication(context);
+                        try {
+                            chain.doFilter(activeRequest, buffered);
+                        } catch (ServletException | IOException failure) {
+                            throw new IllegalStateException("Staff request failed", failure);
+                        }
+                        var handled = (StaffResult) activeRequest.getAttribute(RESULT);
+                        if (handled != null) {
+                            if (context.temporary() && context.actor() != null && handled.status() == 403
+                                    && isPasswordChangeRequired(handled) && sessions.exists(context.session())) {
+                                sessions.renewActivity(context.session());
+                            }
+                            return handled;
+                        }
+                        if (activeRequest.getAttribute(LOGIN) != null
+                                || activeRequest.getAttribute(DeferredTransfer.ATTRIBUTE) != null
+                                || activeRequest.getAttribute(StaffSessions.PENDING_WORK_ATTRIBUTE) != null) {
+                            return null;
+                        }
+                        if (context.actor() != null
+                                && !Boolean.TRUE.equals(activeRequest.getAttribute(StaffSessions.SKIP_ACTIVITY_RENEWAL_ATTRIBUTE))
+                                && renewsMvcActivity(activeRequest, buffered.getStatus())
+                                && sessions.exists(context.session())) {
                             sessions.renewActivity(context.session());
                         }
-                        return handled;
-                    }
-                    if (activeRequest.getAttribute(LOGIN) != null
-                            || activeRequest.getAttribute(DeferredTransfer.ATTRIBUTE) != null) {
                         return null;
-                    }
-                    if (context.actor() != null && renewsMvcActivity(activeRequest, buffered.getStatus())
-                            && sessions.exists(context.session())) {
-                        sessions.renewActivity(context.session());
-                    }
-                    return null;
-                });
+                    });
+                }
                 Object transfer = activeRequest.getAttribute(DeferredTransfer.ATTRIBUTE);
                 if (transfer instanceof DeferredTransfer.Upload deferredUpload) {
                     result = completeUpload(request, deferredUpload, id);
                 } else if (transfer instanceof DeferredTransfer.Download deferredDownload) {
                     result = completeDownload(request, deferredDownload, id);
+                }
+                if (activeRequest.getAttribute(StaffSessions.PENDING_WORK_ATTRIBUTE) instanceof Supplier<?> pendingWork) {
+                    result = (StaffResult) pendingWork.get();
                 }
                 if (request.getAttribute(LOGIN) instanceof StaffLogin.PendingLogin pending) {
                     result = toLoginResult(pending.finish(), id);
@@ -245,14 +273,13 @@ class StaffApiFilter extends OncePerRequestFilter {
             RequestFailureLog.unavailable(id, routeTemplate(dispatched, authRoute), unavailable);
             result = StaffResult.error(503, "SERVICE_UNAVAILABLE", id);
         } finally {
-            if (admitted) {
-                loginSlots.release();
-            }
             request.removeAttribute(SESSION_CONTEXT);
             request.removeAttribute(StaffCsrfTokenRepository.SESSION_LOADED);
             request.removeAttribute(StaffCsrfTokenRepository.SESSION);
             request.removeAttribute(ApiError.REQUEST_ID_ATTRIBUTE);
             request.removeAttribute(DeferredTransfer.ATTRIBUTE);
+            request.removeAttribute(StaffSessions.PENDING_WORK_ATTRIBUTE);
+            request.removeAttribute(StaffSessions.SKIP_ACTIVITY_RENEWAL_ATTRIBUTE);
             SecurityContextHolder.clearContext();
         }
         boolean clearCookie = Boolean.TRUE.equals(request.getAttribute(StaffSessions.CLEAR_COOKIE_ATTRIBUTE));
@@ -322,31 +349,55 @@ class StaffApiFilter extends OncePerRequestFilter {
         String stagedKey = upload.stage().apply(new DeferredTransfer.UploadInput(mutationId, content, filename));
         String cookie = StaffCsrfTokenRepository.cookie(request);
         String csrfHeader = request.getHeader("X-CSRF-TOKEN");
-        return sessions.inGlobalLock(() -> {
-            var context = authenticate(cookie);
-            if (context.session() == null || context.actor() == null) {
-                return StaffResult.error(401, "AUTHENTICATION_REQUIRED", id);
-            }
-            if (context.temporary()) {
-                if (sessions.exists(context.session())) {
+        var shouldDiscard = new AtomicBoolean(false);
+        var shouldQueueOrphan = new AtomicBoolean(false);
+        StaffResult result;
+        try {
+            result = sessions.inGlobalLock(() -> {
+                var context = authenticate(cookie);
+                if (context.session() == null || context.actor() == null) {
+                    shouldQueueOrphan.set(true);
+                    return StaffResult.error(401, "AUTHENTICATION_REQUIRED", id);
+                }
+                if (context.temporary()) {
+                    if (sessions.exists(context.session())) {
+                        sessions.renewActivity(context.session());
+                    }
+                    shouldQueueOrphan.set(true);
+                    return StaffResult.error(403, "PASSWORD_CHANGE_REQUIRED", id);
+                }
+                String token = context.session().getAttribute("csrfToken");
+                // Compare in constant time, as the framework CSRF filter does (ARC-12.1).
+                if (token == null || csrfHeader == null || !MessageDigest.isEqual(
+                        token.getBytes(StandardCharsets.UTF_8), csrfHeader.getBytes(StandardCharsets.UTF_8))) {
+                    shouldQueueOrphan.set(true);
+                    return StaffResult.error(403, "CSRF_INVALID", id);
+                }
+                installAuthentication(context);
+                var completed = upload.complete().apply(
+                        new DeferredTransfer.StagedUpload(mutationId, content, filename, stagedKey));
+                if (completed.discardStaged()) {
+                    shouldDiscard.set(true);
+                }
+                if (StaffSessions.renewsActivity(completed.status()) && sessions.exists(context.session())) {
                     sessions.renewActivity(context.session());
                 }
-                return StaffResult.error(403, "PASSWORD_CHANGE_REQUIRED", id);
+                return new StaffResult(completed.status(), completed.body(), null, null);
+            });
+        } catch (RuntimeException failure) {
+            if (stagedKey != null) {
+                upload.queueOrphan().accept(stagedKey);
             }
-            String token = context.session().getAttribute("csrfToken");
-            // Compare in constant time, as the framework CSRF filter does (ARC-12.1).
-            if (token == null || csrfHeader == null || !MessageDigest.isEqual(
-                    token.getBytes(StandardCharsets.UTF_8), csrfHeader.getBytes(StandardCharsets.UTF_8))) {
-                return StaffResult.error(403, "CSRF_INVALID", id);
+            throw failure;
+        }
+        if (stagedKey != null) {
+            if (shouldDiscard.get()) {
+                upload.discard().accept(stagedKey);
+            } else if (shouldQueueOrphan.get()) {
+                upload.queueOrphan().accept(stagedKey);
             }
-            installAuthentication(context);
-            var completed = upload.complete().apply(
-                    new DeferredTransfer.StagedUpload(mutationId, content, filename, stagedKey));
-            if (StaffSessions.renewsActivity(completed.status()) && sessions.exists(context.session())) {
-                sessions.renewActivity(context.session());
-            }
-            return new StaffResult(completed.status(), completed.body(), null, null);
-        });
+        }
+        return result;
     }
 
     private StaffResult completeDownload(HttpServletRequest request, DeferredTransfer.Download download, UUID id) {

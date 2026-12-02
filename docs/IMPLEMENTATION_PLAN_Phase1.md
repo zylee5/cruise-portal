@@ -559,6 +559,19 @@ The [backend architecture assessment](design/backend-architecture-assessment.md)
 - **Decision gate:** Approve the F-08 contract amendment for the role-assignments read API, permission checks (including behavior when the viewer lacks `staff.accounts.manage`), and display fields.
 - **References:** PRD 16; TDD 2.2, 6.2; [F-08 contract](contracts/F-08-venue-scoped-access.md); [F-06 contract](contracts/F-06-manual-staff-account-management.md).
 
+## Security hardening before M4
+
+Developer approved all six feature contracts (`SEC-05` to `SEC-10`) on 2 December 2026. Implement one task at a time on a short-lived `task/` branch.
+
+| Task | Result | Contract | Status |
+|---|---|---|---|
+| SEC-05 | Global demo upload block (`DEMO_ACCOUNT_GUARD=on`), permission-before-guard ordering, ClamAV-before-parse, Layer 1 PDF/PNG decompression-bomb (`64 MB` raster cap) and active-PDF guards, JVM and container memory limits | [SEC-05](contracts/SEC-05-menu-upload-hardening.md) | [x] |
+| SEC-06 | Block web-API recovery and status changes on administrative accounts (`403 ACCESS_DENIED`), add `cli disable` and `cli reactivate` to `staff-cli.sh` (`V19`), Staff Portal CLI note and `"Operator CLI"` display, `PERMANENT` last-admin safeguard, permission-before-demo-guard ordering | [SEC-06](contracts/SEC-06-admin-account-lifecycle-boundary.md) | [x] |
+| SEC-07 | Block post-check-in cancel, remove, and leave (`409 ENTRY_ALREADY_RECORDED`, `V20` trigger, disabled passenger UI controls), hard-block conflicting `RELEASED` late and exception admissions, include all `dining_entry` rows in overlap and duplicate-session checks | [SEC-07](contracts/SEC-07-dining-entry-and-reservation-integrity.md) | [x] |
+| SEC-08 | Uniform `10`-failure / `15`-minute passenger login limit with progressive backoff (`5m` -> `15m` -> `60m`, `V21`), group-bound `"passenger-pin:"` HMAC `pin_lookup` | [SEC-08](contracts/SEC-08-passenger-login-hardening.md) | [x] |
+| SEC-09 | Portal-isolated `LoginCapacity`, out-of-transaction/out-of-lock Argon2id on passenger login and staff password change, 5-failure temporary-session revocation and audit (`V22`), lock-free anonymous CSRF (`5 min` TTL) and batched cleanup, per-restaurant menu upload quotas and fair worker drain | [SEC-09](contracts/SEC-09-lock-and-quota-hardening.md) | [x] |
+| SEC-10 | Nginx SPA security headers, portal-isolated API proxying, local-only OpenAPI gating, Dockerfile `@sha256:` pinning and two-tier Trivy policy, S3 backup bucket versioning, custom SSM Command Documents replacing `AWS-RunShellScript` | [SEC-10](contracts/SEC-10-proxy-supply-chain-and-demo-infra-hardening.md) | [x] |
+
 ## M4. ORDINARY ACTIVITY SERVICES
 
 Supervised children's activities are outside Phase 1. Do not enable them without the Phase 3 safety controls.

@@ -3,6 +3,7 @@ package com.cruiseportal.staffaccess.password;
 import com.cruiseportal.ApiError;
 import com.cruiseportal.SessionActivity;
 import com.cruiseportal.staffaccess.StaffJson;
+import com.cruiseportal.staffaccess.StaffProblem;
 import com.cruiseportal.staffaccess.portal.StaffSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
@@ -36,8 +37,13 @@ class PasswordController {
                 ? new PasswordService.Command(null, null, null, requestId(request))
                 : new PasswordService.Command(body.temporaryPassword(), body.newPassword(),
                         body.confirmPassword(), requestId(request));
-        service.changePassword(command);
-        request.setAttribute(StaffSessions.CLEAR_COOKIE_ATTRIBUTE, Boolean.TRUE);
+        var prepared = service.prepareChangePassword(
+                command, StaffSessions.sessionCookie(request), request.getHeader("X-CSRF-TOKEN"));
+        if (prepared.reuseRejected()) {
+            request.setAttribute(StaffSessions.SKIP_ACTIVITY_RENEWAL_ATTRIBUTE, Boolean.TRUE);
+            throw StaffProblem.invalidField("newPassword");
+        }
+        request.setAttribute(StaffSessions.PENDING_WORK_ATTRIBUTE, prepared.pendingWork());
         return ResponseEntity.noContent().build();
     }
 

@@ -21,6 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class PassengerSessions {
     private static final Duration INACTIVITY = Duration.ofMinutes(30);
+    private static final Duration ANONYMOUS_INACTIVITY = Duration.ofMinutes(5);
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    private static final int CLEANUP_MAX_BATCHES = 100;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate jdbc;
     private final SessionRepository<Session> sessions;
@@ -64,7 +67,7 @@ public class PassengerSessions {
         sessions = (SessionRepository<Session>) (Object) repository;
     }
 
-    Session lock(String id) {
+    public Session lock(String id) {
         if (id == null) {
             return null;
         }
@@ -80,11 +83,12 @@ public class PassengerSessions {
         }
         var session = sessions.findById(id);
         Long last = session.getAttribute("lastForegroundActionAt");
-        if (passengerId(session) != null && (last == null || checkedAt - last >= INACTIVITY.toMillis())) {
+        boolean authenticated = passengerId(session) != null;
+        if (authenticated && (last == null || checkedAt - last >= INACTIVITY.toMillis())) {
             sessions.deleteById(id);
             return null;
         }
-        session.setMaxInactiveInterval(INACTIVITY);
+        session.setMaxInactiveInterval(authenticated ? INACTIVITY : ANONYMOUS_INACTIVITY);
         return session;
     }
 
@@ -92,6 +96,7 @@ public class PassengerSessions {
         if (session == null) {
             session = sessions.createSession();
             session.setLastAccessedTime(now());
+            session.setMaxInactiveInterval(ANONYMOUS_INACTIVITY);
         }
         session.setAttribute("csrfToken", token);
         sessions.save(session);
@@ -107,6 +112,7 @@ public class PassengerSessions {
 
     void renew(Session session) {
         Instant at = now();
+        session.setMaxInactiveInterval(INACTIVITY);
         session.setLastAccessedTime(at);
         session.setAttribute("lastForegroundActionAt", at.toEpochMilli());
         sessions.save(session);
@@ -119,14 +125,25 @@ public class PassengerSessions {
     }
 
     public void cleanup() {
-        jdbc.update("DELETE FROM passenger_session WHERE expiry_time <= ?", now().toEpochMilli());
+        long cutoff = now().toEpochMilli();
+        for (int batch = 0; batch < CLEANUP_MAX_BATCHES; batch++) {
+            int deleted = jdbc.update("""
+                    DELETE FROM passenger_session
+                    WHERE primary_id IN (
+                        SELECT primary_id FROM passenger_session WHERE expiry_time <= ? LIMIT ?
+                    )
+                    """, cutoff, CLEANUP_BATCH_SIZE);
+            if (deleted < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
     }
 
     public Instant now() {
         return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class).toInstant();
     }
 
-    static UUID passengerId(Session session) {
+    public static UUID passengerId(Session session) {
         String id = session == null ? null : session.getAttribute("passengerId");
         return id == null ? null : UUID.fromString(id);
     }

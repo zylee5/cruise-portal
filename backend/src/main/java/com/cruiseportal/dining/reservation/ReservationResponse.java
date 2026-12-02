@@ -27,7 +27,7 @@ public record ReservationResponse(
             String availability, Mine mine, OwnConflict ownConflict) {}
     public record Person(UUID passengerId, String givenName, String surname) {}
     public record Attendee(UUID passengerId, String givenName, String surname, boolean minor, boolean canManage,
-            String status, String releasedAt) {}
+            String status, String releasedAt, boolean entered) {}
     public record Viewer(UUID passengerId, boolean manager, boolean attendee) {}
     public record LeavePreview(Person successor, boolean cancels, List<Person> losing) {}
 
@@ -81,7 +81,7 @@ public record ReservationResponse(
 
     private static Attendee attendee(ReservationQueryService.Attendee source) {
         return new Attendee(source.passengerId(), source.givenName(), source.surname(), source.minor(),
-                source.canManage(), source.status(), source.releasedAt());
+                source.canManage(), source.status(), source.releasedAt(), source.entered());
     }
 
     private static LeavePreview leavePreview(ReservationQueryService.LeavePreview source) {

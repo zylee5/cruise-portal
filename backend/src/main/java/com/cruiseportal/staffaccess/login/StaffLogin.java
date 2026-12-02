@@ -1,5 +1,6 @@
 package com.cruiseportal.staffaccess.login;
 
+import com.cruiseportal.LoginCapacity;
 import com.cruiseportal.audit.api.AuditEventDetails;
 import com.cruiseportal.audit.api.AuditTrail;
 import com.cruiseportal.staffaccess.api.StaffActor;
@@ -45,16 +46,19 @@ public class StaffLogin {
     private final StaffSessions sessions;
     private final StaffAuthorization authorization;
     private final Argon2PasswordEncoder encoder;
+    private final LoginCapacity loginSlots;
     private final TransactionTemplate transaction;
     private final String dummyHash;
 
     StaffLogin(StaffLoginRepository repository, AuditTrail audit, StaffSessions sessions,
-            StaffAuthorization authorization, Argon2PasswordEncoder encoder, PlatformTransactionManager manager) {
+            StaffAuthorization authorization, Argon2PasswordEncoder encoder, LoginCapacity loginSlots,
+            PlatformTransactionManager manager) {
         this.repository = repository;
         this.audit = audit;
         this.sessions = sessions;
         this.authorization = authorization;
         this.encoder = encoder;
+        this.loginSlots = loginSlots;
         this.transaction = new TransactionTemplate(manager);
         this.dummyHash = encoder.encode(StaffSessions.token());
     }
@@ -87,7 +91,15 @@ public class StaffLogin {
         CredentialSnapshot snapshot = repository.findCredential(id).orElse(null);
         String hash = snapshot == null ? dummyHash : snapshot.passwordHash();
         return () -> {
-            boolean matches = encoder.matches(submitted, hash);
+            if (!loginSlots.tryAcquireStaff()) {
+                return new Outcome.Rejected(503, "SERVICE_UNAVAILABLE", null);
+            }
+            boolean matches;
+            try {
+                matches = encoder.matches(submitted, hash);
+            } finally {
+                loginSlots.releaseStaff();
+            }
             return sessions.inGlobalLock(() -> complete(cookie, csrf, id, requestId, snapshot, matches));
         };
     }

@@ -4,6 +4,16 @@ import { createServer } from 'node:http';
 createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
+  // SEC-10: simulate a private menu file download to verify proxy headers do not overwrite sandbox CSP.
+  if (request.url?.includes('/dining/menu-files/')) {
+    response.setHeader('Content-Type', 'application/pdf');
+    response.setHeader('Content-Disposition', 'inline; filename="menu.pdf"');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.end('%PDF-1.4 fixture');
+    return;
+  }
   response.setHeader('Content-Type', 'application/json');
   response.setHeader('Set-Cookie', [
     'SESSION=fixture; Path=/; HttpOnly; SameSite=Lax',

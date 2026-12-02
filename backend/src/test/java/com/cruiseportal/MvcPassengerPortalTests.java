@@ -108,8 +108,6 @@ class MvcPassengerPortalTests {
     @BeforeAll
     void setupFixtures() throws Exception {
         bookingReference = "PMVC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String adaLookup = pinLookup(ADA_PIN);
-        String benLookup = pinLookup(BEN_PIN);
         String adaHash = encoder.encode(ADA_PIN);
         String benHash = encoder.encode(BEN_PIN);
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
@@ -147,7 +145,8 @@ class MvcPassengerPortalTests {
             jdbc.update("""
                     INSERT INTO passenger_credential(passenger_id, booking_group_id, pin_hash, pin_lookup, state)
                     VALUES (?, ?, ?, ?, 'ACTIVE'), (?, ?, ?, ?, 'ACTIVE')
-                    """, adaId, bookingGroupId, adaHash, adaLookup, benId, bookingGroupId, benHash, benLookup);
+                    """, adaId, bookingGroupId, adaHash, pinLookup(bookingGroupId, ADA_PIN),
+                    benId, bookingGroupId, benHash, pinLookup(bookingGroupId, BEN_PIN));
 
             var staffRow = jdbc.queryForMap(
                     "INSERT INTO staff_account(state, activated_at) VALUES ('ACTIVE', clock_timestamp()) RETURNING id, staff_id");
@@ -460,10 +459,14 @@ class MvcPassengerPortalTests {
         }).when(transactionManager).commit(any());
     }
 
-    private static String pinLookup(String pin) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
-        return HexFormat.of().formatHex(mac.doFinal(pin.getBytes(StandardCharsets.US_ASCII)));
+    private static String pinLookup(UUID groupId, String pin) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("passenger-pin:" + groupId + ":" + pin).getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private String loginPassenger(String ref, String pin) throws Exception {

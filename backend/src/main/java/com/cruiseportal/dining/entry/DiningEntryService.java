@@ -75,9 +75,11 @@ class DiningEntryService {
 
     record AlreadyRecorded(Person person, String recordedAt, String recordedByName) implements EntryOutcome {}
 
-    record CannotAdmit(Person person, Party reservation, String releasedAt, String reason) implements EntryOutcome {}
+    record CannotAdmit(Person person, Party reservation, String releasedAt, String reason, Conflict conflict)
+            implements EntryOutcome {}
 
-    record CannotAdmitLate(Person person, Party reservation, String releasedAt) implements EntryOutcome {}
+    record CannotAdmitLate(Person person, Party reservation, String releasedAt, String reason, Conflict conflict)
+            implements EntryOutcome {}
 
     record CanAdmitException(Person person, Party reservation, String releasedAt, int seatsLeft,
             boolean placeHeld, UUID scanId) implements EntryOutcome {}
@@ -294,9 +296,28 @@ class DiningEntryService {
                 return new Evaluation(null, null, times.late(time) ? "LATE" : "ON_TIME", place);
             }
             String releasedAt = place.releasedAt() == null ? null : place.releasedAt().toString();
-            if (!held && seats == 0) {
-                return terminal(cutoff ? new CannotAdmit(person, reservation, releasedAt, "NO_SEATS")
-                        : new CannotAdmitLate(person, reservation, releasedAt));
+            if (!held) {
+                String refusal = null;
+                Conflict conflict = null;
+                if (complimentary(session)) {
+                    conflict = findConflict(holder.passengerId(), session, true);
+                    if (conflict != null) {
+                        refusal = "MEAL_LIMIT";
+                    }
+                }
+                if (refusal == null) {
+                    conflict = findConflict(holder.passengerId(), session, false);
+                    if (conflict != null) {
+                        refusal = "OVERLAP";
+                    }
+                }
+                if (refusal == null && seats == 0) {
+                    refusal = "NO_SEATS";
+                }
+                if (refusal != null) {
+                    return terminal(cutoff ? new CannotAdmit(person, reservation, releasedAt, refusal, conflict)
+                            : new CannotAdmitLate(person, reservation, releasedAt, refusal, conflict));
+                }
             }
             EntryOutcome offerOutcome = cutoff
                     ? new CanAdmitException(person, reservation, releasedAt, seats, held, null)

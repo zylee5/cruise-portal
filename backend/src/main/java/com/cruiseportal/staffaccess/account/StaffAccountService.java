@@ -210,10 +210,10 @@ class StaffAccountService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     public AccountMutationResult changeIdentity(ChangeIdentityCommand command) {
         StaffActor actor = authorization.currentActor();
+        requireManage(actor, "STAFF_IDENTITY_CHANGE", command.staffId(), command.requestId());
         if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
             throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
-        requireManage(actor, "STAFF_IDENTITY_CHANGE", command.staffId(), command.requestId());
         return savepoint.run(() -> {
             UUID mutationId = requireMutationId(command.mutationId());
             String path = "/accounts/" + command.staffId() + "/identity";
@@ -247,10 +247,10 @@ class StaffAccountService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     public AccountMutationResult changeStatus(ChangeStatusCommand command) {
         StaffActor actor = authorization.currentActor();
+        requireManage(actor, "STAFF_ACCOUNT_STATUS_CHANGE", command.staffId(), command.requestId());
         if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
             throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
-        requireManage(actor, "STAFF_ACCOUNT_STATUS_CHANGE", command.staffId(), command.requestId());
         try {
             return savepoint.run(() -> {
                 UUID mutationId = requireMutationId(command.mutationId());
@@ -274,14 +274,14 @@ class StaffAccountService {
                 String reasonValue = null;
                 if ("DISABLED".equals(requested)) {
                     StaffProblem.require(!actor.accountId().equals(account.id()), 403, "ACCESS_DENIED");
+                }
+                // SEC-06: accounts with any administrative permission are managed only via the operator CLI.
+                StaffProblem.require(authorization.administrativePermissions(account.id()).isEmpty(),
+                        403, "ACCESS_DENIED");
+                if ("DISABLED".equals(requested)) {
                     reasonValue = validateReason(command.reason());
                     StaffProblem.require("ACTIVE".equals(current) || "PENDING_ACTIVATION".equals(current),
                             409, "INVALID_STATE_TRANSITION");
-                    if ("ACTIVE".equals(current)
-                            && authorization.administrativePermissions(account.id()).contains(MANAGE_PERMISSION)) {
-                        StaffProblem.require(repository.countActiveAccountAdministrators() > 1,
-                                409, "LAST_ACCOUNT_ADMINISTRATOR");
-                    }
                 } else {
                     String restored = account.activatedAt() == null ? "PENDING_ACTIVATION" : "ACTIVE";
                     StaffProblem.require(command.reason() == null, 400, "INVALID_REQUEST");
@@ -309,10 +309,10 @@ class StaffAccountService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     public AccountMutationResult issueRecovery(IssueRecoveryCommand command) {
         StaffActor actor = authorization.currentActor();
+        requireManage(actor, "STAFF_RECOVERY_ISSUE", command.staffId(), command.requestId());
         if (authorization.refuseGuardedAccountChange(command.staffId(), actor, command.requestId())) {
             throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
-        requireManage(actor, "STAFF_RECOVERY_ISSUE", command.staffId(), command.requestId());
         try {
             return savepoint.run(() -> {
                 UUID mutationId = requireMutationId(command.mutationId());
@@ -329,6 +329,9 @@ class StaffAccountService {
                 StaffProblem.requireField(command.confirmedStaffId() != null, "confirmedStaffId");
                 StaffProblem.require(command.confirmedStaffId().equals(command.staffId()), 400, "INVALID_REQUEST");
                 StaffProblem.require(!actor.accountId().equals(account.id()), 403, "ACCESS_DENIED");
+                // SEC-06: accounts with any administrative permission are managed only via the operator CLI.
+                StaffProblem.require(authorization.administrativePermissions(account.id()).isEmpty(),
+                        403, "ACCESS_DENIED");
                 StaffProblem.require(!command.temporaryPasswordPresent(), 400, "INVALID_REQUEST");
                 String generated = protection.generateTemporaryPassword();
                 Instant expiry = sessions.now().plusSeconds(86400);

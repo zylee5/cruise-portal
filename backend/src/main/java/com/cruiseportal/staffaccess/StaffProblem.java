@@ -78,6 +78,7 @@ public final class StaffProblem extends RuntimeException {
             case "REQUEST_ID_REUSED" -> "This change was already submitted. Reload the account and try again.";
             case "PASSWORD_CHANGE_REQUIRED" -> "Change your temporary password to continue.";
             case "LAST_ACCOUNT_ADMINISTRATOR" -> "Keep at least one active account administrator.";
+            case "NOT_FOUND" -> "The requested resource does not exist.";
             default -> "The service is unavailable. Try again later.";
         };
     }

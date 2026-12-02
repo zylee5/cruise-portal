@@ -4,6 +4,7 @@
 **Date:** 2026-11-10
 **Sources:** [PRD v1.2 §§7.3, 8.2–8.5, 13.5](../PRD_v1.2.md), [TDD v0.17 §§3.2–3.3, 4.1](../TDD_v0.17.md), [Phase 1 plan R-06](../IMPLEMENTATION_PLAN_Phase1.md#r-06--change-or-cancel-a-dining-reservation), [R-03](R-03-individual-dining-reservation.md), [R-04](R-04-group-dining-reservation.md), and [R-05](R-05-transfer-dining-management.md) contracts, [passenger dining mock](../design/R-02-R-07-dining-mockup/index.html) frames 3.3, 3.4, 5.1–5.8.
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
+**Amendment:** [SEC-07](SEC-07-dining-entry-and-reservation-integrity.md) (approved 2 December 2026): blocks `REMOVE`, `LEAVE`, `CANCEL`, and `AUTO_CANCEL` with `409 ENTRY_ALREADY_RECORDED` once an affected attendee has a recorded `dining_entry` (backed by the `V20` database trigger), exposes `entered` on `ReservationResponse.Attendee`, and disables the affected controls in the passenger UI.
 
 ## 1. Scope
 

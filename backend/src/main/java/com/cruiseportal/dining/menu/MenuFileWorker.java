@@ -19,12 +19,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Background jobs for menu file verification, unpublished file-menu discard, and object cleanup (TDD §7.2, D-01-D-02). */
 @Component
 class MenuFileWorker {
+    private static final int MAX_FILES_PER_POLL = 10;
+
     private final MenuFileRepository files;
     private final StaffAccess access;
     private final AuditTrail audit;
     private final MenuStorage storage;
     private final MenuScanner scanner;
     private final TransactionTemplate transactions;
+    private volatile UUID lastRestaurantId;
 
     MenuFileWorker(MenuFileRepository files, StaffAccess access, AuditTrail audit,
             MenuStorage storage, MenuScanner scanner, PlatformTransactionManager manager) {
@@ -39,8 +42,13 @@ class MenuFileWorker {
     @Scheduled(fixedDelayString = "${dining.files.poll-ms:2000}", initialDelay = 5000)
     void poll() {
         try {
-            var claimed = transactions.execute(status -> files.claimNextChecking().orElse(null));
-            if (claimed != null) {
+            for (int count = 0; count < MAX_FILES_PER_POLL; count++) {
+                UUID previousRestaurant = lastRestaurantId;
+                var claimed = transactions.execute(status -> files.claimNextChecking(previousRestaurant).orElse(null));
+                if (claimed == null) {
+                    break;
+                }
+                lastRestaurantId = claimed.restaurantId();
                 check(claimed);
             }
             // Recover a process that stopped after claiming a file. Never publish its late result.

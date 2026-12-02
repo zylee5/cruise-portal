@@ -32,7 +32,9 @@ export type Person = { passengerId: string; givenName: string; surname: string; 
 
 export type Attendee = Person & { minor: boolean; canManage?: boolean;
   /** D-05: staff released this place after the grace period. releasedAt is ship-local HH:mm. */
-  status?: 'ACTIVE' | 'RELEASED'; releasedAt?: string | null };
+  status?: 'ACTIVE' | 'RELEASED'; releasedAt?: string | null;
+  /** SEC-07: true once a dining entry is recorded for this attendee in this session. */
+  entered?: boolean };
 
 export type Reservation = {
   id: string; status: 'ACTIVE' | 'CANCELLED'; revision: number; session: DiningSession;

@@ -158,10 +158,10 @@ class VenueRoleService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     Role change(ChangeCommand command) {
         StaffActor actor = authorization.currentActor();
+        requireRoleManage(actor, "STAFF_ROLE_CHANGE", command.roleId().toString(), command.requestId());
         if (authorization.refuseGuardedRoleChange(command.roleId(), actor, command.requestId())) {
             throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
-        requireRoleManage(actor, "STAFF_ROLE_CHANGE", command.roleId().toString(), command.requestId());
         return savepoint.run(() -> {
             UUID mutationId = requireMutationId(command.mutationId());
             String path = "/roles/" + command.roleId();
@@ -198,10 +198,10 @@ class VenueRoleService {
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {StaffProblem.class, AccessDeniedException.class})
     void delete(DeleteCommand command) {
         StaffActor actor = authorization.currentActor();
+        requireRoleManage(actor, "STAFF_ROLE_DELETE", command.roleId().toString(), command.requestId());
         if (authorization.refuseGuardedRoleChange(command.roleId(), actor, command.requestId())) {
             throw StaffProblem.of(403, "DEMO_ACCOUNT_PROTECTED");
         }
-        requireRoleManage(actor, "STAFF_ROLE_DELETE", command.roleId().toString(), command.requestId());
         savepoint.run(() -> {
             UUID mutationId = requireMutationId(command.mutationId());
             String path = "/roles/" + command.roleId() + "/delete";

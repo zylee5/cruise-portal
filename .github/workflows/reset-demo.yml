@@ -54,9 +54,8 @@ jobs:
             echo "::error::The server is not running. Start it with the 'Start or stop server' workflow, then run this workflow again."
             exit 1
           fi
-          command_id=$(aws ssm send-command --instance-ids "$instance_id" --document-name AWS-RunShellScript \
+          command_id=$(aws ssm send-command --instance-ids "$instance_id" --document-name cruise-portal-demo-reset \
             --comment 'Reset demo data' --timeout-seconds 600 \
-            --parameters '{"commands":["bash /opt/cruise-portal/reset-demo.sh"],"executionTimeout":["600"]}' \
             --query Command.CommandId --output text)
           status=Pending
           for _ in $(seq 1 60); do

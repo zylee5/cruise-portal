@@ -33,13 +33,14 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [for repository in aws_ecr_repository.app : repository.arn]
   }
 
-  # Run the deploy script on this server only, with the AWS shell-script document only.
+  # Run only the Terraform-managed deploy and reset documents on this server (SEC-10).
   statement {
     sid     = "RunDeployCommandOnServer"
     actions = ["ssm:SendCommand"]
     resources = [
       local.server_arn,
-      "arn:aws:ssm:${data.aws_region.current.region}::document/AWS-RunShellScript",
+      aws_ssm_document.demo_deploy.arn,
+      aws_ssm_document.demo_reset.arn,
     ]
   }
 

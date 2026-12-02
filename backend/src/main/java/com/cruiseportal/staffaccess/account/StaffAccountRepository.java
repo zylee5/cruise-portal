@@ -200,7 +200,8 @@ class StaffAccountRepository {
         return jdbc.queryForObject("""
                 SELECT count(*) FROM staff_account a
                 JOIN staff_admin_permission p ON p.staff_account_id = a.id
-                WHERE a.state = 'ACTIVE' AND p.permission = 'staff.accounts.manage'
+                JOIN staff_credential c ON c.staff_account_id = a.id
+                WHERE a.state = 'ACTIVE' AND c.kind = 'PERMANENT' AND p.permission = 'staff.accounts.manage'
                 """, Integer.class);
     }
 
@@ -228,7 +229,7 @@ class StaffAccountRepository {
         return jdbc.query("""
                 SELECT s.from_state, s.to_state, s.reason, a.staff_id AS changed_by, s.changed_at
                 FROM staff_status_change s
-                JOIN staff_account a ON a.id = s.changed_by
+                LEFT JOIN staff_account a ON a.id = s.changed_by
                 WHERE s.staff_account_id = ? ORDER BY s.id DESC LIMIT 1
                 """, (rs, n) -> new StatusChangeRow(
                 rs.getString("from_state"), rs.getString("to_state"), rs.getString("reason"),

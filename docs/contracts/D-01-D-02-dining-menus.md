@@ -136,7 +136,11 @@ A library menu has one meal period. Staff can change it only when no plan cell a
   - When the setting returns to `on`, new files get the scan. Files already published stay published with `SKIPPED`.
   - Local Compose and CI always use `on`.
 - Upload: the request stages the file and returns `202` with status `CHECKING`. A worker in the backend does the checks. The file of a new menu uploads before the menu exists, with no menu. When it passes, `POST /dining/restaurants/{rid}/menus` with its `fileId` saves the menu and publishes the file. A passed replacement becomes the menu's `readyFile` and publishes only with `PUT /dining/menus/{menuId}`. When a file fails, the earlier file stays published.
-- Checks, in order: size (1 byte to 5 MB), type from the magic bytes (`%PDF-`, PNG signature, JPEG SOI), full parse (PDF page count 1–10 with no encryption, image decode with the long side ≤ 6000 px), malware scan.
+- Checks, in order (amended 2 December 2026 by [SEC-05](SEC-05-menu-upload-hardening.md)):
+  1. Size (1 byte to 5 MB).
+  2. Type from magic bytes (`%PDF-`, PNG signature, JPEG SOI).
+  3. Malware scan via `MenuScanner` (skipped only when `MENU_MALWARE_SCAN=off` in `demo`).
+  4. Structural and Layer 1 safety parse: PDF page count 1–10 with no encryption, 32 MB PDFBox stream cache, COS object-graph walk capping 10,000 objects, rejecting chained compression filters (>1 compression filter or >2 filters total), enforcing a 32 MB cumulative decompressed stream budget, and rejecting active/risky PDF features (`/JavaScript`, `/JS`, `/OpenAction`, `/AA`, `/Launch`, `/GoToR`, `/GoToE`, `/SubmitForm`, `/ImportData`, `/RichMedia`, `/EmbeddedFiles`, `/XFA`, non-`http:`/`https:` `/URI`); PNG chunk pre-scan validating `IHDR` and capping compressed `iCCP`/`zTXt`/`iTXt` chunks at 1 MB; explicit format-matched `ImageIO` reader enforcing long side ≤ 6000 px and decoded raster ≤ 64 MB.
 - Failure reasons: `TOO_LARGE`, `UNSUPPORTED_TYPE`, `UNREADABLE`, `TOO_MANY_PAGES`, `IMAGE_TOO_LARGE`, `MALWARE_FOUND`, `SCAN_UNAVAILABLE`.
 - Safe name: the stored object key is a UUID. The download name is `<menu-name-slug>.<pdf|png|jpg>` from the menu name in ASCII letters, digits, and hyphens. A file with no menu yet uses `menu.<pdf|png|jpg>`.
 - Response headers: the detected MIME type, `Content-Disposition: inline; filename="<safe name>"`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Cache-Control: private, no-store`.
@@ -181,7 +185,7 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 |---|---|
 | `GET /dining/restaurants/{rid}/menus?voyageId=` | `{ items: MenuSummary[] }`, grouped by the client. `MenuSummary = { id, name, mealPeriod, format, dishCount, file: FileSummary or null (the published file), hasNote, plannedDates: [date] on this voyage, otherVoyageDateCount, updatedAt, updatedByName, deletable, revision }`. A file menu with no published file is not listed. `plannedDates` and `otherVoyageDateCount` count plan cells of meals that are not served. Without `voyageId`, `plannedDates` is empty and all cells count as other voyages. |
 | `POST /dining/restaurants/{rid}/menus` | `{ mutationId, name, mealPeriod, format, sections (DISHES only), fileId (FILE only), note }`. `201` with `Menu`. `fileId` is a passed file from `POST /dining/restaurants/{rid}/menu-files`. Otherwise `409 FILE_NOT_READY` (Decision 9). The save records `MENU_FILE_PUBLISH`. |
-| `POST /dining/restaurants/{rid}/menu-files` | `multipart/form-data` with `file` and `mutationId`. `202` with `FileSummary` (`CHECKING`). The file of a new file menu. It has no menu until the menu is saved. |
+| `POST /dining/restaurants/{rid}/menu-files` | `multipart/form-data` with `file` and `mutationId`. `202` with `FileSummary` (`CHECKING`). The file of a new file menu. It has no menu until the menu is saved. At most 1 unattached `CHECKING` upload (`409 FILE_CHECK_RUNNING`) and at most 5 unattached `PASSED` files (`409 FILE_LIMIT_REACHED`) per restaurant (`SEC-09`). Pre-staging checks skip writing orphan S3 objects on known rejections or replays, and worker polling drains queued files in bounded fair cycles (`SEC-09`). |
 | `GET /dining/menus/{menuId}?voyageId=` | `Menu = MenuSummary + { sections, note, usage: [{ voyageId, voyageName, date, mealPeriod }], sessionsWithChanges: [{ sessionId, date, localStart, localEnd }], pendingFile: FileSummary or null, lastFailedFile: FileSummary or null, readyFile: FileSummary or null }`. `usage` lists meals that are not served. A deleted menu gives `404 MENU_NOT_FOUND`. |
 | `PUT /dining/menus/{menuId}` | `{ mutationId, expectedRevision, name, mealPeriod, sections (DISHES only), note, fileId (FILE only, optional) }`. `fileId` publishes the menu's `readyFile` and records `MENU_FILE_PUBLISH`. Another file gives `409 FILE_NOT_READY`. Returns `Menu`. |
 | `POST /dining/menus/{menuId}/delete` | `{ mutationId, expectedRevision }`. `204`. |
@@ -220,7 +224,7 @@ All paths use `/api/v1/staff`. Every route needs `dining.menus.manage` at the re
 
 ### New errors
 
-`404 MENU_NOT_FOUND`, `404 FILE_NOT_FOUND`, `409 MENU_NAME_TAKEN`, `409 MENU_NAME_RESERVED`, `409 MENU_IN_USE`, `409 MENU_MEAL_MISMATCH`, `409 MEAL_SERVED`, `409 SESSION_ENDED`, `409 FILE_CHECK_RUNNING`, `409 MENU_HAS_NO_FILE`, `413 FILE_TOO_LARGE` (request body above 5 MB). Keep `400 INVALID_REQUEST` with `fields`, `403 ACCESS_DENIED`, `409 REVISION_CONFLICT`, `409 REQUEST_ID_REUSED`, and `409 VOYAGE_NOT_SCHEDULABLE`.
+`404 MENU_NOT_FOUND`, `404 FILE_NOT_FOUND`, `409 MENU_NAME_TAKEN`, `409 MENU_NAME_RESERVED`, `409 MENU_IN_USE`, `409 MENU_MEAL_MISMATCH`, `409 MEAL_SERVED`, `409 SESSION_ENDED`, `409 FILE_CHECK_RUNNING`, `409 FILE_LIMIT_REACHED`, `409 MENU_HAS_NO_FILE`, `413 FILE_TOO_LARGE` (request body above 5 MB). Keep `400 INVALID_REQUEST` with `fields`, `403 ACCESS_DENIED`, `409 REVISION_CONFLICT`, `409 REQUEST_ID_REUSED`, and `409 VOYAGE_NOT_SCHEDULABLE`.
 
 ### Module interfaces
 

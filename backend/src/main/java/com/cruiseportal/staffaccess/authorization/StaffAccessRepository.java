@@ -98,11 +98,6 @@ class StaffAccessRepository {
                 rs -> rs.next() ? rs.getBoolean(1) : null, staffId));
     }
 
-    boolean isDemoGuardedByAccountId(UUID accountId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT demo_guarded FROM staff_account WHERE id=?", Boolean.class, accountId));
-    }
-
     boolean isRoleDemoGuarded(UUID roleId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM staff_venue_assignment v

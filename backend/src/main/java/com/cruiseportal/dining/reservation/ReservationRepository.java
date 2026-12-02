@@ -22,8 +22,9 @@ import org.springframework.stereotype.Repository;
 class ReservationRepository {
     record Header(UUID id, UUID session, UUID creator, UUID manager, String status, long revision) {}
     record Receipt(String operation, byte[] digest, int status, String body) {}
-    record AttendeeRow(UUID passengerId, String status, String releasedAt) {}
+    record AttendeeRow(UUID passengerId, String status, String releasedAt, boolean entered) {}
     record Place(DiningSession session, String restaurantName, String priceType) {}
+    record EntryPlace(DiningSession session, String restaurantName, String priceType, boolean countsForMealLimit) {}
     record Mine(UUID reservation, UUID manager) {}
     record Snapshot(DiningSession session, String restaurantName, UUID id, UUID creator, UUID manager,
             List<UUID> attendees, List<String> statuses, List<String> releasedAt, int allocated, boolean hadReservations) {}
@@ -230,14 +231,29 @@ class ReservationRepository {
         return result;
     }
 
-    /** Active and released attendees with their state, in the order they were added. */
+    boolean hasEntry(UUID session, UUID passenger) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM dining_entry WHERE session_id=? AND passenger_id=?)",
+                Boolean.class, session, passenger));
+    }
+
+    boolean hasAnyEntry(UUID reservation, UUID session) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM dining_reservation_attendee a
+                    JOIN dining_entry e ON e.session_id=a.session_id AND e.passenger_id=a.passenger_id
+                    WHERE a.reservation_id=? AND a.session_id=? AND a.status='ACTIVE')
+                """, Boolean.class, reservation, session));
+    }
+
+    /** Active and released attendees with their state and check-in flag, in the order they were added. */
     List<AttendeeRow> attendees(UUID reservation) {
         return jdbc.query("""
-                SELECT a.passenger_id,a.status,to_char(a.released_at AT TIME ZONE s.timezone,'HH24:MI') AS released_at
+                SELECT a.passenger_id,a.status,to_char(a.released_at AT TIME ZONE s.timezone,'HH24:MI') AS released_at,
+                    EXISTS(SELECT 1 FROM dining_entry e WHERE e.session_id=a.session_id AND e.passenger_id=a.passenger_id) AS entered
                 FROM dining_reservation_attendee a JOIN dining_session s ON s.id=a.session_id
                 WHERE a.reservation_id=? AND a.status IN ('ACTIVE','RELEASED') ORDER BY a.added_order
                 """, (rs, n) -> new AttendeeRow(rs.getObject("passenger_id", UUID.class), rs.getString("status"),
-                        rs.getString("released_at")), reservation);
+                        rs.getString("released_at"), rs.getBoolean("entered")), reservation);
     }
 
     /** Active places in active reservations for each passenger, ordered by session start. */
@@ -255,16 +271,19 @@ class ReservationRepository {
         return result;
     }
 
-    /** Entries that count for the meal limit for each passenger in the voyage, ordered by session start. */
-    Map<UUID, List<Place>> mealLimitEntries(Collection<UUID> passengers, UUID voyage) {
-        var result = new LinkedHashMap<UUID, List<Place>>();
+    /** All voyage dining entries for each passenger, ordered by session start (SEC-07 / SEC-20). */
+    Map<UUID, List<EntryPlace>> voyageEntries(Collection<UUID> passengers, UUID voyage) {
+        var result = new LinkedHashMap<UUID, List<EntryPlace>>();
         jdbc.query("""
-                SELECT e.passenger_id,s.*,r.name AS restaurant_name,r.price_type FROM dining_entry e
+                SELECT e.passenger_id,e.counts_for_meal_limit,s.*,r.name AS restaurant_name,r.price_type
+                FROM dining_entry e
                 JOIN dining_session s ON s.id=e.session_id JOIN restaurant r ON r.id=s.restaurant_id
-                WHERE e.passenger_id=ANY(?::uuid[]) AND e.counts_for_meal_limit AND s.voyage_id=?
+                WHERE e.passenger_id=ANY(?::uuid[]) AND s.voyage_id=?
                 ORDER BY e.passenger_id,s.starts_at,s.id
                 """, (ResultSet rs) -> {
-                    add(result, rs.getObject("passenger_id", UUID.class), place(rs));
+                    add(result, rs.getObject("passenger_id", UUID.class), new EntryPlace(
+                            DiningSession.read(rs, 0), rs.getString("restaurant_name"),
+                            rs.getString("price_type"), rs.getBoolean("counts_for_meal_limit")));
                 }, ids(passengers), voyage);
         return result;
     }
@@ -313,7 +332,9 @@ class ReservationRepository {
                         WHERE a.reservation_id=r.id AND a.status IN ('ACTIVE','RELEASED') ORDER BY a.added_order,a.id) AS release_times,
                     (SELECT count(*) FROM dining_reservation_attendee a JOIN dining_reservation h ON h.id=a.reservation_id
                         WHERE a.session_id=s.id AND a.status='ACTIVE' AND h.status='ACTIVE')
-                        + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND e.attendee_id IS NULL) AS allocated,
+                        + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND NOT EXISTS (
+                            SELECT 1 FROM dining_reservation_attendee a JOIN dining_reservation h ON h.id=a.reservation_id
+                            WHERE a.id=e.attendee_id AND a.status='ACTIVE' AND h.status='ACTIVE')) AS allocated,
                     EXISTS(SELECT 1 FROM dining_reservation h WHERE h.session_id=s.id) AS had_reservations
                 FROM dining_session s JOIN restaurant t ON t.id=s.restaurant_id
                 LEFT JOIN dining_reservation r ON r.session_id=s.id AND r.status='ACTIVE'

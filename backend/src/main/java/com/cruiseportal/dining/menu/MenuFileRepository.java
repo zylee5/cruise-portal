@@ -51,8 +51,27 @@ class MenuFileRepository {
         jdbc.update("INSERT INTO dining_menu_file_deletion(object_key) VALUES (?)", objectKey);
     }
 
+    void confirmImmediateDeletion(UUID objectKey) {
+        jdbc.update("UPDATE dining_menu_file_deletion SET reset_confirmed=true WHERE object_key=?", objectKey);
+    }
+
     void deleteDeletionCandidate(UUID objectKey) {
         jdbc.update("DELETE FROM dining_menu_file_deletion WHERE object_key=?", objectKey);
+    }
+
+    boolean hasUnattachedChecking(UUID restaurantId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM dining_menu_file
+                    WHERE restaurant_id=? AND menu_id IS NULL AND status='CHECKING')
+                """, Boolean.class, restaurantId));
+    }
+
+    int countUnattachedPassed(UUID restaurantId) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM dining_menu_file
+                WHERE restaurant_id=? AND menu_id IS NULL AND status='PASSED'
+                  AND dismissed_at IS NULL AND object_deleted_at IS NULL
+                """, Integer.class, restaurantId);
     }
 
     UUID insertFile(UUID restaurantId, UUID menuId, UUID objectKey, String originalName, byte[] content,
@@ -84,11 +103,27 @@ class MenuFileRepository {
         jdbc.update("UPDATE dining_menu_file SET status='CANCELLED',checked_at=clock_timestamp() WHERE id=? AND status='CHECKING'", id);
     }
 
-    Optional<MenuFileRow> claimNextChecking() {
-        var rows = jdbc.query("""
-                SELECT * FROM dining_menu_file WHERE status='CHECKING' AND started_at IS NULL
-                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, MenuFileRepository::fileRow);
+    Optional<MenuFileRow> claimNextChecking(UUID lastRestaurantId) {
+        List<MenuFileRow> rows;
+        if (lastRestaurantId == null) {
+            rows = jdbc.query("""
+                    SELECT * FROM dining_menu_file WHERE status='CHECKING' AND started_at IS NULL
+                    ORDER BY created_at ASC, id ASC LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """, MenuFileRepository::fileRow);
+        } else {
+            rows = jdbc.query("""
+                    SELECT * FROM dining_menu_file WHERE status='CHECKING' AND started_at IS NULL
+                    ORDER BY CASE
+                            WHEN restaurant_id > ? THEN 0
+                            WHEN restaurant_id < ? THEN 1
+                            ELSE 2
+                        END,
+                        restaurant_id ASC,
+                        created_at ASC,
+                        id ASC
+                    LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """, MenuFileRepository::fileRow, lastRestaurantId, lastRestaurantId);
+        }
         if (rows.isEmpty()) {
             return Optional.empty();
         }

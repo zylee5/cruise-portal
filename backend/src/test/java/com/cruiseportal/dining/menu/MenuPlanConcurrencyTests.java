@@ -176,5 +176,36 @@ class MenuPlanConcurrencyTests {
         assertThat(fileRepo.findById(replacementId).orElseThrow().status()).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT content->>'fileId' FROM dining_menu WHERE id=?", String.class, fileMenuId))
                 .isEqualTo(fileId.toString());
+
+        // SEC-09: replayed mutationId skips S3 staging, and MenuFileWorker.poll drains multiple restaurants fairly in one cycle.
+        when(scanner.scan(any())).thenReturn(null);
+        String replayMutation = UUID.randomUUID().toString();
+        String firstKey = files.stageUpload(identity.accountId(), restaurant, false, replayMutation, png);
+        assertThat(firstKey).isNotNull();
+        var committed = tx.execute(status -> files.completeUpload(new UploadCommand(
+                restaurant, false, replayMutation, png, "replay.png", firstKey, UUID.randomUUID())));
+        assertThat(committed.status()).isEqualTo(202);
+        // Replayed mutationId skips stageUpload (returns null) so no orphan S3 object is staged.
+        assertThat(files.stageUpload(identity.accountId(), restaurant, false, replayMutation, png)).isNull();
+        // Concurrent second unattached CHECKING upload on the same restaurant also skips S3 staging.
+        assertThat(files.stageUpload(identity.accountId(), restaurant, false, UUID.randomUUID().toString(), png)).isNull();
+
+        UUID secondRestaurant = jdbc.queryForObject(
+                "INSERT INTO restaurant(name) VALUES (?) RETURNING id", UUID.class, "Fictional Second " + UUID.randomUUID());
+        UUID secondFileId;
+        try {
+            var secondCommitted = tx.execute(status -> files.completeUpload(new UploadCommand(
+                    secondRestaurant, false, UUID.randomUUID().toString(), png, "second.png", null, UUID.randomUUID())));
+            secondFileId = secondCommitted.file().id();
+            // One poll() drains both restaurants' CHECKING files without a 2-second inter-file sleep.
+            worker.poll();
+            assertThat(fileRepo.findById(committed.file().id()).orElseThrow().status()).isEqualTo("PASSED");
+            assertThat(fileRepo.findById(secondFileId).orElseThrow().status()).isEqualTo("PASSED");
+        } finally {
+            jdbc.update("DELETE FROM dining_menu_file_deletion WHERE object_key IN (SELECT object_key FROM dining_menu_file WHERE restaurant_id=?)", secondRestaurant);
+            jdbc.update("DELETE FROM dining_menu_file WHERE restaurant_id=?", secondRestaurant);
+            jdbc.update("DELETE FROM dining_mutation_receipt WHERE restaurant_id=?", secondRestaurant);
+            jdbc.update("DELETE FROM restaurant WHERE id=?", secondRestaurant);
+        }
     }
 }

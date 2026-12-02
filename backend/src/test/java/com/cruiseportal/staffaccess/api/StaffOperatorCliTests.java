@@ -341,6 +341,112 @@ class StaffOperatorCliTests {
         assertThat(runCli("", "reset-password", "STAFF-999999").exitCode()).isEqualTo(1);
     }
 
+    @Test
+    void disableAndReactivateManageActivePendingGuardedAccountsAndEnforceUsablePermanentLastAdmin() throws Exception {
+        UUID firstAdmin;
+        UUID secondAdmin;
+        UUID pendingAccount;
+        try (var connection = connect(url)) {
+            connection.setAutoCommit(false);
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            firstAdmin = insertActiveStaff(jdbc, "Fictional Permanent Admin", "A3000001", true);
+            secondAdmin = insertActiveStaff(jdbc, "Fictional Temp Admin", "A3000002", true);
+            jdbc.update("UPDATE staff_account SET demo_guarded = true WHERE id = ?", secondAdmin);
+            // Put secondAdmin on a TEMPORARY credential so only firstAdmin is a usable PERMANENT admin (SEC-26).
+            jdbc.update("""
+                    UPDATE staff_credential SET kind = 'TEMPORARY', expires_at = clock_timestamp() - interval '1 hour'
+                    WHERE staff_account_id = ?
+                    """, secondAdmin);
+            // Add an unactivated PENDING_ACTIVATION account with a valid identity.
+            pendingAccount = insertPendingStaff(jdbc, "Fictional Pending Crew", "A3000003");
+            jdbc.update("""
+                    INSERT INTO spring_session(primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time, principal_name)
+                    VALUES ('p-s2', 's-s2', 1000, 1000, 1800, 9999999999999, ?)
+                    """, secondAdmin.toString());
+            connection.commit();
+        }
+
+        // Last usable permanent admin cannot be revoked or disabled even though secondAdmin is ACTIVE with TEMPORARY credential.
+        var blockedRevoke = runCli("", "revoke-admin", "STAFF-000001", "staff.accounts.manage");
+        assertThat(blockedRevoke.exitCode()).isEqualTo(1);
+        assertThat(blockedRevoke.stderr()).contains("last active account administrator");
+        var blockedDisable = runCli("", "disable", "STAFF-000001", "Temporary suspension");
+        assertThat(blockedDisable.exitCode()).isEqualTo(1);
+        assertThat(blockedDisable.stderr()).contains("last active account administrator");
+
+        // Invalid reasons fail.
+        assertThat(runCli("", "disable", "STAFF-000002", "   ").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "disable", "STAFF-000002", "bad\nreason").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "disable", "STAFF-000002", "x".repeat(501)).exitCode()).isEqualTo(1);
+
+        // Disable demo_guarded ACTIVE account (bypassing DEMO_ACCOUNT_GUARD=on).
+        var disabled = runCli("", Map.of("staff.demo-account-guard", "on"),
+                "disable", "STAFF-000002", "Operator security hold");
+        assertThat(disabled.exitCode()).as(disabled.stderr()).isZero();
+        assertThat(disabled.stdout()).contains("STAFF-000002").contains("DISABLED");
+
+        try (var connection = connect(url)) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE id = ?", String.class, secondAdmin))
+                    .isEqualTo("DISABLED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM spring_session WHERE principal_name = ?",
+                    Integer.class, secondAdmin.toString())).isZero();
+            var change = jdbc.queryForMap(
+                    "SELECT from_state, to_state, reason, changed_by FROM staff_status_change WHERE staff_account_id = ? ORDER BY id DESC LIMIT 1",
+                    secondAdmin);
+            assertThat(change.get("from_state")).isEqualTo("ACTIVE");
+            assertThat(change.get("to_state")).isEqualTo("DISABLED");
+            assertThat(change.get("reason")).isEqualTo("Operator security hold");
+            assertThat(change.get("changed_by")).isNull();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action = 'STAFF_OPERATOR_DISABLE' AND target_id = 'STAFF-000002' AND actor_account_id IS NULL",
+                    Integer.class)).isEqualTo(1);
+        }
+
+        // Cannot disable an already-DISABLED account.
+        assertThat(runCli("", "disable", "STAFF-000002", "Duplicate").exitCode()).isEqualTo(1);
+
+        // Reactivate restores ACTIVE and preserves permissions.
+        var reactivated = runCli("", Map.of("staff.demo-account-guard", "on"), "reactivate", "STAFF-000002");
+        assertThat(reactivated.exitCode()).as(reactivated.stderr()).isZero();
+        assertThat(reactivated.stdout()).contains("STAFF-000002").contains("ACTIVE");
+
+        // Disable and reactivate a never-activated PENDING_ACTIVATION account -> restores PENDING_ACTIVATION.
+        assertThat(runCli("", "disable", "STAFF-000003", "Onboarding paused").exitCode()).isZero();
+        var reactivatedPending = runCli("", "reactivate", "STAFF-000003");
+        assertThat(reactivatedPending.exitCode()).as(reactivatedPending.stderr()).isZero();
+        assertThat(reactivatedPending.stdout()).contains("PENDING_ACTIVATION");
+
+        try (var connection = connect(url)) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE id = ?", String.class, secondAdmin))
+                    .isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("SELECT state FROM staff_account WHERE id = ?", String.class, pendingAccount))
+                    .isEqualTo("PENDING_ACTIVATION");
+            assertThat(jdbc.queryForList(
+                    "SELECT permission FROM staff_admin_permission WHERE staff_account_id = ? ORDER BY permission",
+                    String.class, secondAdmin)).containsExactlyElementsOf(ALL_PERMISSIONS);
+            var reactivateChange = jdbc.queryForMap(
+                    "SELECT from_state, to_state, reason, changed_by FROM staff_status_change WHERE staff_account_id = ? ORDER BY id DESC LIMIT 1",
+                    secondAdmin);
+            assertThat(reactivateChange.get("from_state")).isEqualTo("DISABLED");
+            assertThat(reactivateChange.get("to_state")).isEqualTo("ACTIVE");
+            assertThat(reactivateChange.get("reason")).isNull();
+            assertThat(reactivateChange.get("changed_by")).isNull();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM audit_event WHERE action = 'STAFF_OPERATOR_REACTIVATE' AND target_id = 'STAFF-000002' AND actor_account_id IS NULL",
+                    Integer.class)).isEqualTo(1);
+            // Reactivating an ACTIVE or ARCHIVED account fails.
+            jdbc.update("UPDATE staff_account SET state = 'ARCHIVED' WHERE id = ?", pendingAccount);
+        }
+        assertThat(runCli("", "reactivate", "STAFF-000002").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "disable", "STAFF-000003", "Archived").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "reactivate", "STAFF-000003").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "disable", "STAFF-999999", "Unknown").exitCode()).isEqualTo(1);
+        assertThat(runCli("", "reactivate", "STAFF-999999").exitCode()).isEqualTo(1);
+        assertThat(firstAdmin).isNotNull();
+    }
+
     private UUID insertActiveStaff(JdbcTemplate jdbc, String name, String document, boolean allAdmin) {
         var protection = new StaffIdentityProtection(new ObjectMapper(),
                 System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
@@ -368,6 +474,32 @@ class StaffOperatorCliTests {
                 jdbc.update("INSERT INTO staff_admin_permission(staff_account_id, permission) VALUES (?, ?)", id, permission);
             }
         }
+        return id;
+    }
+
+    private UUID insertPendingStaff(JdbcTemplate jdbc, String name, String document) {
+        var protection = new StaffIdentityProtection(new ObjectMapper(),
+                System.getenv("STAFF_IDENTITY_ENCRYPTION_KEY_FILE"),
+                System.getenv("STAFF_IDENTITY_MATCHING_KEY_FILE"),
+                System.getenv("STAFF_IDENTITY_ZONE"));
+        var encoder = new Argon2PasswordEncoder(16, 32, 1, 65536, 3);
+        UUID id = jdbc.queryForObject(
+                "INSERT INTO staff_account(state) VALUES ('PENDING_ACTIVATION') RETURNING id", UUID.class);
+        var identity = protection.validateIdentity(new StaffIdentityProtection.IdentityInput(
+                name, "1992-05-05", "PASSPORT", "MY", document, "2030-12-31", true));
+        UUID versionId = jdbc.queryForObject("SELECT uuidv7()", UUID.class);
+        var encrypted = protection.encrypt(id, versionId, identity);
+        jdbc.update("""
+                INSERT INTO staff_identity_version(id, staff_account_id, version, ciphertext, nonce, key_version,
+                    normalization_version, document_digest, name_birth_digest, changed_by)
+                VALUES (?, ?, 1, ?, ?, 'v1', 1, ?, ?, ?)
+                """, versionId, id, encrypted.ciphertext(), encrypted.nonce(),
+                protection.documentDigest(identity), protection.nameDigest(identity), id);
+        jdbc.update("UPDATE staff_account SET current_identity_id = ? WHERE id = ?", versionId, id);
+        jdbc.update("""
+                INSERT INTO staff_credential(staff_account_id, password_hash, kind, expires_at)
+                VALUES (?, ?, 'TEMPORARY', clock_timestamp() + interval '1 day')
+                """, id, encoder.encode("Disposable-Pending-Pass-1"));
         return id;
     }
 }

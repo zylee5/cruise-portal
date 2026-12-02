@@ -109,7 +109,13 @@ it.each([
   [{ result: 'ALREADY_RECORDED', person: iris, recordedAt: minutes(-3), recordedByName: 'Sam Lee' }, ['Already recorded', 'by Sam Lee']],
   [{ result: 'CARD_NOT_RECOGNISED' }, ['Card not recognised', 'No passenger on this voyage', 'Scan the card again']],
   [{ result: 'CARD_NOT_VALID', person: { givenName: 'Cy', surname: 'Fictional', minor: false } }, ['Card not valid', 'Not active on this voyage']],
-  [{ result: 'CANNOT_ADMIT_LATE', person: joel, releasedAt: minutes(-4), reservation: party }, ['Cannot admit late', 'No seats left']],
+  [{ result: 'CANNOT_ADMIT_LATE', person: joel, releasedAt: minutes(-4), reservation: party, reason: 'NO_SEATS', conflict: null }, ['Cannot admit late', 'No seats left']],
+  [{ result: 'CANNOT_ADMIT_LATE', person: joel, releasedAt: minutes(-4), reservation: party, reason: 'MEAL_LIMIT',
+    conflict: { restaurantName: 'Fictional Harbor Grill', sessionDate: '2026-11-08', localStart: '20:00', localEnd: '21:45', kind: 'RESERVATION' } },
+    ['Cannot admit late', 'Reserved at Fictional Harbor Grill, 20:00–21:45', 'One complimentary dinner per day']],
+  [{ result: 'CANNOT_ADMIT', person: joel, releasedAt: minutes(-20), reservation: party, reason: 'OVERLAP',
+    conflict: { restaurantName: 'Fictional Bistro', sessionDate: '2026-11-08', localStart: '18:30', localEnd: '20:00', kind: 'ENTRY' } },
+    ['Cannot admit', 'Entered Fictional Bistro, 18:30–20:00', 'Overlaps this session']],
 ] as [ScanResult, string[]][])('shows the %# refusal or notice without actions', async (result, texts) => {
   serve((path, method) => method === 'GET' ? page(-5) : path.endsWith('/entry/scan') ? result : undefined);
   show();

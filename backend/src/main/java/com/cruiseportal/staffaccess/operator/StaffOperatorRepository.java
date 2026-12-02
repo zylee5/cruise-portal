@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
 /** JDBC operations for the production staff operator CLI (OPS-01). */
 @Repository
 class StaffOperatorRepository {
-    record AccountRow(UUID id, String staffId, String state, long revision) {}
+    record AccountRow(UUID id, String staffId, String state, long revision, Instant activatedAt) {}
 
     record IdentitySample(UUID id, UUID accountId, byte[] nonce, byte[] ciphertext, byte[] documentDigest) {}
 
@@ -56,18 +56,29 @@ class StaffOperatorRepository {
         return jdbc.queryForObject("""
                 SELECT count(*) FROM staff_account a
                 JOIN staff_admin_permission p ON p.staff_account_id = a.id
-                WHERE a.state = 'ACTIVE' AND p.permission = 'staff.accounts.manage'
+                JOIN staff_credential c ON c.staff_account_id = a.id
+                WHERE a.state = 'ACTIVE' AND c.kind = 'PERMANENT' AND p.permission = 'staff.accounts.manage'
                 """, Integer.class);
+    }
+
+    boolean hasPermanentCredential(UUID accountId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM staff_credential WHERE staff_account_id = ? AND kind = 'PERMANENT'",
+                Integer.class, accountId) > 0;
     }
 
     Optional<AccountRow> lockByStaffId(String staffId) {
         return jdbc.query("""
-                SELECT id, staff_id, state, revision FROM staff_account WHERE staff_id = ? FOR UPDATE
-                """, (rs, n) -> new AccountRow(
-                rs.getObject("id", UUID.class),
-                rs.getString("staff_id"),
-                rs.getString("state"),
-                rs.getLong("revision")), staffId).stream().findFirst();
+                SELECT id, staff_id, state, revision, activated_at FROM staff_account WHERE staff_id = ? FOR UPDATE
+                """, (rs, n) -> {
+            Timestamp activated = rs.getTimestamp("activated_at");
+            return new AccountRow(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("staff_id"),
+                    rs.getString("state"),
+                    rs.getLong("revision"),
+                    activated == null ? null : activated.toInstant());
+        }, staffId).stream().findFirst();
     }
 
     boolean existsDocumentDigest(byte[] digest) {
@@ -83,12 +94,16 @@ class StaffOperatorRepository {
     AccountRow insertPendingAccount() {
         return jdbc.queryForObject("""
                 INSERT INTO staff_account(state) VALUES ('PENDING_ACTIVATION')
-                RETURNING id, staff_id, state, revision
-                """, (rs, n) -> new AccountRow(
-                rs.getObject("id", UUID.class),
-                rs.getString("staff_id"),
-                rs.getString("state"),
-                rs.getLong("revision")));
+                RETURNING id, staff_id, state, revision, activated_at
+                """, (rs, n) -> {
+            Timestamp activated = rs.getTimestamp("activated_at");
+            return new AccountRow(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("staff_id"),
+                    rs.getString("state"),
+                    rs.getLong("revision"),
+                    activated == null ? null : activated.toInstant());
+        });
     }
 
     UUID nextVersionId() {
@@ -138,6 +153,14 @@ class StaffOperatorRepository {
         return jdbc.update(
                 "DELETE FROM staff_admin_permission WHERE staff_account_id = ? AND permission = ?",
                 accountId, permission) == 1;
+    }
+
+    void updateAccountState(UUID accountId, String fromState, String toState, String reason) {
+        jdbc.update("UPDATE staff_account SET state = ? WHERE id = ?", toState, accountId);
+        jdbc.update("""
+                INSERT INTO staff_status_change(staff_account_id, from_state, to_state, reason, changed_by)
+                VALUES (?, ?, ?, ?, NULL)
+                """, accountId, fromState, toState, reason);
     }
 
     void incrementRevision(UUID accountId) {

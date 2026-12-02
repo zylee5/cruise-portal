@@ -84,7 +84,7 @@ Expected cost at these hours, at approximate `ap-southeast-1` on-demand prices: 
 
 ### Decision 3 — Same-origin proxy mechanism (gate of F-10)
 
-**Selected (developer decision, 25 November 2026):** Each SPA nginx container serves the SPA and forwards `/api/v1/` to `backend:8080` on the Compose network, as local Compose does. Each SPA and its API use one hostname.
+**Selected (developer decision, 25 November 2026; amended by [SEC-10](SEC-10-proxy-supply-chain-and-demo-infra-hardening.md) on 2 December 2026):** Each SPA nginx container serves its portal SPA with security headers (`frontend/nginx/security-headers.inc` + HSTS) and forwards only `/api/v1/health` and its own `/api/v1/<portal>/` prefix (`passenger.conf` / `staff.conf`) to `backend:8080` on the Compose network, returning `404` for cross-portal `/api/v1/` paths and `/api/v1/<portal>/openapi`. Each SPA and its API use one hostname.
 
 The developer replaced the earlier selection: Cloudflare Pages with a Workers VPC Service binding. Reasons:
 
@@ -112,7 +112,7 @@ The local nginx configuration does the same job, except rule 6: locally, no Clou
 ### Decision 5 — Public access
 
 - Both SPAs are public. Cloudflare Access does not protect them.
-- The cloud staff nginx configuration has no `/docs` route. A request to `/docs` gets the SPA or `404`. It never gets the API reference (Swagger UI).
+- The cloud nginx configurations have no `/docs` route and block `/api/v1/staff/openapi` and `/api/v1/passenger/openapi` with `404` (in addition to `cruise.openapi.enabled=false` in the backend, `SEC-10`). A request to `/docs` gets the SPA or `404`. It never gets the API reference (Swagger UI).
 - Developer decision, 26 November 2026: anyone who reads the public GitHub README can use the demo. The README publishes the demo credentials of Decision 10. These credentials are fictional and give access to fictional data only. They are not secrets.
 - The published accounts have the guard of Decision 13.
 - The README states that the demo is shared, that visitors can see the changes of other visitors, the server running hours (Decision 1a), and the reset times (Decision 10).
@@ -191,7 +191,7 @@ Developer decisions, 25 November 2026 (F-10.3):
 - A new GitHub Actions workflow starts only by manual dispatch, from `main`, in the `demo` environment.
 - It builds the backend runtime image for `linux/arm64` from the existing Dockerfile on a GitHub `ubuntu-24.04-arm` runner and pushes it to ECR with the full commit SHA as its tag. An image tag that already exists is not built again.
 - When the server is stopped, the workflow fails before the image build and tells the developer to start the server first.
-- It deploys through Systems Manager Run Command. The command carries `infra/demo/compose.yaml` and `infra/demo/server/deploy.sh` from the deployed commit. The script reads the parameters, pulls the images, and runs `docker compose up`. It changes nothing when a parameter read or an image pull fails.
+- It deploys through Systems Manager Run Command using the Terraform-managed custom document `cruise-portal-demo-deploy` (`infra/demo/terraform/ssm.tf`, `SEC-10`) rather than `AWS-RunShellScript`. The document embeds the 7 server files via `filebase64(...)` and accepts only strictly regex-validated `DeployTag` and `Registry` parameters. Changes to `infra/demo/compose.yaml` or `infra/demo/server/*` take effect on the demo server after `terraform apply`. The script reads the parameters, pulls the images, and runs `docker compose up`. It changes nothing when a parameter read or an image pull fails.
 - Flyway runs at backend start, as it does locally.
 - The script checks `/api/v1/health` on the Compose network. The workflow then checks it through both public hostnames. The workflow fails when a check does not pass within a set time.
 - It builds the passenger and staff runtime images for `linux/arm64` and pushes them to ECR with the commit SHA as their tag. The server runs them with the backend.
@@ -230,7 +230,7 @@ Developer decision, 26 November 2026. This decision replaces the earlier fixture
 
 ### Decision 11 — Backups and monitoring now (C-02 subset)
 
-- A systemd timer runs `pg_dump` at 19:30 `Asia/Kuala_Lumpur` on each day that the server runs at that time. The backup script uploads the archive as specified in Decision 7. The bucket retains backups for seven days.
+- A systemd timer runs `pg_dump` at 19:30 `Asia/Kuala_Lumpur` on each day that the server runs at that time (`StandardOutput=null` on `cruise-portal-backup.service` so randomized object keys are not persisted in `journalctl`, `SEC-10`). The backup script uploads the archive as specified in Decision 7. The `backups` bucket enables S3 versioning and expires current and noncurrent versions after seven days (`SEC-10`).
 - This changes "daily" in TDD §8.3 to "each running day". The data cannot change while the server is stopped, so no change goes without a backup for more than one running day.
 - After S3 accepts the archive, the backup script publishes `BackupSuccess` in the `CruisePortal` namespace. The backup alarm checks the last 74 completed clock hours and treats missing data as breaching.
 - The CloudWatch agent sends memory use and root disk use for the EC2 instance.
@@ -265,7 +265,7 @@ Developer decision, 26 November 2026. This rule applies only in the cloud demo, 
   - Disable, reactivation, or a temporary password issued by an administrator.
   - A change to the identity details, roles, permissions, or venue assignments of the account (U6, closed).
   - A change to, or the deletion of, a role that a published account holds. Role previews stay available. Practice accounts have their own roles.
-  - A menu file upload by the account.
+  - A menu file upload by any staff account (amended 2 December 2026 by [SEC-05](SEC-05-menu-upload-hardening.md): when `DEMO_ACCOUNT_GUARD=on`, menu file uploads are refused globally after checking `dining.menus.manage`, regardless of `staff_account.demo_guarded`, with message `"File uploads are blocked in the public demo. The seeded menus stay available."`).
 - A password change by the account holder is possible only for a temporary password (F-05 and F-06). The published accounts have permanent passwords, so the guard does not need a separate rule for it.
 - The refusal uses the error code `DEMO_ACCOUNT_PROTECTED` (HTTP 403). The audit log records it with the action `DEMO_ACCOUNT_GUARD`. The upload refusal record is written in a separate transaction, so that it stays when the request rolls back.
 - All other actions stay available. Visitors can still edit shared data. The scheduled reset repairs it.

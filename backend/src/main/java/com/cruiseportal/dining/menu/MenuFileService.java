@@ -32,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 class MenuFileService {
     private static final String PERMISSION = "dining.menus.manage";
+    private static final int MAX_UNATTACHED_PASSED = 5;
 
     record FileSummary(UUID id, String status, String failureReason, String detectedType, long sizeBytes,
             Integer pages, String originalName, String createdAt, String createdByName) {}
@@ -45,7 +46,7 @@ class MenuFileService {
     record UploadCommand(UUID targetId, boolean forMenu, String mutationId, byte[] content, String filename,
             String stagedKey, UUID requestId) {}
 
-    record UploadResult(int status, FileSummary file) {}
+    record UploadResult(int status, FileSummary file, boolean replayed) {}
 
     private final MenuFileRepository files;
     private final MenuRepository menus;
@@ -73,36 +74,62 @@ class MenuFileService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
-    void authorizeUploadForRestaurant(UUID restaurantId, UUID requestId) {
+    UUID authorizeUploadForRestaurant(UUID restaurantId, UUID requestId) {
+        var actor = access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), PERMISSION);
         checkDemoUploadGuard(restaurantId.toString(), requestId);
-        access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), PERMISSION);
+        return actor.accountId();
     }
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
-    void authorizeUploadForMenu(UUID menuId, UUID requestId) {
-        checkDemoUploadGuard(menuId.toString(), requestId);
+    UUID authorizeUploadForMenu(UUID menuId, UUID requestId) {
         MenuRow menu = menus.findMenuById(menuId, true)
                 .orElseThrow(() -> new DiningProblem(404, "MENU_NOT_FOUND", "The menu does not exist."));
-        access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, menu.restaurantId()), PERMISSION);
+        var actor = access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, menu.restaurantId()), PERMISSION);
+        checkDemoUploadGuard(menuId.toString(), requestId);
+        DiningProblem.require("FILE".equals(menu.format()), "file");
+        return actor.accountId();
     }
 
     /**
      * Stages upload bytes in private object storage outside the shared staff advisory lock and request transaction
-     * (F-06 §4, D-01-D-02). Returns null when pre-storage validation fails so the locked transaction returns the
-     * standard error without writing an unused object.
+     * (F-06 §4, D-01-D-02, SEC-09). Returns null when pre-storage validation, idempotency receipt lookup, or upload
+     * quota checks indicate the request will replay or fail so no unused object is written.
      */
-    String stageUpload(String mutationId, byte[] content) {
+    String stageUpload(UUID actorAccountId, UUID targetId, boolean forMenu, String mutationId, byte[] content) {
         if (content == null || mutationId == null) {
             return null;
         }
+        UUID parsedMutationId;
         try {
-            if (!UUID.fromString(mutationId).toString().equalsIgnoreCase(mutationId)) {
+            parsedMutationId = UUID.fromString(mutationId);
+            if (!parsedMutationId.toString().equalsIgnoreCase(mutationId)) {
                 return null;
             }
         } catch (RuntimeException invalid) {
             return null;
         }
         if (content.length > MenuFileChecks.LIMIT) {
+            return null;
+        }
+        Boolean shouldStage = separate.execute(status -> {
+            if (menus.findReceipt(actorAccountId, parsedMutationId).isPresent()) {
+                return Boolean.FALSE;
+            }
+            if (forMenu) {
+                MenuRow menu = menus.findMenuById(targetId, false).orElse(null);
+                if (menu == null || !"FILE".equals(menu.format()) || latest(targetId, "CHECKING", false) != null) {
+                    return Boolean.FALSE;
+                }
+            } else {
+                if (restaurants.findById(targetId, false).isEmpty()
+                        || files.hasUnattachedChecking(targetId)
+                        || files.countUnattachedPassed(targetId) >= MAX_UNATTACHED_PASSED) {
+                    return Boolean.FALSE;
+                }
+            }
+            return Boolean.TRUE;
+        });
+        if (!Boolean.TRUE.equals(shouldStage)) {
             return null;
         }
         UUID key = UUID.randomUUID();
@@ -112,9 +139,35 @@ class MenuFileService {
         return key.toString();
     }
 
+    /** Immediately deletes a staged object outside the shared staff lock when Phase 2 rejects or replays (SEC-09). */
+    void discardStagedUpload(String stagedKey) {
+        if (stagedKey == null) {
+            return;
+        }
+        UUID key = UUID.fromString(stagedKey);
+        try {
+            storage.delete(stagedKey);
+            separate.executeWithoutResult(status -> files.deleteDeletionCandidate(key));
+        } catch (RuntimeException unavailable) {
+            queueOrphanDeletion(stagedKey);
+        }
+    }
+
+    /** Marks a staged object for immediate cleanup without waiting 60 minutes (SEC-09). */
+    void queueOrphanDeletion(String stagedKey) {
+        if (stagedKey == null) {
+            return;
+        }
+        UUID key = UUID.fromString(stagedKey);
+        try {
+            separate.executeWithoutResult(status -> files.confirmImmediateDeletion(key));
+        } catch (RuntimeException ignored) {
+            // Existing cleanup candidate remains as fallback.
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
     UploadResult completeUpload(UploadCommand command) {
-        checkDemoUploadGuard(command.targetId().toString(), command.requestId());
         UUID restaurantId;
         if (command.forMenu()) {
             MenuRow menu = menus.findMenuById(command.targetId(), true)
@@ -124,6 +177,7 @@ class MenuFileService {
             restaurantId = command.targetId();
         }
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), PERMISSION);
+        checkDemoUploadGuard(command.targetId().toString(), command.requestId());
         String operation = command.forMenu()
                 ? "POST /dining/menus/" + command.targetId() + "/file"
                 : "POST /dining/restaurants/" + command.targetId() + "/menu-files";
@@ -138,7 +192,7 @@ class MenuFileService {
                 if (!operation.equals(existing.operation()) || !MessageDigest.isEqual(digest, existing.digest())) {
                     throw new DiningProblem(409, "REQUEST_ID_REUSED", "Use a new mutation ID for a different change.");
                 }
-                return new UploadResult(existing.status(), mapper.readValue(existing.body(), FileSummary.class));
+                return new UploadResult(existing.status(), mapper.readValue(existing.body(), FileSummary.class), true);
             }
             restaurants.findById(restaurantId, true)
                     .orElseThrow(() -> new DiningProblem(404, "RESTAURANT_NOT_FOUND", "The restaurant does not exist."));
@@ -149,6 +203,14 @@ class MenuFileService {
                 DiningProblem.require("FILE".equals(currentMenu.format()), "file");
                 if (latest(currentMenu.id(), "CHECKING", false) != null) {
                     throw new DiningProblem(409, "FILE_CHECK_RUNNING", "A file check is already running.");
+                }
+            } else {
+                if (files.hasUnattachedChecking(restaurantId)) {
+                    throw new DiningProblem(409, "FILE_CHECK_RUNNING", "A file check is already running.");
+                }
+                if (files.countUnattachedPassed(restaurantId) >= MAX_UNATTACHED_PASSED) {
+                    throw new DiningProblem(409, "FILE_LIMIT_REACHED",
+                            "Remove an unused uploaded file before uploading another.");
                 }
             }
             if (command.content().length > MenuFileChecks.LIMIT) {
@@ -170,7 +232,7 @@ class MenuFileService {
             var summary = summary(fileId);
             menus.saveReceipt(actor.accountId(), mutationId, operation, digest, restaurantId,
                     202, mapper.writeValueAsString(summary));
-            return new UploadResult(202, summary);
+            return new UploadResult(202, summary, false);
         });
     }
 
@@ -314,10 +376,10 @@ class MenuFileService {
     }
 
     private void checkDemoUploadGuard(String targetId, UUID requestId) {
-        // F-10 contract, Decision 13: published demo accounts cannot upload menu files in the cloud demo.
+        // F-10 Decision 13 / SEC-05: menu file uploads are blocked globally when DEMO_ACCOUNT_GUARD=on in demo.
         if (access.refuseDemoGuardedUpload(targetId, requestId)) {
             throw new DiningProblem(403, "DEMO_ACCOUNT_PROTECTED",
-                    "This account is part of the public demo, so file uploads are blocked. The seeded menus stay available.");
+                    "File uploads are blocked in the public demo. The seeded menus stay available.");
         }
     }
 

@@ -237,10 +237,19 @@ class ReservationCommandService {
             insertAttendees(id, added, session, current.session());
             recordChange(id, actorId, "ADD");
         } else if (change == Change.CANCEL) {
+            if (repository.hasAnyEntry(id, header.session())) {
+                throw entryAlreadyRecorded();
+            }
             cancelPlaces(id, actorId, "CANCEL");
         } else {
             DiningProblem.require(current.attendees().stream().anyMatch(person -> person.passengerId().equals(target)), "passengerId");
+            if (repository.hasEntry(header.session(), target)) {
+                throw entryAlreadyRecorded();
+            }
             var preview = leave ? current.leavePreview() : null;
+            if (leave && preview != null && preview.cancels() && repository.hasAnyEntry(id, header.session())) {
+                throw entryAlreadyRecorded();
+            }
             repository.removeAttendee(id, target);
             recordChange(id, actorId, leave ? "LEAVE" : "REMOVE");
             if (leave && actorId.equals(header.manager()) && preview.successor() != null) {
@@ -365,6 +374,11 @@ class ReservationCommandService {
         var details = new LinkedHashMap<String, Object>();
         details.put("reservation", current);
         return new DiningProblem(409, "REVISION_CONFLICT", "The reservation changed. Review the current reservation.").details(details);
+    }
+
+    private static DiningProblem entryAlreadyRecorded() {
+        return new DiningProblem(409, "ENTRY_ALREADY_RECORDED",
+                "Cannot cancel or remove a guest who has already checked in.");
     }
 
     private static DiningProblem diningLimit(List<Limit> limits) {

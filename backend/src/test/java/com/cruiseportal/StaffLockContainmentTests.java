@@ -124,7 +124,6 @@ class StaffLockContainmentTests {
     @BeforeAll
     void setup() throws Exception {
         bookingReference = "LOCK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        String pinLookup = pinLookup(PASSENGER_PIN);
         String pinHash = encoder.encode(PASSENGER_PIN);
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur"));
         var nowUtc = jdbc.queryForObject("SELECT clock_timestamp() AT TIME ZONE 'UTC'", LocalDateTime.class);
@@ -158,7 +157,7 @@ class StaffLockContainmentTests {
             jdbc.update("""
                     INSERT INTO passenger_credential(passenger_id, booking_group_id, pin_hash, pin_lookup, state)
                     VALUES (?, ?, ?, ?, 'ACTIVE')
-                    """, passengerId, bookingGroupId, pinHash, pinLookup);
+                    """, passengerId, bookingGroupId, pinHash, pinLookup(bookingGroupId, PASSENGER_PIN));
 
             restaurantId = jdbc.queryForObject(
                     "INSERT INTO restaurant(name) VALUES (?) RETURNING id", UUID.class, "Lock Bistro " + UUID.randomUUID());
@@ -329,6 +328,15 @@ class StaffLockContainmentTests {
             reset(storage);
         }
 
+        // SEC-09: a second concurrent unattached CHECKING upload to the same restaurant returns 409 FILE_CHECK_RUNNING without staging S3 bytes.
+        var concurrentUpload = upload(restaurantId, uploaderCookie, uploaderCsrf);
+        assertThat(concurrentUpload.statusCode()).isEqualTo(409);
+        assertThat(mapper.readTree(concurrentUpload.body()).path("code").asString()).isEqualTo("FILE_CHECK_RUNNING");
+        verify(storage, never()).put(anyString(), any(byte[].class));
+
+        // Clear the first CHECKING upload before exercising unauthorized and mid-upload revoked-session flows.
+        jdbc.update("UPDATE dining_menu_file SET status='CANCELLED' WHERE restaurant_id=? AND status='CHECKING'", restaurantId);
+
         // Unauthorized upload fails in phase 1 and never touches storage (D-01-D-02).
         String unauthCookie = loginStaff(unauthorizedStaffId);
         String unauthCsrf = staffCsrf(unauthCookie);
@@ -336,7 +344,7 @@ class StaffLockContainmentTests {
         assertThat(deniedUpload.statusCode()).isEqualTo(403);
         verify(storage, never()).put(anyString(), any(byte[].class));
 
-        // Session revoked while storage.put is running: phase 2 rechecks session -> 401, no menu_file row, deletion candidate retained.
+        // Session revoked while storage.put is running: phase 2 rechecks session -> 401, no menu_file row, deletion candidate queued immediately.
         String revokedUploadCookie = loginStaff(staffId);
         String revokedUploadCsrf = staffCsrf(revokedUploadCookie);
         var stagedKeyRef = new AtomicReference<String>();
@@ -358,7 +366,8 @@ class StaffLockContainmentTests {
             assertThat(mapper.readTree(res.body()).path("code").asString()).isEqualTo("AUTHENTICATION_REQUIRED");
             UUID orphanKey = UUID.fromString(stagedKeyRef.get());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file WHERE object_key=?", Integer.class, orphanKey)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file_deletion WHERE object_key=?", Integer.class, orphanKey)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file_deletion WHERE object_key=? AND reset_confirmed=true",
+                    Integer.class, orphanKey)).isEqualTo(1);
             jdbc.update("DELETE FROM dining_menu_file_deletion WHERE object_key=?", orphanKey);
         } finally {
             reset(storage);
@@ -446,7 +455,9 @@ class StaffLockContainmentTests {
             for (var f : paxFutures) {
                 maxPaxMs = Math.max(maxPaxMs, f.get(5, TimeUnit.SECONDS));
             }
-            // Passenger reads finish quickly while the global staff lock is still held externally.
+            // Passenger reads and anonymous staff CSRF issuance finish quickly while the global staff lock is held externally (SEC-09).
+            var anonCsrf = send("GET", "/api/v1/staff/auth/csrf", null, null, null);
+            assertThat(anonCsrf.statusCode()).isEqualTo(200);
             assertThat(paxOk.get()).isEqualTo(5);
             assertThat(maxPaxMs).isLessThan(1_000);
             assertThat(activeDuringStaffWait).isLessThanOrEqualTo(2);
@@ -549,10 +560,14 @@ class StaffLockContainmentTests {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private static String pinLookup(String pin) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
-        return HexFormat.of().formatHex(mac.doFinal(pin.getBytes(StandardCharsets.US_ASCII)));
+    private static String pinLookup(UUID groupId, String pin) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(PIN_KEY, "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("passenger-pin:" + groupId + ":" + pin).getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private String loginPassenger(String ref, String pin) throws Exception {

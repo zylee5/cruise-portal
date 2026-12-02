@@ -5,6 +5,7 @@
 **Sources:** [PRD v1.2 §§5.3, 7.1–7.3, 22.1–22.2](../PRD_v1.2.md), [TDD v0.17 §§2, 3.1, 5, 6.1, 6.3, 10](../TDD_v0.17.md),
 [Phase 1 plan F-09](../IMPLEMENTATION_PLAN_Phase1.md#f-09--implement-fictional-passenger-login), [F-04 contract](F-04-fictional-data.md), [F-05 contract](F-05-staff-authentication-audit.md), [F-07 contract](F-07-staff-sessions.md).
 **Approval:** The developer approved the recommended option for Decisions 1–9 in chat on 7 November 2026. Decision 4 selects 30 minutes. The developer answered P1 "no", P2 "no", and approved the P3 field set. [PRD §7.1](../PRD_v1.2.md#71-passenger-login) records P1 and P2. [TDD §6.1](../TDD_v0.17.md#61-authentication-sessions-and-rate-limits) records Decisions 1–4. This approval authorizes implementation after F-08 task approval. Task completion approval remains separate.
+**Amendment:** [SEC-08](SEC-08-passenger-login-hardening.md) (approved 2 December 2026): amends Decisions 2 and 3 to enforce a uniform 10-failure / 15-minute limit per canonical booking reference with progressive backoff (`5 min -> 15 min -> 60 min`, 24-hour quiet reset, `V21`) independent of group size, and binds `pin_lookup` to each booking group (`HMAC-SHA256(key, "passenger-pin:" + bookingGroupId + ":" + pin)`).
 
 **Development setup decisions:**
 
@@ -214,7 +215,7 @@ Paths are under `/api/v1/passenger`. Use F-05 rules for CSRF (`X-CSRF-TOKEN`), `
 | `GET /auth/session` | None | `200 {givenName}` |
 | `POST /auth/logout` | Empty body | `204`. Idempotent, as F-05. |
 | `GET /me/voyage` | None | `200` voyage summary below |
-| `GET /openapi` | None | `200` generated OpenAPI 3.1 description of the passenger routes |
+| `GET /openapi` | None | `200` generated OpenAPI 3.1 description in local development (`cruise.openapi.enabled=true`), `404` when disabled (`SEC-10`) |
 
 The voyage summary fields follow the error table. `cabinLabel` is `null` when the passenger has no active assignment. The response contains data of the signed-in passenger only. It contains no data of other group members, no birth date, and no internal UUIDs.
 
@@ -271,7 +272,7 @@ Apply the F-05 transaction rules, with passenger tables and keys:
 - Run guard and session cleanup every minute with the F-05 rules.
 - PIN issue for one passenger is one transaction. A unique-constraint violation generates a new PIN (Decision 2).
 
-**Clarification, 28 November 2026, developer decision:** Passenger login verifies the PIN inside the login transaction. This is an exception to the F-05 rule "Release the transaction before hashing the password." `LoginCapacity` limits concurrent verifications to two for each backend process. Review this exception if the Argon2id benchmark on the target server shows a long verification time.
+**Amended by [SEC-09](SEC-09-lock-and-quota-hardening.md) (2 December 2026):** Passenger login now runs in two phases so `Argon2PasswordEncoder.matches` executes outside any database transaction or advisory lock under a passenger-isolated `LoginCapacity` pool (acquired only after CSRF and credential format validation), and Phase 3 re-verifies the session, restriction guard, and credential snapshot before signing in or recording a failure. Anonymous CSRF sessions expire after 5 minutes and expand to 30 minutes upon sign-in; cleanup deletes expired sessions in bounded batches of 1000.
 
 ## 5. Acceptance Checks
 
