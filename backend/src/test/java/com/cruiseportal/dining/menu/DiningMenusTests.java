@@ -490,7 +490,9 @@ class DiningMenusTests {
         byte[] good = Files.readAllBytes(samples.resolve("menu.png"));
         when(access.refuseDemoGuardedUpload(anyString(), any())).thenReturn(true);
         assertThatThrownBy(() -> stage(good)).isInstanceOfSatisfying(DiningProblem.class, problem -> {
-            assertThat(problem.toApiError(UUID.randomUUID()).code()).isEqualTo("DEMO_ACCOUNT_PROTECTED");
+            var error = problem.toApiError(UUID.randomUUID());
+            assertThat(error.code()).isEqualTo("DEMO_ACCOUNT_PROTECTED");
+            assertThat(error.message()).isEqualTo("File uploads are blocked in the public demo. The seeded menus stay available.");
         });
         assertThat(objects).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_menu_file WHERE restaurant_id=?", Integer.class, restaurant)).isZero();

@@ -265,7 +265,7 @@ Developer decision, 26 November 2026. This rule applies only in the cloud demo, 
   - Disable, reactivation, or a temporary password issued by an administrator.
   - A change to the identity details, roles, permissions, or venue assignments of the account (U6, closed).
   - A change to, or the deletion of, a role that a published account holds. Role previews stay available. Practice accounts have their own roles.
-  - A menu file upload by the account.
+  - A menu file upload by any staff account (amended 2 December 2026 by [SEC-05](SEC-05-menu-upload-hardening.md): when `DEMO_ACCOUNT_GUARD=on`, menu file uploads are refused globally after checking `dining.menus.manage`, regardless of `staff_account.demo_guarded`, with message `"File uploads are blocked in the public demo. The seeded menus stay available."`).
 - A password change by the account holder is possible only for a temporary password (F-05 and F-06). The published accounts have permanent passwords, so the guard does not need a separate rule for it.
 - The refusal uses the error code `DEMO_ACCOUNT_PROTECTED` (HTTP 403). The audit log records it with the action `DEMO_ACCOUNT_GUARD`. The upload refusal record is written in a separate transaction, so that it stays when the request rolls back.
 - All other actions stay available. Visitors can still edit shared data. The scheduled reset repairs it.

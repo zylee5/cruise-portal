@@ -736,3 +736,20 @@ it('asks before Cancel or Back leaves unpublished session menu changes', async (
   fireEvent.click(within(dialog).getByRole('button', { name: 'Leave without publishing' }));
   await waitFor(() => expect(window.location.hash).toBe(`#/restaurants/${rid}/menus/plan?voyage=${voyage.id}`));
 });
+
+it('shows the public demo upload refusal message in the existing rejection banner', async () => {
+  const demoMessage = 'File uploads are blocked in the public demo. The seeded menus stay available.';
+  const file = { id: 'f1', status: 'PASSED' as const, failureReason: null, detectedType: 'PDF' as const, sizeBytes: 1258291, pages: 2,
+    originalName: 'full-breakfast.pdf', createdAt: `${today}T03:00:00Z`, createdByName: 'Sam Lee' };
+  const menu: Menu = { ...summary('0190f000-0000-7000-8000-0000000000fe', 'Full breakfast', 'BREAKFAST', { format: 'FILE', file }), sections: [], note: null, usage: [],
+    sessionsWithChanges: [], pendingFile: null, lastFailedFile: null };
+  serve(path => path.startsWith('/dining/menus/0190f000-0000-7000-8000-0000000000fe') ? menu : undefined);
+  uploadReturns({ code: 'DEMO_ACCOUNT_PROTECTED', message: demoMessage }, 403);
+  show(`#/restaurants/${rid}/menus/0190f000-0000-7000-8000-0000000000fe`);
+  await screen.findByText('full-breakfast.pdf');
+  fireEvent.change(document.getElementById('menu-file') as HTMLInputElement, {
+    target: { files: [new File(['%PDF-1.7'], 'next.pdf', { type: 'application/pdf' })] },
+  });
+  const alert = await screen.findByText('next.pdf can’t be used.');
+  expect(alert.closest('.file-result')).toHaveTextContent(demoMessage);
+});

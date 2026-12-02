@@ -74,16 +74,16 @@ class MenuFileService {
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
     void authorizeUploadForRestaurant(UUID restaurantId, UUID requestId) {
-        checkDemoUploadGuard(restaurantId.toString(), requestId);
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), PERMISSION);
+        checkDemoUploadGuard(restaurantId.toString(), requestId);
     }
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
     void authorizeUploadForMenu(UUID menuId, UUID requestId) {
-        checkDemoUploadGuard(menuId.toString(), requestId);
         MenuRow menu = menus.findMenuById(menuId, true)
                 .orElseThrow(() -> new DiningProblem(404, "MENU_NOT_FOUND", "The menu does not exist."));
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, menu.restaurantId()), PERMISSION);
+        checkDemoUploadGuard(menuId.toString(), requestId);
     }
 
     /**
@@ -114,7 +114,6 @@ class MenuFileService {
 
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {DiningProblem.class, AccessDeniedException.class})
     UploadResult completeUpload(UploadCommand command) {
-        checkDemoUploadGuard(command.targetId().toString(), command.requestId());
         UUID restaurantId;
         if (command.forMenu()) {
             MenuRow menu = menus.findMenuById(command.targetId(), true)
@@ -124,6 +123,7 @@ class MenuFileService {
             restaurantId = command.targetId();
         }
         access.requireVenuePermission(new VenueRef(VenueType.RESTAURANT, restaurantId), PERMISSION);
+        checkDemoUploadGuard(command.targetId().toString(), command.requestId());
         String operation = command.forMenu()
                 ? "POST /dining/menus/" + command.targetId() + "/file"
                 : "POST /dining/restaurants/" + command.targetId() + "/menu-files";
@@ -314,10 +314,10 @@ class MenuFileService {
     }
 
     private void checkDemoUploadGuard(String targetId, UUID requestId) {
-        // F-10 contract, Decision 13: published demo accounts cannot upload menu files in the cloud demo.
+        // F-10 Decision 13 / SEC-05: menu file uploads are blocked globally when DEMO_ACCOUNT_GUARD=on in demo.
         if (access.refuseDemoGuardedUpload(targetId, requestId)) {
             throw new DiningProblem(403, "DEMO_ACCOUNT_PROTECTED",
-                    "This account is part of the public demo, so file uploads are blocked. The seeded menus stay available.");
+                    "File uploads are blocked in the public demo. The seeded menus stay available.");
         }
     }
 
