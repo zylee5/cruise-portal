@@ -26,11 +26,13 @@ import tools.jackson.databind.ObjectMapper;
 public class DiningSessionRepository {
     record Receipt(String operation, byte[] digest, UUID restaurantId, int status, String body) {}
 
-    /** Places held in the session {@code s}: active attendees of active reservations, plus walk-in entries. */
+    /** Places held in the session {@code s}: active attendees of active reservations, plus entries not counted there. */
     private static final String ACTIVE_PLACES = """
             ((SELECT count(*) FROM dining_reservation_attendee a JOIN dining_reservation r ON r.id=a.reservation_id
                 WHERE a.session_id=s.id AND a.status='ACTIVE' AND r.status='ACTIVE')
-              + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND e.attendee_id IS NULL))""";
+              + (SELECT count(*) FROM dining_entry e WHERE e.session_id=s.id AND NOT EXISTS (
+                SELECT 1 FROM dining_reservation_attendee a JOIN dining_reservation r ON r.id=a.reservation_id
+                WHERE a.id=e.attendee_id AND a.status='ACTIVE' AND r.status='ACTIVE')))""";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;

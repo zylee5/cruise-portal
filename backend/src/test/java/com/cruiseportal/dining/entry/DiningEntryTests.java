@@ -234,12 +234,20 @@ class DiningEntryTests extends DiningEntryTestSupport {
         assertThat(admit(session, offer).path("reason").asString()).isEqualTo("NO_SEATS");
         var second = session(-5, 1, "WALK_IN_ONLY");
         jdbc.update("UPDATE dining_session SET meal_period='LUNCH' WHERE id=?", second);
-        var joelOffer = scan(second, "Joel");
-        assertThat(admit(second, joelOffer).path("result").asString()).isEqualTo("ADMITTED");
-        assertThat(admit(second, joelOffer).path("code").asString()).isEqualTo("SCAN_EXPIRED");
-        jdbc.update("UPDATE dining_entry_scan SET created_at=clock_timestamp()-interval '2 days' WHERE passenger_id=?", joel);
+        // SEC-07: overlapping walk-in is refused even with a different meal period.
+        var overlapRefusal = scan(second, "Joel");
+        assertThat(overlapRefusal.path("result").asString()).isEqualTo("CANNOT_ADMIT_WALK_IN");
+        assertThat(overlapRefusal.path("reason").asString()).isEqualTo("OVERLAP");
+        // Non-overlapping multi-meal walk-in (different time window) succeeds and consumes the scan decision once.
+        var third = session(-5, 1, "WALK_IN_ONLY");
+        jdbc.update("UPDATE dining_session SET meal_period='LUNCH' WHERE id=?", third);
+        var kai = passenger("Kai");
+        var kaiOffer = scan(third, "Kai");
+        assertThat(admit(third, kaiOffer).path("result").asString()).isEqualTo("ADMITTED");
+        assertThat(admit(third, kaiOffer).path("code").asString()).isEqualTo("SCAN_EXPIRED");
+        jdbc.update("UPDATE dining_entry_scan SET created_at=clock_timestamp()-interval '2 days' WHERE passenger_id=?", kai);
         service.cleanup();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_entry_scan WHERE passenger_id=?", Integer.class, joel)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_entry_scan WHERE passenger_id=?", Integer.class, kai)).isZero();
     }
 
     @Test
@@ -309,5 +317,120 @@ class DiningEntryTests extends DiningEntryTestSupport {
         }
         assertThatThrownBy(() -> jdbc.update("INSERT INTO dining_reservation_attendee(reservation_id,session_id,passenger_id) VALUES (?,?,?)", reservation, session, iris))
                 .hasMessageContaining("dining_attendee_active_session_passenger");
+    }
+
+    @Test
+    void preStartCheckInBlocksCancelRemoveAutoCancelAndDirectDatabaseTransition() {
+        var iris = passenger("Iris");
+        var joel = passenger("Joel");
+        var kai = passenger("Kai");
+        jdbc.update("UPDATE passenger_passenger SET birth_date='2015-01-01' WHERE id=?", kai);
+        // Starts in 5 minutes (inside the 10-minute pre-start check-in opening window).
+        var session = session(5, 4, "RESERVATION_ONLY");
+        var res = reserve(session, iris, joel, kai);
+        assertThat(scan(session, "Kai").path("result").asString()).isEqualTo("ADMITTED");
+
+        var view = queries.read(res, iris, now());
+        assertThat(view.attendees().get(0).entered()).isFalse();
+        assertThat(view.attendees().get(1).entered()).isFalse();
+        assertThat(view.attendees().get(2).entered()).isTrue();
+
+        viewer.set(iris);
+        // Cancel is refused because Kai already checked in.
+        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.cancel(res, UUID.randomUUID(), view.revision())))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> {
+                    assertThat(problem.status()).isEqualTo(409);
+                    assertThat(problem.code()).isEqualTo("ENTRY_ALREADY_RECORDED");
+                });
+        // Removing Kai (checked in) is refused.
+        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.remove(res, kai, UUID.randomUUID(), view.revision())))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("ENTRY_ALREADY_RECORDED"));
+        // Removing Joel (not checked in) succeeds because Iris still manages and no auto-cancel cancels Kai.
+        var afterRemove = new TransactionTemplate(manager).execute(status -> reservations.remove(res, joel, UUID.randomUUID(), view.revision()));
+        assertThat(afterRemove.reservation().attendees()).hasSize(2);
+        // Now only Iris (manager) and Kai (minor, checked in) remain; Iris leaving would trigger AUTO_CANCEL -> blocked.
+        long revAfter = afterRemove.reservation().revision();
+        assertThatThrownBy(() -> new TransactionTemplate(manager).execute(status -> reservations.remove(res, iris, UUID.randomUUID(), revAfter)))
+                .isInstanceOfSatisfying(DiningProblem.class, problem -> assertThat(problem.code()).isEqualTo("ENTRY_ALREADY_RECORDED"));
+        assertThat(queries.read(res, iris, now()).status()).isEqualTo("ACTIVE");
+
+        // V20 database trigger refuses direct status transitions out of ACTIVE once dining_entry exists.
+        UUID kaiAttendee = attendee(session, kai);
+        for (String nextStatus : List.of("CANCELLED", "REMOVED", "RELEASED")) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE dining_reservation_attendee SET status=? WHERE id=?", nextStatus, kaiAttendee))
+                    .hasMessageContaining("Cannot change attendee status after dining entry is recorded");
+        }
+    }
+
+    @Test
+    void releasedAttendeeCannotBeReadmittedWhenConflictingBookingOrWalkInExists() {
+        var iris = passenger("Iris");
+        var late = session(-20, 4, "RESERVATION_AND_WALK_IN");
+        reserve(late, iris);
+        release(late, attendee(late, iris), UUID.randomUUID());
+
+        // Scan offers late re-admission before conflict; then Iris books a later complimentary dinner -> admit re-checks under lock!
+        var offer = scan(late, "Iris");
+        assertThat(offer.path("result").asString()).isEqualTo("CAN_ADMIT_LATE");
+        var laterDinner = session(180, 4, "RESERVATION_ONLY");
+        reserve(laterDinner, iris);
+        var blockedOnAdmit = admit(late, offer);
+        assertThat(blockedOnAdmit.path("result").asString()).isEqualTo("CANNOT_ADMIT_LATE");
+        assertThat(blockedOnAdmit.path("reason").asString()).isEqualTo("MEAL_LIMIT");
+        assertThat(blockedOnAdmit.path("conflict").path("restaurantName").asString()).isNotBlank();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM dining_entry WHERE session_id=?", Integer.class, late)).isZero();
+
+        // Fresh scan also refuses with CANNOT_ADMIT_LATE + MEAL_LIMIT.
+        var lateScan = scan(late, "Iris");
+        assertThat(lateScan.path("result").asString()).isEqualTo("CANNOT_ADMIT_LATE");
+        assertThat(lateScan.path("reason").asString()).isEqualTo("MEAL_LIMIT");
+
+        // After the 30-minute cutoff, EXCEPTION admission is also hard-blocked by MEAL_LIMIT or OVERLAP.
+        var joel = passenger("Joel");
+        var exceptionSession = session(-40, 4, "RESERVATION_AND_WALK_IN");
+        reserve(exceptionSession, joel);
+        release(exceptionSession, attendee(exceptionSession, joel), UUID.randomUUID());
+        var overlappingPaid = session(-35, 4, "WALK_IN_ONLY");
+        jdbc.update("UPDATE restaurant SET price_type='PAID' WHERE id=(SELECT restaurant_id FROM dining_session WHERE id=?)", overlappingPaid);
+        jdbc.update("UPDATE dining_session SET meal_period='LUNCH' WHERE id=?", overlappingPaid);
+        assertThat(admit(overlappingPaid, scan(overlappingPaid, "Joel")).path("result").asString()).isEqualTo("ADMITTED");
+        var blockedException = scan(exceptionSession, "Joel");
+        assertThat(blockedException.path("result").asString()).isEqualTo("CANNOT_ADMIT");
+        assertThat(blockedException.path("reason").asString()).isEqualTo("OVERLAP");
+        assertThat(blockedException.path("conflict").path("kind").asString()).isEqualTo("ENTRY");
+    }
+
+    @Test
+    void walkInEntryBlocksOverlappingReservationsAndWalkInsEvenInPaidOrOtherMealSessions() {
+        var iris = passenger("Iris");
+        var paidWalkIn = session(-10, 4, "WALK_IN_ONLY");
+        jdbc.update("UPDATE restaurant SET price_type='PAID' WHERE id=(SELECT restaurant_id FROM dining_session WHERE id=?)", paidWalkIn);
+        assertThat(admit(paidWalkIn, scan(paidWalkIn, "Iris")).path("result").asString()).isEqualTo("ADMITTED");
+
+        // Overlapping session with a different meal period and PAID restaurant: walk-in and reservation both refused with OVERLAP.
+        var overlappingPaid = session(5, 4, "RESERVATION_AND_WALK_IN");
+        jdbc.update("UPDATE restaurant SET price_type='PAID' WHERE id=(SELECT restaurant_id FROM dining_session WHERE id=?)", overlappingPaid);
+        jdbc.update("UPDATE dining_session SET meal_period='LUNCH' WHERE id=?", overlappingPaid);
+        var walkInRefusal = scan(overlappingPaid, "Iris");
+        assertThat(walkInRefusal.path("result").asString()).isEqualTo("CANNOT_ADMIT_WALK_IN");
+        assertThat(walkInRefusal.path("reason").asString()).isEqualTo("OVERLAP");
+        assertThat(walkInRefusal.path("conflict").path("kind").asString()).isEqualTo("ENTRY");
+
+        var resRefusal = reservation(overlappingPaid, iris);
+        assertThat(resRefusal.path("code").asString()).isEqualTo("DINING_LIMIT");
+        assertThat(resRefusal.path("attendees").get(0).path("reason").asString()).isEqualTo("OVERLAP");
+
+        // Same session booking after walk-in is refused with ALREADY_IN_SESSION.
+        var sameSession = session(5, 4, "RESERVATION_AND_WALK_IN");
+        var joel = passenger("Joel");
+        assertThat(admit(sameSession, scan(sameSession, "Joel")).path("result").asString()).isEqualTo("ADMITTED");
+        var duplicateRefusal = reservation(sameSession, joel);
+        assertThat(duplicateRefusal.path("code").asString()).isEqualTo("DINING_LIMIT");
+        assertThat(duplicateRefusal.path("attendees").get(0).path("reason").asString()).isEqualTo("ALREADY_IN_SESSION");
+
+        // Non-overlapping later lunch session still succeeds.
+        var nonOverlapping = session(180, 4, "RESERVATION_AND_WALK_IN");
+        jdbc.update("UPDATE dining_session SET meal_period='LUNCH' WHERE id=?", nonOverlapping);
+        assertThat(reservation(nonOverlapping, iris).path("id").isString()).isTrue();
     }
 }

@@ -62,12 +62,13 @@ export function ReservationPage({ id, heading, onSignedOut, backHref, actions, d
   const managerAttends = reservation.attendees.some(person => person.passengerId === reservation.manager.passengerId);
   const others = reservation.attendees.filter(person => person.passengerId !== reservation.manager.passengerId);
   const managerRow = managerAttends ? reservation.attendees.find(person => person.passengerId === reservation.manager.passengerId)! : null;
-  const row = (person: Person & { minor?: boolean; status?: string; releasedAt?: string | null }, manager: boolean, attends: boolean) => <li key={person.passengerId}>
+  const row = (person: Person & { minor?: boolean; status?: string; releasedAt?: string | null; entered?: boolean }, manager: boolean, attends: boolean) => <li key={person.passengerId}>
     <span className={`avatar sm${person.passengerId === me ? '' : ' alt'}`} aria-hidden="true">{initials(person.givenName, person.surname)}</span>
     <span className="who"><span className="nm">{fullName(person)}
       {manager && <span className="role-tag">Manager</span>}</span>
       <small>{[person.passengerId === me ? 'You' : null, person.minor ? 'Minor' : null, attends ? null : 'Not attending'].filter(Boolean).join(' · ')}</small>
-      {person.status === 'RELEASED' && <small>Place released{person.releasedAt ? ` at ${person.releasedAt}` : ''}</small>}</span>
+      {person.status === 'RELEASED' && <small>Place released{person.releasedAt ? ` at ${person.releasedAt}` : ''}</small>}
+      {person.entered && <small>Checked in</small>}</span>
     {attends && person.status !== 'RELEASED' && rowAction?.(reservation, person, update)}
   </li>;
   const cancelled = reservation.status === 'CANCELLED';

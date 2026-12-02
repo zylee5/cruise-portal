@@ -3,6 +3,7 @@ package com.cruiseportal.dining.reservation;
 import com.cruiseportal.dining.DiningProblem;
 import com.cruiseportal.dining.api.DiningPlans;
 import com.cruiseportal.dining.reservation.ReservationRepository.AttendeeRow;
+import com.cruiseportal.dining.reservation.ReservationRepository.EntryPlace;
 import com.cruiseportal.dining.reservation.ReservationRepository.Header;
 import com.cruiseportal.dining.reservation.ReservationRepository.Place;
 import com.cruiseportal.dining.reservation.ReservationRepository.Snapshot;
@@ -46,7 +47,7 @@ public class ReservationQueryService implements DiningPlans {
         }
     }
     public record Attendee(UUID passengerId, String givenName, String surname, boolean minor, boolean canManage,
-            String status, String releasedAt) {}
+            String status, String releasedAt, boolean entered) {}
     public record Viewer(UUID passengerId, boolean manager, boolean attendee) {}
     public record LeavePreview(Person successor, boolean cancels, List<Person> losing) {}
     public record Reservation(UUID id, String status, long revision, DiningSession.PassengerView session,
@@ -112,8 +113,7 @@ public class ReservationQueryService implements DiningPlans {
         }
         var targets = views.stream().map(view -> Target.of(view, voyage)).toList();
         var places = repository.activePlaces(List.of(viewer)).getOrDefault(viewer, List.of());
-        var entries = targets.stream().anyMatch(Target::complimentary)
-                ? repository.mealLimitEntries(List.of(viewer), voyage).getOrDefault(viewer, List.of()) : List.<Place>of();
+        var entries = repository.voyageEntries(List.of(viewer), voyage).getOrDefault(viewer, List.of());
         var mine = mine(viewer, views.stream().map(DiningSession.PassengerView::id).toList());
         var result = new ArrayList<DiningSession.PassengerView>();
         for (int index = 0; index < views.size(); index++) {
@@ -149,7 +149,7 @@ public class ReservationQueryService implements DiningPlans {
         var attendees = rows.stream().map(row -> {
             var person = people.get(row.passengerId());
             return new Attendee(person.passengerId(), person.givenName(), person.surname(), !person.adult(),
-                    person.adult() && person.eligible(), row.status(), row.releasedAt());
+                    person.adult() && person.eligible(), row.status(), row.releasedAt(), row.entered());
         }).toList();
         var session = sessions.session(header.session());
         var view = sessionView(session, now, viewer);
@@ -162,7 +162,7 @@ public class ReservationQueryService implements DiningPlans {
     /** Returns the dining limit of each passenger that conflicts with the target, in the order of the passengers. */
     List<Limit> limits(List<UUID> passengers, Target target) {
         var places = repository.activePlaces(passengers);
-        var entries = target.complimentary() ? repository.mealLimitEntries(passengers, target.voyageId()) : Map.<UUID, List<Place>>of();
+        var entries = repository.voyageEntries(passengers, target.voyageId());
         return passengers.stream().map(passenger -> limit(passenger, target, places.getOrDefault(passenger, List.of()),
                 entries.getOrDefault(passenger, List.of()))).filter(Objects::nonNull).toList();
     }
@@ -267,7 +267,7 @@ public class ReservationQueryService implements DiningPlans {
     }
 
     /** Applies the dining limit rules in order: the same session, an overlap, then the complimentary meal limit. */
-    private static Limit limit(UUID passenger, Target target, List<Place> places, List<Place> entries) {
+    private static Limit limit(UUID passenger, Target target, List<Place> places, List<EntryPlace> entries) {
         for (String reason : List.of("ALREADY_IN_SESSION", "OVERLAP", "MEAL_LIMIT")) {
             for (var place : places) {
                 var other = place.session();
@@ -279,24 +279,30 @@ public class ReservationQueryService implements DiningPlans {
                             && target.mealPeriod().equals(other.settings().mealPeriod());
                 };
                 if (matches) {
-                    return new Limit(passenger, reason, conflict(place));
+                    return new Limit(passenger, reason, conflict(place.session(), place.restaurantName()));
                 }
             }
-        }
-        if (target.complimentary()) {
             for (var entry : entries) {
-                var settings = entry.session().settings();
-                if (target.date().equals(settings.date()) && target.mealPeriod().equals(settings.mealPeriod())) {
-                    return new Limit(passenger, "MEAL_LIMIT", conflict(entry));
+                var other = entry.session();
+                boolean matches = switch (reason) {
+                    case "ALREADY_IN_SESSION" -> target.id().equals(other.id());
+                    case "OVERLAP" -> target.startsAt().isBefore(other.endsAt()) && other.startsAt().isBefore(target.endsAt());
+                    default -> target.complimentary()
+                            && (entry.countsForMealLimit() || "COMPLIMENTARY".equals(entry.priceType()))
+                            && target.date().equals(other.settings().date())
+                            && target.mealPeriod().equals(other.settings().mealPeriod());
+                };
+                if (matches) {
+                    return new Limit(passenger, reason, conflict(entry.session(), entry.restaurantName()));
                 }
             }
         }
         return null;
     }
 
-    private static Conflict conflict(Place place) {
-        var settings = place.session().settings();
-        return new Conflict(place.restaurantName(), settings.mealPeriod(), settings.start().toString(), settings.date().toString());
+    private static Conflict conflict(DiningSession session, String restaurantName) {
+        var settings = session.settings();
+        return new Conflict(restaurantName, settings.mealPeriod(), settings.start().toString(), settings.date().toString());
     }
 
     private Map<UUID, Eligibility> snapshotPeople(List<Snapshot> rows) {

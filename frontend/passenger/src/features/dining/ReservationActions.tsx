@@ -189,6 +189,7 @@ function useRun(reservation: Reservation, update: Update, close: () => void) {
       const meal = mealWord(reservation.session.mealPeriod);
       if (error.code === 'CHANGE_CLOSED') throw new Error(`The ${meal} has started, so the reservation can no longer change.`, { cause: error });
       if (error.code === 'ADD_CLOSED') throw new Error(`Booking for this ${meal} has closed, so people can no longer be added.`, { cause: error });
+      if (error.code === 'ENTRY_ALREADY_RECORDED') throw new Error(error.message || 'Cannot cancel or remove a guest who has already checked in.', { cause: error });
       throw new Error(error.message, { cause: error });
     }
   };
@@ -197,15 +198,17 @@ function useRun(reservation: Reservation, update: Update, close: () => void) {
 type ActionProps = { reservation: Reservation; update: Update; onGone: (notice: string, to?: 'managed') => void };
 
 /** The Leave or Remove button in a person row, for the manager (mock 3.3, 5.2, 5.3, 5.4, 5.8). */
-export function RowAction({ reservation, person, update, onGone }: ActionProps & { person: Person }) {
+export function RowAction({ reservation, person, update, onGone }: ActionProps & { person: Person & { entered?: boolean } }) {
   const [open, setOpen] = useState(false);
   const run = useRun(reservation, update, () => setOpen(false));
   if (reservation.status !== 'ACTIVE' || !beforeStart(reservation) || !reservation.viewer.manager) return null;
   const self = person.passengerId === reservation.viewer.passengerId;
+  const anyEntered = reservation.attendees.some(item => Boolean(item.entered));
+  const blocked = Boolean(person.entered) || (self && Boolean(reservation.leavePreview?.cancels) && anyEntered);
   const confirm = self ? leaveConfirm(reservation, run, update, onGone) : removeConfirm(reservation, person, run, update);
   return <>
-    <button type="button" className="textbtn" aria-label={self ? 'Leave' : `Remove ${person.givenName}`} onClick={() => setOpen(true)}>{self ? 'Leave' : 'Remove'}</button>
-    {open && <ConfirmDialog confirm={{ ...confirm, run: async () => { await confirm.run(); setOpen(false); } }} onClose={() => setOpen(false)} />}
+    <button type="button" className="textbtn" aria-label={self ? 'Leave' : `Remove ${person.givenName}`} disabled={blocked} onClick={() => setOpen(true)}>{self ? 'Leave' : 'Remove'}</button>
+    {open && !blocked && <ConfirmDialog confirm={{ ...confirm, run: async () => { await confirm.run(); setOpen(false); } }} onClose={() => setOpen(false)} />}
   </>;
 }
 
@@ -258,13 +261,15 @@ export function ReservationActions({ reservation, update, onGone }: ActionProps)
   const viewer = reservation.viewer;
   const meal = mealWord(reservation.session.mealPeriod);
   const self = reservation.attendees.find(person => person.passengerId === viewer.passengerId);
+  const anyEntered = reservation.attendees.some(person => Boolean(person.entered));
 
   if (!viewer.manager) {
     if (!self || self.minor) return null;
+    const leaveBlocked = Boolean(self.entered) || (Boolean(reservation.leavePreview?.cancels) && anyEntered);
     const leave = leaveConfirm(reservation, run, update, onGone);
     return <>
-      <div className="actions"><button type="button" className="secondary warn" onClick={() => setSheet('leave')}>Leave this {meal}</button></div>
-      {sheet === 'leave' && <ConfirmDialog confirm={{ ...leave, run: async () => { await leave.run(); setSheet(null); } }} onClose={() => setSheet(null)} />}
+      <div className="actions"><button type="button" className="secondary warn" disabled={leaveBlocked} onClick={() => setSheet('leave')}>Leave this {meal}</button></div>
+      {sheet === 'leave' && !leaveBlocked && <ConfirmDialog confirm={{ ...leave, run: async () => { await leave.run(); setSheet(null); } }} onClose={() => setSheet(null)} />}
     </>;
   }
 
@@ -292,14 +297,14 @@ export function ReservationActions({ reservation, update, onGone }: ActionProps)
     <div className="actions">
       {addOpen(reservation) && <button type="button" onClick={openAdd}><Icon name="plus" />Add people</button>}
       {others.length > 0 && <button type="button" className="secondary" onClick={() => setSheet('transfer')}><Icon name="swap" />Transfer management</button>}
-      <button type="button" className="textbtn danger" onClick={() => setSheet('cancel')}>Cancel reservation</button>
+      <button type="button" className="textbtn danger" disabled={anyEntered} onClick={() => setSheet('cancel')}>Cancel reservation</button>
     </div>
     {sheet === 'transfer' && <TransferSheet reservation={reservation} onClose={() => setSheet(null)} onDone={({ reservation: next, notice }) => {
       setSheet(null);
       if (next && (next.viewer.manager || next.viewer.attendee)) update(next, notice);
       else onGone(notice);
     }} />}
-    {sheet === 'cancel' && <ConfirmDialog confirm={cancel} onClose={() => setSheet(null)} />}
+    {sheet === 'cancel' && !anyEntered && <ConfirmDialog confirm={cancel} onClose={() => setSheet(null)} />}
     {sheet === 'add' && group === 'failed' && <ConfirmDialog confirm={{ title: 'Your booking group could not load', body: 'Check your connection to the ship network.',
       confirm: 'Try again', keep: 'Close', danger: false, run: async () => { setGroup(null); openAdd(); } }} onClose={() => setSheet(null)} />}
     {sheet === 'add' && Array.isArray(group) && <PeopleSheet title="Add people" session={reservation.session} people={choices} me={viewer.passengerId}

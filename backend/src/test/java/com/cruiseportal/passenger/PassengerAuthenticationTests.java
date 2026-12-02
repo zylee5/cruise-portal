@@ -391,7 +391,7 @@ class PassengerAuthenticationTests {
         assertThat(resolveSchema(description, transfer.path("responses").path("409").path("content").path("application/json")
                 .path("schema")).path("properties").has("reservation")).isTrue();
         assertThat(resolveSchema(description, result.path("properties").path("attendees").path("items")).path("required"))
-                .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage", "status", "releasedAt");
+                .extracting(JsonNode::asString).containsExactlyInAnyOrder("passengerId", "givenName", "surname", "minor", "canManage", "status", "releasedAt", "entered");
         assertThat(resolveSchema(description, result.path("properties").path("leavePreview")).path("required")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("successor", "cancels", "losing");
         for (String suffix : List.of("/attendees", "/attendees/{passengerId}/remove", "/cancel")) {
@@ -705,7 +705,7 @@ class PassengerAuthenticationTests {
                     "givenName", "Ada", "surname", "Fictional")));
             assertThat(saved.path("manager")).isEqualTo(saved.path("createdBy"));
             var expectedAttendee = new java.util.LinkedHashMap<String, Object>(Map.of("passengerId", ada,
-                    "givenName", "Ada", "surname", "Fictional", "minor", false, "canManage", true, "status", "ACTIVE"));
+                    "givenName", "Ada", "surname", "Fictional", "minor", false, "canManage", true, "status", "ACTIVE", "entered", false));
             expectedAttendee.put("releasedAt", null);
             assertThat(saved.path("attendees")).isEqualTo(mapper.valueToTree(List.of(expectedAttendee)));
             assertThat(saved.path("viewer")).isEqualTo(mapper.valueToTree(Map.of("passengerId", ada, "manager", true, "attendee", true)));

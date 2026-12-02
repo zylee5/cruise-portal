@@ -97,13 +97,19 @@ class DiningEntryRepository {
                 + (mealLimit ? """
                  UNION ALL SELECT t.name,s.session_date,s.local_start,s.local_end,'ENTRY',s.starts_at FROM dining_entry e
                  JOIN dining_session s ON s.id=e.session_id JOIN restaurant t ON t.id=s.restaurant_id
-                 WHERE e.passenger_id=? AND e.counts_for_meal_limit AND s.voyage_id=? AND s.session_date=? AND s.meal_period=?
-                """ : "") + " ORDER BY starts_at,name LIMIT 1",
+                 WHERE e.passenger_id=? AND (e.counts_for_meal_limit OR t.price_type='COMPLIMENTARY')
+                 AND s.voyage_id=? AND s.session_date=? AND s.meal_period=?
+                """ : """
+                 UNION ALL SELECT t.name,s.session_date,s.local_start,s.local_end,'ENTRY',s.starts_at FROM dining_entry e
+                 JOIN dining_session s ON s.id=e.session_id JOIN restaurant t ON t.id=s.restaurant_id
+                 WHERE e.passenger_id=? AND s.voyage_id=? AND s.starts_at<? AND s.ends_at>?
+                """) + " ORDER BY starts_at,name LIMIT 1",
                 (rs, n) -> new ConflictRow(rs.getString(1), rs.getString(2),
                         rs.getTime(3).toLocalTime().toString(), rs.getTime(4).toLocalTime().toString(), rs.getString(5)),
                 mealLimit ? new Object[] {passengerId, session.voyageId(), session.settings().date(), session.settings().mealPeriod(),
                         passengerId, session.voyageId(), session.settings().date(), session.settings().mealPeriod()}
-                        : new Object[] {passengerId, session.voyageId(), Timestamp.from(session.endsAt()), Timestamp.from(session.startsAt())})
+                        : new Object[] {passengerId, session.voyageId(), Timestamp.from(session.endsAt()), Timestamp.from(session.startsAt()),
+                        passengerId, session.voyageId(), Timestamp.from(session.endsAt()), Timestamp.from(session.startsAt())})
                 .stream().findFirst();
     }
 

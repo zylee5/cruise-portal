@@ -35,9 +35,9 @@ export type ScanResult = Base & (
   | { result: 'CAN_ADMIT_WALK_IN'; scanId: string; seatsLeft: number; mealLimitApplies: boolean }
   | { result: 'CANNOT_ADMIT_WALK_IN'; reason: 'RESERVATION_ONLY' | 'MEAL_LIMIT' | 'OVERLAP' | 'NO_SEATS'; conflict: Conflict | null }
   | { result: 'CAN_ADMIT_LATE'; scanId: string; releasedAt: string; seatsLeft: number; reservation: Party | null }
-  | { result: 'CANNOT_ADMIT_LATE'; releasedAt: string; reservation: Party | null }
+  | { result: 'CANNOT_ADMIT_LATE'; releasedAt: string; reservation: Party | null; reason?: 'NO_SEATS' | 'MEAL_LIMIT' | 'OVERLAP'; conflict?: Conflict | null }
   | { result: 'CAN_ADMIT_EXCEPTION'; scanId: string; placeHeld: boolean; releasedAt: string | null; seatsLeft: number; reservation: Party | null }
-  | { result: 'CANNOT_ADMIT'; reason: 'NO_SEATS'; releasedAt: string | null; reservation: Party | null }
+  | { result: 'CANNOT_ADMIT'; reason: 'NO_SEATS' | 'MEAL_LIMIT' | 'OVERLAP'; conflict?: Conflict | null; releasedAt: string | null; reservation: Party | null }
   | { result: 'CARD_NOT_VALID' }
   | { result: 'CARD_NOT_RECOGNISED' }
   | { result: 'SCAN_NOT_OPEN'; opensAt: string }
@@ -330,7 +330,12 @@ function ScanResultBox({ result, session, lateCutoffAt, serverTime, busy, onAdmi
       break;
     case 'CANNOT_ADMIT_LATE':
       tone = 'stop'; mark = 'stop'; what = 'Cannot admit late';
-      lines = [{ icon: 'clock', text: `Place released at ${timeIn(result.releasedAt, tz)}` }, { icon: 'seat', text: 'No seats left' }];
+      lines = [{ icon: 'clock', text: `Place released at ${timeIn(result.releasedAt, tz)}` },
+        ...(result.reason === 'MEAL_LIMIT'
+          ? [{ icon: 'group' as const, text: conflictText(result.conflict ?? null) }, { icon: 'info' as const, text: `One complimentary ${meal} per day` }]
+          : result.reason === 'OVERLAP'
+            ? [{ icon: 'group' as const, text: conflictText(result.conflict ?? null) }, { icon: 'info' as const, text: 'Overlaps this session' }]
+            : [{ icon: 'seat' as const, text: 'No seats left' }])];
       break;
     case 'CAN_ADMIT_EXCEPTION':
       tone = 'ask'; mark = 'alert'; what = `Late admission closed at ${timeIn(lateCutoffAt, tz)}`;
@@ -343,7 +348,11 @@ function ScanResultBox({ result, session, lateCutoffAt, serverTime, busy, onAdmi
       tone = 'stop'; mark = 'stop'; what = 'Cannot admit';
       lines = [{ icon: 'alert', text: `Late admission closed at ${timeIn(lateCutoffAt, tz)}` },
         ...(result.releasedAt ? [{ icon: 'clock' as const, text: `Place released at ${timeIn(result.releasedAt, tz)}` }] : []),
-        { icon: 'seat', text: 'No seats left' }];
+        ...(result.reason === 'MEAL_LIMIT'
+          ? [{ icon: 'group' as const, text: conflictText(result.conflict ?? null) }, { icon: 'info' as const, text: `One complimentary ${meal} per day` }]
+          : result.reason === 'OVERLAP'
+            ? [{ icon: 'group' as const, text: conflictText(result.conflict ?? null) }, { icon: 'info' as const, text: 'Overlaps this session' }]
+            : [{ icon: 'seat' as const, text: 'No seats left' }])];
       break;
     case 'CARD_NOT_VALID':
       tone = 'stop'; mark = 'stop'; what = 'Card not valid';

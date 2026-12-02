@@ -94,10 +94,10 @@ class DiningEntryController {
             implements DiningEntryOutcomeResponse {}
 
     record CannotAdmitResponse(String result, PersonResponse person, PartyResponse reservation, String releasedAt,
-            String reason) implements DiningEntryOutcomeResponse {}
+            String reason, ConflictResponse conflict) implements DiningEntryOutcomeResponse {}
 
-    record CannotAdmitLateResponse(String result, PersonResponse person, PartyResponse reservation, String releasedAt)
-            implements DiningEntryOutcomeResponse {}
+    record CannotAdmitLateResponse(String result, PersonResponse person, PartyResponse reservation, String releasedAt,
+            String reason, ConflictResponse conflict) implements DiningEntryOutcomeResponse {}
 
     record CanAdmitExceptionResponse(String result, PersonResponse person, PartyResponse reservation, String releasedAt,
             int seatsLeft, boolean placeHeld, UUID scanId) implements DiningEntryOutcomeResponse {}
@@ -178,9 +178,11 @@ class DiningEntryController {
             case AlreadyRecorded outcome -> new AlreadyRecordedResponse("ALREADY_RECORDED",
                     toPerson(outcome.person()), outcome.recordedAt(), outcome.recordedByName());
             case CannotAdmit outcome -> new CannotAdmitResponse("CANNOT_ADMIT",
-                    toPerson(outcome.person()), toParty(outcome.reservation()), outcome.releasedAt(), outcome.reason());
+                    toPerson(outcome.person()), toParty(outcome.reservation()), outcome.releasedAt(),
+                    outcome.reason(), toConflict(outcome.conflict()));
             case CannotAdmitLate outcome -> new CannotAdmitLateResponse("CANNOT_ADMIT_LATE",
-                    toPerson(outcome.person()), toParty(outcome.reservation()), outcome.releasedAt());
+                    toPerson(outcome.person()), toParty(outcome.reservation()), outcome.releasedAt(),
+                    outcome.reason(), toConflict(outcome.conflict()));
             case CanAdmitException outcome -> new CanAdmitExceptionResponse("CAN_ADMIT_EXCEPTION",
                     toPerson(outcome.person()), toParty(outcome.reservation()), outcome.releasedAt(),
                     outcome.seatsLeft(), outcome.placeHeld(), outcome.scanId());

@@ -206,4 +206,31 @@ describe('R-06 change or cancel', () => {
     expect(await screen.findByText(/started at/u)).toHaveTextContent('Dinner started at 20:00. The reservation can no longer change.');
     expect(screen.queryByRole('button', { name: /Remove|Leave|Cancel reservation|Add people/u })).not.toBeInTheDocument();
   });
+
+  it('shows Checked in, disables cancel/remove/leave for checked-in guests, and handles 409 ENTRY_ALREADY_RECORDED', async () => {
+    server({
+      'GET /dining/reservations/res-1': [{ status: 200, body: reservation({
+        attendees: [ada, { ...faye, entered: false }, { ...gus, entered: true }],
+        leavePreview: { successor: null, cancels: true, losing: [gus] },
+      }) }],
+    });
+    full();
+    expect(await screen.findByText('Checked in')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Gus' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Leave' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel reservation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove Faye' })).toBeEnabled();
+    cleanup();
+
+    // Concurrent check-in after page load returns 409 ENTRY_ALREADY_RECORDED cleanly in the dialog alert.
+    server({
+      'GET /dining/reservations/res-1': [{ status: 200, body: reservation() }],
+      'POST /dining/reservations/res-1/cancel': [{ status: 409, body: { code: 'ENTRY_ALREADY_RECORDED',
+        message: 'Cannot cancel or remove a guest who has already checked in.', requestId: 'r' } }],
+    });
+    full();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel reservation' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel reservation' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot cancel or remove a guest who has already checked in.');
+  });
 });

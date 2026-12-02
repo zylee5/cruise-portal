@@ -6,6 +6,7 @@
 **Approval:** The developer told Claude in chat on 10 November 2026 to approve the necessary documents for R-02 to R-07 on the developer's behalf. Claude approved this contract on 10 November 2026 under that instruction. Task completion approval stays separate.
 **Amendment 1 (approved, 10 November 2026):** The developer selected the R-07.1 visibility rule in chat on 10 November 2026: keep the two permissions separate, and show a restaurant to staff who hold either one. §2 Decision 6 records it. It replaces the Decision 4 bullet that kept R-01 Decision 5 unchanged.
 **Amendment 2 (approved, 11 November 2026):** The developer approved this change in chat on 11 November 2026 (R-07.3). If the viewer attends the new reservation, "See in My plans" opens Itinerary. If the viewer does not attend, it opens Managed. §2 Decision 5 records it.
+**Amendment 3 (approved, 2 December 2026):** [SEC-07](SEC-07-dining-entry-and-reservation-integrity.md) updates occupancy queries (`ACTIVE_PLACES` and reservation snapshots) to count every `dining_entry` not already counted through an `ACTIVE` attendee row, and includes all voyage `dining_entry` rows in overlap and duplicate-session checks.
 
 ## 1. Scope
 

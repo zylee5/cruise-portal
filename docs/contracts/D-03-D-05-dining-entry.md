@@ -6,6 +6,7 @@
 [Phase 1 plan D-03 to D-05](../IMPLEMENTATION_PLAN_Phase1.md#m3-remaining-dining-functions), [R-01](R-01-restaurants-and-dining-sessions.md), [R-03](R-03-individual-dining-reservation.md), [R-07](R-07-dining-itinerary-and-managed-reservations.md), [D-01-D-02](D-01-D-02-dining-menus.md), [M3 mock](../design/M3-dining-mockup/index.html) and [M3 flows](../design/M3-dining-mockup/flows.html).
 **Approval:** On 14 November 2026, the developer told Claude in chat to approve the M3 documents for the developer. That instruction approves this contract, the M3 mock, and its decisions of 12, 13, and 14 November 2026. It authorizes implementation. The product decisions go into PRD §§8.5 and 9.3–9.4.
 **Task combination:** This contract is the entry part of the combined task `D-01-D-05`.
+**Amendment (approved, 2 December 2026):** [SEC-07](SEC-07-dining-entry-and-reservation-integrity.md) blocks post-check-in cancel/remove/leave (`409 ENTRY_ALREADY_RECORDED` + `V20` trigger + passenger `"Checked in"` display), hard-blocks conflicting `RELEASED` late and exception re-admissions with `reason` and `conflict` on `CANNOT_ADMIT_LATE`/`CANNOT_ADMIT`, and includes all voyage `dining_entry` rows in overlap and duplicate-session checks.
 
 ## 1. Scope
 
