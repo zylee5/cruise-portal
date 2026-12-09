@@ -17,13 +17,11 @@ Identify the current **approved** document versions and **active phase** from do
 
 - Codex handles backend work only. It may read frontend code to inform backend design.
   Codex must not create, modify, or delete frontend files or browser tests.
-- Claude Code handles frontend and application integration. Assign large backend changes to Codex by default.
-- Normal order: Claude frontend → Codex backend → Claude integration.
-  Claude may handle small backend adjustments during frontend or integration work.
+- Claude Code and Antigravity handle full-stack work across frontend, backend, infrastructure, and integration.
 - Keep one task, branch, and report. Only one agent writes at a time.
   Each agent records its changes and verification results under its name in the shared report.
 - Keep existing approval gates. Add no handoff documents or stage approvals.
-- Claude handles final verification, reporting, and delivery for combined tasks.
+- For combined multi-agent tasks, the finishing agent handles final verification, reporting, and delivery.
 
 ## Essential Guardrails
 
@@ -89,7 +87,8 @@ Create a GitHub Release only when requested, and only for a commit on `main` tha
 Proactively use the `asd-ste100` skill when writing or revising technical documentation, feature contracts, and agent-facing instructions.
 
 - Use Strict mode for instructions and error messages.
-- Use STE-flavored mode for explanatory documentation.
+- Use STE-flavored mode for explanatory documentation and run/verification instructions.
+- Use natural, concise prose for project overview and showcase content in `README.md`.
 - Preserve all requirements, business rules, conditions, terminology, and technical precision.
 - Never change approved decisions or invent missing rules.
 - Do not apply the skill to source code.
@@ -117,7 +116,7 @@ Reporting rules:
 - Reference authoritative documents instead of repeating requirements. Do not repeat full acceptance criteria. Include full logs only to explain failures.
 - Update the same report after corrections. Preserve earlier verification results and their dates when they differ from current results.
 - After explicit developer approval, set the status to `Approved`. Follow the approval gates in **Essential Guardrails**.
-- Limit `README.md` to the application description, run instructions, and a high-level overview of project folders.
+- Keep `README.md` concise and high-level: project overview, key highlights, quick-start summaries, and folder overview. Place detailed setup, operational, and verification guides in `docs/local-development.md`.
 
 In the final chat response, briefly summarize functionality, automated verification, and blockers or important issues. State when there are no issues. Include a compact table of every file changed for the task: path, change type, and one-line purpose. Link existing files. Exclude unrelated changes. Link to the report and request developer review and approval. Do not repeat the full report.
 
