@@ -11,6 +11,8 @@ On 27 November 2026, the developer approved the backup archive, success signal, 
 
 **ENV-01 extension (Decision 14a and Acceptance check 22):** The developer approved this extension in chat on 27 November 2026.
 
+On 9 December 2026, the developer removed F-10.10.
+
 ## 1. Scope
 
 This contract moves F-10 and part of C-02 before M4. It deploys the accepted M1–M3 functions to the cloud with fictional data only.
@@ -30,9 +32,8 @@ The work is divided into these tasks. Each task has its own branch, report, and 
 | F-10.7 | Manual deploy workflow and manual server start and stop workflow. |
 | F-10.8 | One demo seeder for local and cloud, the published demo accounts and their guard, the scheduled and manual reset, the README demo guide, and a smoke test of the deployed site (Decisions 5, 10, and 13). |
 | F-10.9 | Backups, monitoring, the budget alert, and one restoration test (C-02 subset). |
-| ENV-01 | The cloud environment gets the name `demo` in all configuration, folders, workflows, and AWS tags (Decision 14). It runs before F-10.10, so that the public repository has the final names. |
+| ENV-01 | The cloud environment gets the name `demo` in all configuration, folders, workflows, and AWS tags (Decision 14). |
 | ENV-01.1 | ENV-01 cutover results in the report and corrected cutover commands. Terraform ignores the server public-address value while the server is stopped (Decision 8a). |
-| F-10.10 | The repository becomes public after a full-history secret and personal-data scan. The developer changes the setting. |
 
 Excluded:
 
