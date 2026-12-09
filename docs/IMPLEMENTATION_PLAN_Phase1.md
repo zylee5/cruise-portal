@@ -436,7 +436,6 @@ Developer decision, 24 November 2026: deploy the accepted M1–M3 functions to t
 | SEC-04 | Check menu upload access early and retain reset cleanup records | [x] Approved. See [review record](reviews/SEC-04.md). |
 | ENV-01 | Cloud environment named `demo`: configuration, `infra/<environment>/` folders, workflows, and the `Environment` tag. Support files in folders by purpose (F-10 contract, Decisions 14 and 14a) | [x] Approved on 27 November 2026. Cutover done on 27 November 2026. See [review record](reviews/ENV-01.md). |
 | ENV-01.1 | ENV-01 cutover results, corrected cutover commands, and no server replacement from a plan while the server is stopped | [x] Approved on 27 November 2026. See [review record](reviews/ENV-01.1.md). |
-| F-10.10 | Public repository after a full-history secret and personal-data scan | [ ] |
 
 - **Decision gate:** The F-10 contract is approved. U1 is closed (25 November 2026). U5, the domain name, blocks F-10.6 only.
 - **Scope limit:** Do not deploy M4 or M5 functions until they are accepted. C-01, C-03, the notification-failure alarm, and the monthly restoration schedule stay in M6.
