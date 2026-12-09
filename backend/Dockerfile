@@ -15,6 +15,7 @@ FROM source AS fixtures-build
 RUN mvn -B test-compile dependency:copy-dependencies -DoutputDirectory=/opt/fixture-libs
 
 FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS fixtures
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=fixtures-build /workspace/target/test-classes test-classes
 COPY --from=fixtures-build /workspace/target/classes classes
@@ -26,6 +27,7 @@ FROM source AS build
 RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS runtime
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /workspace/target/cruise-portal-0.0.1-SNAPSHOT.jar app.jar
 USER 10001:10001
