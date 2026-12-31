@@ -99,7 +99,9 @@ resource "aws_cloudwatch_metric_alarm" "backup_stale" {
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   treat_missing_data  = "breaching"
-  alarm_actions       = [aws_sns_topic.alarms.arn]
+  # Paused while weekday automatic server start is disabled so a parked server does not alert.
+  actions_enabled = false
+  alarm_actions   = [aws_sns_topic.alarms.arn]
 
   # CloudWatch reads only the 74 completed hours in this window.
   evaluation_window {

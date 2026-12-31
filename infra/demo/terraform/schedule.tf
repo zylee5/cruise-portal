@@ -1,5 +1,6 @@
 # Server running hours (F-10 contract, Decision 1a).
-# Start at 08:30 and stop at 20:00, Monday to Friday, Asia/Kuala_Lumpur.
+# Weekday automatic start (08:30) is paused for now; start manually via the "Start or stop server" workflow.
+# Weekday automatic stop (20:00) stays enabled as a safety net.
 
 locals {
   server_timezone = "Asia/Kuala_Lumpur"
@@ -8,10 +9,12 @@ locals {
     start = {
       expression = "cron(30 8 ? * MON-FRI *)"
       action     = "startInstances"
+      state      = "DISABLED"
     }
     stop = {
       expression = "cron(0 20 ? * MON-FRI *)"
       action     = "stopInstances"
+      state      = "ENABLED"
     }
   }
 }
@@ -60,6 +63,7 @@ resource "aws_scheduler_schedule" "server" {
   description                  = "${title(each.key)} the Cruise Portal server on weekdays"
   schedule_expression          = each.value.expression
   schedule_expression_timezone = local.server_timezone
+  state                        = each.value.state
 
   flexible_time_window {
     mode = "OFF"
