@@ -29,7 +29,9 @@ Passenger services and crew operations for one cruise ship across multiple voyag
 
 ## Try the demo
 
-The live demo simulates ship **Royal Mariner** with **fictional data only**. It runs weekdays **08:30–20:00 Malaysia time (UTC+8)** and powers down automatically via AWS EventBridge outside those hours to stay within a $15/month AWS budget. Automated resets restore a clean shared baseline at **08:35, 12:35, and 16:35 UTC+8**.
+> **Note:** The live demo server is currently paused and started on demand (automatic weekday startup is temporarily disabled).
+
+The live demo simulates ship **Royal Mariner** with **fictional data only**. When scheduled, it runs weekdays **08:30–20:00 Malaysia time (UTC+8)** and powers down automatically via AWS EventBridge outside those hours to stay within a $15/month AWS budget. Automated resets restore a clean shared baseline at **08:35, 12:35, and 16:35 UTC+8**.
 
 | Site | Address |
 |---|---|
